@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83e0a530c751c3e40b16ed06373f1636, type: 3}
+  m_Name: WorldConfig
+  m_EditorClassIdentifier: DarkCrossroad.World::DarkCrossroad.World.WorldConfig
+  _seed: 42
+  _chunkSize: 64
+  _viewDistanceChunks: 5
+  _unloadHysteresis: 2
+  _heightScale: 260
+  _waterLevel: 28
+  _noiseFrequency: 0.0013
+  _baseHeightAmplitude: 32
+  _baseHeightOffset: 44
+  _noiseOctaves: 3
+  _noiseLacunarity: 2
+  _noiseGain: 0.42
+  _mountainMaskFrequency: 0.0005
+  _mountainMaskThreshold: 0.36
+  _mountainMaskRamp: 0.22
+  _mountainFrequency: 0.00095
+  _mountainAmplitude: 200
+  _biomeNoiseFrequency: 0.005
+  _mountainHeightThreshold: 85
+  _swampBand: 6
+  _mountainHeightScale: 1.6
+  _mountainHeightDelta: 0
+  _swampHeightScale: 0.55
+  _swampHeightDelta: -8
+  _biomeConfigs:
+  - {fileID: 11400000, guid: 14dbd6caca63e5a44b86ec42c9ff01f1, type: 2}
+  - {fileID: 11400000, guid: 70d873820e2aac04a921242af09e3387, type: 2}
+  - {fileID: 11400000, guid: 5064513d058ab114f99c83849e05b32e, type: 2}
+  - {fileID: 11400000, guid: 35103af5295b4714c94b4b942d6d46e5, type: 2}
+  - {fileID: 11400000, guid: 0d00cf18e449b8d47ba3a1f3748274b7, type: 2}
+  _maxChunksAppliedPerFrame: 2
+  _vegetationColliders: 0
+  _terrainMaterial: {fileID: 2100000, guid: 68794ac9f18b90a4fb225a901a4dab4d, type: 2}
+  _terrainUvScale: 8

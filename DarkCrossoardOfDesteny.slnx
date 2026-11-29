@@ -2,6 +2,7 @@
   <Project Path="GameCreator.Runtime.Core.csproj" />
   <Project Path="GameCreator.Editor.Core.csproj" />
   <Project Path="Assembly-CSharp.csproj" />
+  <Project Path="DarkCrossroad.World.csproj" />
   <Project Path="Unity.AI.Navigation.Samples.csproj" />
   <Project Path="AllIn1VfxDemoScriptAssemblies.csproj" />
   <Project Path="DarkCrossroad.Runtime.csproj" />
@@ -11,6 +12,7 @@
   <Project Path="AllIn1VfxAssmebly.csproj" />
   <Project Path="AllIn1VfxTexDemoAssembly.csproj" />
   <Project Path="Arawn.Runtime.AutoOrbitCamera.csproj" />
+  <Project Path="DarkCrossroad.ThirdParty.csproj" />
   <Project Path="DarkCrossroad.InventoryEditor.csproj" />
   <Project Path="DarkCrossroad.TutorialEditor.csproj" />
   <Project Path="DarkCrossroad.CultivationEditor.csproj" />

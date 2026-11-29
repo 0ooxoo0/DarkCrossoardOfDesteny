@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22687f0fe0893ad4ab7be1df547d1e60, type: 3}
+  m_Name: VegetationConfig
+  m_EditorClassIdentifier: DarkCrossroad.World::DarkCrossroad.World.VegetationConfig
+  _prefabs:
+  - Prefab: {fileID: 5361431197472674691, guid: acfa242e9a194be4c8bafe2717ce99ef, type: 3}
+    Weight: 2
+    MinScale: 0.7
+    MaxScale: 1.6
+    Kind: 2
+  - Prefab: {fileID: 4047619411423330996, guid: ef43c09ea1ecfaf4ea89fcb620c91183, type: 3}
+    Weight: 1.6
+    MinScale: 0.7
+    MaxScale: 1.5
+    Kind: 2
+  - Prefab: {fileID: 4733503901829419923, guid: 70f2d18f281a42347b3ff5b412dcef4d, type: 3}
+    Weight: 1.4
+    MinScale: 0.7
+    MaxScale: 1.5
+    Kind: 2
+  - Prefab: {fileID: 385388632142586824, guid: e60027304d27503479391e48cad47b32, type: 3}
+    Weight: 1.6
+    MinScale: 0.6
+    MaxScale: 1.3
+    Kind: 2
+  - Prefab: {fileID: 7405846476849542632, guid: a3389e19350fa4b498c13cd2f95c893b, type: 3}
+    Weight: 1.2
+    MinScale: 0.6
+    MaxScale: 1.2
+    Kind: 2
+  _globalDensityMultiplier: 0.7
+  _candidateMultiplier: 3
+  _yOffset: 0
+  _castsShadows: 1
+  _receiveShadows: 1

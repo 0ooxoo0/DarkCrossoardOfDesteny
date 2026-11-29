@@ -1,0 +1,68 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0e961e9d3d4d1864f8bb6925fe5ce08c, type: 3}
+  m_Name: BiomeConfig_Plains
+  m_EditorClassIdentifier: DarkCrossroad.World::DarkCrossroad.World.BiomeConfig
+  _id: 1
+  _displayName: Plains
+  _vertexColorGround: {r: 0.65882355, g: 0.7607843, b: 0.3372549, a: 1}
+  _vertexColorRock: {r: 0.6901961, g: 0.6313726, b: 0.5411765, a: 1}
+  _mountainScale: 1
+  _swampScale: 1
+  _vegetation:
+  - Prefab: {fileID: 3759753885466561612, guid: df922345f9b49094da195a2ec776e553, type: 3}
+    Weight: 2
+    MinScale: 0.8
+    MaxScale: 1.5
+    Kind: 0
+  - Prefab: {fileID: 629542536758182806, guid: 337e5108a5528bb418692b2d8fdd0b65, type: 3}
+    Weight: 2
+    MinScale: 0.8
+    MaxScale: 1.5
+    Kind: 0
+  - Prefab: {fileID: 7116149066112205175, guid: 7170d32cad7044b4a92d21e8e0916920, type: 3}
+    Weight: 2
+    MinScale: 0.8
+    MaxScale: 1.5
+    Kind: 0
+  - Prefab: {fileID: 3490930834329824882, guid: 1e27d1a0314194643b1698b9104474e7, type: 3}
+    Weight: 2
+    MinScale: 0.8
+    MaxScale: 1.5
+    Kind: 0
+  - Prefab: {fileID: 4204423420285107545, guid: c6135191865c7a64abd797b6c38792df, type: 3}
+    Weight: 1.5
+    MinScale: 0.8
+    MaxScale: 1.4
+    Kind: 0
+  - Prefab: {fileID: 4353699184651255449, guid: 62ed9558db756e2478c2b890d3e0f221, type: 3}
+    Weight: 1.5
+    MinScale: 0.8
+    MaxScale: 1.4
+    Kind: 0
+  - Prefab: {fileID: 6463103279978565845, guid: fed7459d9ededef4486ade167cb6a2ff, type: 3}
+    Weight: 1.5
+    MinScale: 0.8
+    MaxScale: 1.4
+    Kind: 0
+  - Prefab: {fileID: 8915715655105720591, guid: fa52bfdfb89fbeb48839878a24da7dd9, type: 3}
+    Weight: 1.5
+    MinScale: 0.8
+    MaxScale: 1.4
+    Kind: 0
+  _densityPerChunk: 60
+  _minSlopeForTrees: 20
+  _maxSlopeForRocks: 20
+  _roadAvoidanceRadius: 6
+  _poiAvoidanceRadius: 3
+  _waterAvoidanceBand: 2
+  _animalPrefabs: []

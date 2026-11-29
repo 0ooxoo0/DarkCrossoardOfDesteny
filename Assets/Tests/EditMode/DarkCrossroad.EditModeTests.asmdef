@@ -3,7 +3,10 @@
   "rootNamespace": "",
   "references": [
     "DarkCrossroad.Runtime",
-    "Unity.InputSystem"
+    "DarkCrossroad.World",
+    "Unity.InputSystem",
+    "Unity.Collections",
+    "Unity.Mathematics"
   ],
   "includePlatforms": [
     "Editor"

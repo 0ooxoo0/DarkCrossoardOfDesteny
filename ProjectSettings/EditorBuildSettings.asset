@@ -11,6 +11,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Dungeon 2.0.unity
     guid: d96828f200ac9fc45a46493f21b83319
+  - enabled: 1
+    path: Assets/Scenes/AutoMap.unity
+    guid: fe090cb03b31016449a980b3973448a4
   m_configObjects:
     com.unity.addressableassets: {fileID: 11400000, guid: 87d6c182b0851cc499382d6333cd46a1, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
