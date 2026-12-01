@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 30cfe2f9840e3d64eaa8d7599e185fe4, type: 3}
+  m_Name: AnimalConfig
+  m_EditorClassIdentifier: DarkCrossroad.World::DarkCrossroad.World.AnimalConfig
+  _maxPerChunk: 4
+  _spawnRadius: 32
+  _minDistanceToPlayer: 20
+  _maxSlopeDegrees: 30
+  _biomeAnimalPrefabs:
+  - Prefab: {fileID: 1850995338766443207, guid: 8c1a0c845ce91614bb1a4364e907893e, type: 3}
+    Weight: 1
+    MinScale: 1
+    MaxScale: 1
+    Kind: 0
+  - Prefab: {fileID: 7269727646227977388, guid: 61a657a4e20cfdb4b82275bc0559df06, type: 3}
+    Weight: 2
+    MinScale: 1
+    MaxScale: 1
+    Kind: 0
+  - Prefab: {fileID: 6856395006068734183, guid: 39128b58204aec546b5c7b5696cf99ce, type: 3}
+    Weight: 2
+    MinScale: 1
+    MaxScale: 1
+    Kind: 0
+  _despawnDistance: 80
+  _poolCapacity: 64
