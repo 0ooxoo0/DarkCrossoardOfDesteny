@@ -18,51 +18,21 @@ MonoBehaviour:
   _vertexColorRock: {r: 0.6901961, g: 0.6313726, b: 0.5411765, a: 1}
   _mountainScale: 1
   _swampScale: 1
-  _vegetation:
-  - Prefab: {fileID: 3759753885466561612, guid: df922345f9b49094da195a2ec776e553, type: 3}
-    Weight: 2
-    MinScale: 0.8
-    MaxScale: 1.5
-    Kind: 0
-  - Prefab: {fileID: 629542536758182806, guid: 337e5108a5528bb418692b2d8fdd0b65, type: 3}
-    Weight: 2
-    MinScale: 0.8
-    MaxScale: 1.5
-    Kind: 0
-  - Prefab: {fileID: 7116149066112205175, guid: 7170d32cad7044b4a92d21e8e0916920, type: 3}
-    Weight: 2
-    MinScale: 0.8
-    MaxScale: 1.5
-    Kind: 0
-  - Prefab: {fileID: 3490930834329824882, guid: 1e27d1a0314194643b1698b9104474e7, type: 3}
-    Weight: 2
-    MinScale: 0.8
-    MaxScale: 1.5
-    Kind: 0
-  - Prefab: {fileID: 4204423420285107545, guid: c6135191865c7a64abd797b6c38792df, type: 3}
-    Weight: 1.5
-    MinScale: 0.8
-    MaxScale: 1.4
-    Kind: 0
-  - Prefab: {fileID: 4353699184651255449, guid: 62ed9558db756e2478c2b890d3e0f221, type: 3}
-    Weight: 1.5
-    MinScale: 0.8
-    MaxScale: 1.4
-    Kind: 0
-  - Prefab: {fileID: 6463103279978565845, guid: fed7459d9ededef4486ade167cb6a2ff, type: 3}
-    Weight: 1.5
-    MinScale: 0.8
-    MaxScale: 1.4
-    Kind: 0
-  - Prefab: {fileID: 8915715655105720591, guid: fa52bfdfb89fbeb48839878a24da7dd9, type: 3}
-    Weight: 1.5
-    MinScale: 0.8
-    MaxScale: 1.4
-    Kind: 0
+  _vegetation: []
   _densityPerChunk: 60
   _minSlopeForTrees: 20
-  _maxSlopeForRocks: 20
+  _maxSlopeForRocks: 25
   _roadAvoidanceRadius: 6
   _poiAvoidanceRadius: 3
   _waterAvoidanceBand: 2
-  _animalPrefabs: []
+  _animalPrefabs:
+  - Prefab: {fileID: 6856395006068734183, guid: 39128b58204aec546b5c7b5696cf99ce, type: 3}
+    Weight: 3
+    MinScale: 1
+    MaxScale: 1
+    Kind: 0
+  - Prefab: {fileID: 1850995338766443207, guid: 8c1a0c845ce91614bb1a4364e907893e, type: 3}
+    Weight: 1
+    MinScale: 1
+    MaxScale: 1
+    Kind: 0

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Unity.Profiling;
 using UnityEngine;
 
@@ -9,7 +10,15 @@ namespace DarkCrossroad.World
     {
         private static readonly ProfilerMarker GenerateMarker = new ProfilerMarker("TerrainGenerator.GenerateChunk");
 
-        private float[] _weights;
+        // Буфер окна POI потоковый: генераций в полёте несколько, и общий список
+        // на два потока — это гонка и «плавающие» площадки.
+        [ThreadStatic] private static List<POI> _poiWindow;
+
+        // Буфер весов тоже потоковый. Генератор один на ChunkManager, а фоновых генераций
+        // в полёте до processorCount-1: общий массив на два потока давал бы перемешанные веса
+        // биомов, а с ними — плавающие цвета вершин и плотность растительности.
+        [ThreadStatic] private static float[] _weights;
+
         private HeightField _heightField;
 
         /// <summary>Инициализирует генератор источником высот и весов.</summary>
@@ -18,9 +27,14 @@ namespace DarkCrossroad.World
             _heightField = heightField != null ? heightField : throw new ArgumentNullException(nameof(heightField));
         }
 
-        /// <summary>Генерирует высоты, веса биомов и границы чанка, детерминированно по сиду.</summary>
-        public ChunkData GenerateChunk(ChunkCoord coord, WorldConfig cfg, BiomeConfig[] biomes, POIConfig poiCfg, POIManager poi)
+        /// <summary>
+        /// Генерирует высоты, веса биомов и границы чанка, детерминированно по сиду.
+        /// Буфер приходит снаружи (<see cref="ChunkDataPool"/>): генератор не владеет памятью и не аллоцирует,
+        /// а время жизни буфера определяет вызывающий — там же, где чанк выгружается.
+        /// </summary>
+        public void GenerateChunk(ChunkData into, WorldConfig cfg, BiomeConfig[] biomes, POIConfig poiCfg, POIManager poi)
         {
+            if (into == null) throw new ArgumentNullException(nameof(into));
             if (cfg == null) throw new ArgumentNullException(nameof(cfg));
             if (biomes == null || biomes.Length == 0) throw new ArgumentException("Нужен хотя бы один биом", nameof(biomes));
 
@@ -31,14 +45,24 @@ namespace DarkCrossroad.World
             int stride = gridSize * gridSize;
             int biomeCount = biomes.Length;
 
-            var data = new ChunkData(size, biomeCount);
-            data.Reset(coord);
+            if (into.ChunkSize != size)
+                throw new ArgumentException("ChunkData и WorldConfig расходятся по chunkSize", nameof(into));
+            if (into.BiomeCount != biomeCount)
+                throw new ArgumentException("ChunkData и список биомов расходятся по числу биомов", nameof(into));
+
+            ChunkData data = into;
+            ChunkCoord coord = data.Coord;
 
             if (_weights == null || _weights.Length != biomeCount) _weights = new float[biomeCount];
 
             Vector3 origin = coord.ToWorldOrigin(size);
             float[] heights = data.Heights;
             float[] biomeWeights = data.BiomeWeights;
+
+            // Окно POI 3x3 вокруг генерируемого чанка собирается ДО расчёта высот: SampleHeight
+            // должен видеть площадки, иначе растительность и меш получат высоту без flattening.
+            // Порядок обхода окна фиксирован внутри CollectPOIs (for z, затем for x).
+            CollectPoiWindow(coord, poi);
 
             using (GenerateMarker.Auto())
             {
@@ -72,8 +96,25 @@ namespace DarkCrossroad.World
                 data.DominantBiome = DominantAt(biomeWeights, biomeCount, stride, (size / 2) * gridSize + size / 2);
                 data.Bounds = BuildBounds(size, min, max);
             }
+        }
 
-            return data;
+        /// <summary>
+        /// Собирает POI окна 3x3 чанка вокруг генерируемого. Результат нужен не вызывающему,
+        /// а внутреннему окну <see cref="POIManager"/>: по нему flattening находит площадку без перебора клеток.
+        /// </summary>
+        private static void CollectPoiWindow(ChunkCoord coord, POIManager poi)
+        {
+            if (poi == null) return;
+
+            List<POI> window = _poiWindow;
+            if (window == null)
+            {
+                window = new List<POI>(64);
+                _poiWindow = window;
+            }
+
+            window.Clear();
+            poi.CollectPOIs(coord, 1, window);
         }
 
         /// <summary>Индекс биома с наибольшим весом в узле; при равенстве побеждает меньший индекс.</summary>

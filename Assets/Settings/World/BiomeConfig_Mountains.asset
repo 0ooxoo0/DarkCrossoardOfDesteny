@@ -18,26 +18,16 @@ MonoBehaviour:
   _vertexColorRock: {r: 0.54901963, g: 0.54901963, b: 0.54901963, a: 1}
   _mountainScale: 1
   _swampScale: 1
-  _vegetation:
-  - Prefab: {fileID: 2348040386849724166, guid: 2035129f64835b14dabc467a120793a5, type: 3}
-    Weight: 2
-    MinScale: 0.7
-    MaxScale: 1.3
-    Kind: 0
-  - Prefab: {fileID: 8782604133478015110, guid: 3f9d8233925815644abb3098fbdef336, type: 3}
-    Weight: 2
-    MinScale: 0.7
-    MaxScale: 1.3
-    Kind: 0
-  - Prefab: {fileID: 7629992995413838133, guid: a44116fbfc8cb7d4ea2e34dbe56ac1f4, type: 3}
-    Weight: 2
-    MinScale: 0.7
-    MaxScale: 1.3
-    Kind: 0
+  _vegetation: []
   _densityPerChunk: 70
   _minSlopeForTrees: 5
-  _maxSlopeForRocks: 0
+  _maxSlopeForRocks: 25
   _roadAvoidanceRadius: 6
   _poiAvoidanceRadius: 3
   _waterAvoidanceBand: 1
-  _animalPrefabs: []
+  _animalPrefabs:
+  - Prefab: {fileID: 6856395006068734183, guid: 39128b58204aec546b5c7b5696cf99ce, type: 3}
+    Weight: 1
+    MinScale: 1
+    MaxScale: 1
+    Kind: 0

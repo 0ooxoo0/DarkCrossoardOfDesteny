@@ -15,6 +15,15 @@ namespace DarkCrossroad.World
         /// <summary>Соль сида куполов гор.</summary>
         private const int MountainDomeSeedSalt = unchecked((int)0xC2B2AE35);
 
+        /// <summary>Соль сида низин.</summary>
+        private const int BasinSeedSalt = unchecked((int)0x27D4EB2F);
+
+        /// <summary>Соль сида бугров.</summary>
+        private const int MidSeedSalt = unchecked((int)0x165667B1);
+
+        /// <summary>Соль сида мелкой детали.</summary>
+        private const int DetailSeedSalt = unchecked((int)0xD3A2646C);
+
         /// <summary>Высота в метрах, на которой вес гор достигает единицы сверх порога.</summary>
         private const float MountainRampHeight = 30f;
 
@@ -27,14 +36,23 @@ namespace DarkCrossroad.World
         [ThreadStatic] private static FastNoiseLite _biomeNoise;
         [ThreadStatic] private static FastNoiseLite _mountainMaskNoise;
         [ThreadStatic] private static FastNoiseLite _mountainDomeNoise;
+        [ThreadStatic] private static FastNoiseLite _basinNoise;
+        [ThreadStatic] private static FastNoiseLite _midNoise;
+        [ThreadStatic] private static FastNoiseLite _detailNoise;
         [ThreadStatic] private static int _heightSeed;
         [ThreadStatic] private static int _biomeSeed;
         [ThreadStatic] private static int _mountainMaskSeed;
         [ThreadStatic] private static int _mountainDomeSeed;
+        [ThreadStatic] private static int _basinSeed;
+        [ThreadStatic] private static int _midSeed;
+        [ThreadStatic] private static int _detailSeed;
         [ThreadStatic] private static bool _heightSeedSet;
         [ThreadStatic] private static bool _biomeSeedSet;
         [ThreadStatic] private static bool _mountainMaskSeedSet;
         [ThreadStatic] private static bool _mountainDomeSeedSet;
+        [ThreadStatic] private static bool _basinSeedSet;
+        [ThreadStatic] private static bool _midSeedSet;
+        [ThreadStatic] private static bool _detailSeedSet;
 
         /// <summary>Настраивает экземпляры FastNoiseLite по конфигу мира.</summary>
         public void Initialize(WorldConfig cfg)
@@ -44,28 +62,36 @@ namespace DarkCrossroad.World
 
         /// <summary>
         /// Базовая высота рельефа в метрах без масштаба биома и flattening.
-        /// Формула из трёх слоёв: пологая основа + редкие горы внутри маски.
-        /// Высота = offset + base*A + mask * dome * mountainAmp, где mask = 0 везде,
-        /// кроме горных регионов, поэтому большая часть мира остаётся проходимой.
-        /// Уклон купола не превышает atan(A/R): при частоте 0.001 (волна 1000 м)
-        /// и высоте 200 м склон держится в разумных пределах, и в гору можно зайти.
+        /// Формула из четырёх слоёв рельефа плюс гора:
+        ///   offset + base*A + basin*A + mid*A + detail*A + mask * dome * mountainAmp
+        ///
+        /// Слои подобраны по масштабу персонажа (1.7 м), а не «на глаз»:
+        ///   холм  350 м (идти 70 с)  — читается как холм, а не как бесконечный пандус;
+        ///   низина 500 м             — широкие плоские впадины, в них ложатся озёра;
+        ///   бугры 100 м              — рельеф под ногами, видно на 20–50 м;
+        ///   деталь 30 м              — мелкие неровности, земля не выглядит столом.
+        /// Без средних слоёв (100 м и 30 м) мир выглядит гигантским: между холмом 769 м
+        /// и персонажем 1.7 м не было ничего, и игрок шёл по пандусу 154 секунды.
         /// </summary>
         public float SampleBaseHeight(float worldX, float worldZ)
         {
             WorldConfig cfg = Config;
 
-            // Слой 1: пологие длинноволновые холмы, вокруг нуля.
-            float baseNoise = GetHeightNoise(cfg).GetNoise(worldX, worldZ);
-            float height = cfg.BaseHeightOffset + baseNoise * cfg.BaseHeightAmplitude;
+            // Слой 1: холм. Слой 2: низина под озёра. Слои 3–4: бугры и деталь под ногами.
+            float height = cfg.BaseHeightOffset
+                         + GetHeightNoise(cfg).GetNoise(worldX, worldZ) * cfg.BaseHeightAmplitude
+                         + GetBasinNoise(cfg).GetNoise(worldX, worldZ) * cfg.BasinAmplitude
+                         + GetMidNoise(cfg).GetNoise(worldX, worldZ) * cfg.MidAmplitude
+                         + GetDetailNoise(cfg).GetNoise(worldX, worldZ) * cfg.DetailAmplitude;
 
-            // Слой 2: маска гор. Ноль почти везде — горы занимают меньшую часть мира.
+            // Слой 5: маска гор. Ноль почти везде — горы занимают меньшую часть мира.
             float maskNoise = GetMountainMaskNoise(cfg).GetNoise(worldX, worldZ);
             float mask = Smooth01(maskNoise, cfg.MountainMaskThreshold,
                                   cfg.MountainMaskThreshold + cfg.MountainMaskRamp);
 
             if (mask > 0f)
             {
-                // Слой 3: купола гор, [0..1]. Ближе к центру массива маска больше,
+                // Купола гор, [0..1]. Ближе к центру массива маска больше,
                 // и та же высота читается резче — "резкие и не очень" без лишнего шума.
                 float domeNoise = GetMountainDomeNoise(cfg).GetNoise(worldX, worldZ);
                 float dome = domeNoise * 0.5f + 0.5f;
@@ -197,6 +223,72 @@ namespace DarkCrossroad.World
             }
 
             return _biomeNoise;
+        }
+
+        /// <summary>Возвращает шум низин текущего потока; широкие впадины, в которых ложатся озёра.</summary>
+        private static FastNoiseLite GetBasinNoise(WorldConfig cfg)
+        {
+            int seed = cfg.Seed ^ BasinSeedSalt;
+            if (!_basinSeedSet || _basinSeed != seed || _basinNoise == null)
+            {
+                var noise = new FastNoiseLite();
+                noise.SetSeed(seed);
+                noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
+                noise.SetFractalType(FastNoiseLite.FractalType.FBm);
+                noise.SetFractalOctaves(2);
+                noise.SetFractalLacunarity(2f);
+                noise.SetFractalGain(0.5f);
+                noise.SetFrequency(cfg.BasinFrequency);
+                _basinNoise = noise;
+                _basinSeed = seed;
+                _basinSeedSet = true;
+            }
+
+            return _basinNoise;
+        }
+
+        /// <summary>Возвращает шум бугров текущего потока; рельеф, читаемый на 20–50 м.</summary>
+        private static FastNoiseLite GetMidNoise(WorldConfig cfg)
+        {
+            int seed = cfg.Seed ^ MidSeedSalt;
+            if (!_midSeedSet || _midSeed != seed || _midNoise == null)
+            {
+                var noise = new FastNoiseLite();
+                noise.SetSeed(seed);
+                noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
+                noise.SetFractalType(FastNoiseLite.FractalType.FBm);
+                noise.SetFractalOctaves(2);
+                noise.SetFractalLacunarity(2f);
+                noise.SetFractalGain(0.45f);
+                noise.SetFrequency(cfg.MidFrequency);
+                _midNoise = noise;
+                _midSeed = seed;
+                _midSeedSet = true;
+            }
+
+            return _midNoise;
+        }
+
+        /// <summary>Возвращает шум мелкой детали текущего потока; неровности под ногами.</summary>
+        private static FastNoiseLite GetDetailNoise(WorldConfig cfg)
+        {
+            int seed = cfg.Seed ^ DetailSeedSalt;
+            if (!_detailSeedSet || _detailSeed != seed || _detailNoise == null)
+            {
+                var noise = new FastNoiseLite();
+                noise.SetSeed(seed);
+                noise.SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2);
+                noise.SetFractalType(FastNoiseLite.FractalType.FBm);
+                noise.SetFractalOctaves(2);
+                noise.SetFractalLacunarity(2f);
+                noise.SetFractalGain(0.5f);
+                noise.SetFrequency(cfg.DetailFrequency);
+                _detailNoise = noise;
+                _detailSeed = seed;
+                _detailSeedSet = true;
+            }
+
+            return _detailNoise;
         }
 
         /// <summary>Возвращает шум маски гор текущего потока; две октавы дают неровный контур массивов.</summary>

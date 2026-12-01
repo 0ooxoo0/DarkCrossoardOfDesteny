@@ -14,16 +14,23 @@ MonoBehaviour:
   m_EditorClassIdentifier: DarkCrossroad.World::DarkCrossroad.World.WorldConfig
   _seed: 42
   _chunkSize: 64
-  _viewDistanceChunks: 5
+  _renderRadiusChunks: 5
+  _targetRadiusChunks: 12
   _unloadHysteresis: 2
   _heightScale: 260
-  _waterLevel: 28
-  _noiseFrequency: 0.0013
-  _baseHeightAmplitude: 32
-  _baseHeightOffset: 44
+  _waterLevel: 25
+  _noiseFrequency: 0.0029
+  _baseHeightAmplitude: 14
+  _baseHeightOffset: 37
   _noiseOctaves: 3
   _noiseLacunarity: 2
   _noiseGain: 0.42
+  _basinFrequency: 0.0021
+  _basinAmplitude: 10
+  _midFrequency: 0.01
+  _midAmplitude: 3
+  _detailFrequency: 0.033
+  _detailAmplitude: 1
   _mountainMaskFrequency: 0.0005
   _mountainMaskThreshold: 0.36
   _mountainMaskRamp: 0.22
@@ -42,7 +49,9 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 5064513d058ab114f99c83849e05b32e, type: 2}
   - {fileID: 11400000, guid: 35103af5295b4714c94b4b942d6d46e5, type: 2}
   - {fileID: 11400000, guid: 0d00cf18e449b8d47ba3a1f3748274b7, type: 2}
-  _maxChunksAppliedPerFrame: 2
+  _streamingBudgetMs: 2
+  _maxChunksAppliedPerFrame: 8
+  _maxVisibilityChangesPerFrame: 64
   _vegetationColliders: 0
   _terrainMaterial: {fileID: 2100000, guid: 68794ac9f18b90a4fb225a901a4dab4d, type: 2}
   _terrainUvScale: 8

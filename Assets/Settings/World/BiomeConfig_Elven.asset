@@ -64,45 +64,20 @@ MonoBehaviour:
     MinScale: 0.9
     MaxScale: 1.3
     Kind: 1
-  - Prefab: {fileID: 4263922822445002727, guid: 84a6c9effc8fd344f9cc23c3388ebd99, type: 3}
-    Weight: 2
-    MinScale: 0.8
-    MaxScale: 1.3
-    Kind: 0
-  - Prefab: {fileID: 6239969156481229051, guid: 6988359e64f7fc5458369d9062537aee, type: 3}
-    Weight: 2
-    MinScale: 0.8
-    MaxScale: 1.3
-    Kind: 0
-  - Prefab: {fileID: 38335279662140195, guid: 829f69bb2024d1d449be3728670479f8, type: 3}
-    Weight: 2
-    MinScale: 0.8
-    MaxScale: 1.3
-    Kind: 0
-  - Prefab: {fileID: 2594766243793620232, guid: 95e1bda1e4f09814fa95755b4825c968, type: 3}
-    Weight: 1.2
-    MinScale: 0.8
-    MaxScale: 1.4
-    Kind: 0
-  - Prefab: {fileID: 2464754855653894261, guid: f37886612bc1d8d4f8de10763fa1b3b0, type: 3}
-    Weight: 1.2
-    MinScale: 0.8
-    MaxScale: 1.4
-    Kind: 0
-  - Prefab: {fileID: 2831074819202018473, guid: 533eefd42f7f6fa4d91779b5133d25cc, type: 3}
-    Weight: 1.2
-    MinScale: 0.8
-    MaxScale: 1.4
-    Kind: 0
-  - Prefab: {fileID: 5206183479118557810, guid: 564d7b3887c51ca4f9df89a6f73c35af, type: 3}
-    Weight: 1.2
-    MinScale: 0.8
-    MaxScale: 1.4
-    Kind: 0
   _densityPerChunk: 90
   _minSlopeForTrees: 25
-  _maxSlopeForRocks: 15
+  _maxSlopeForRocks: 25
   _roadAvoidanceRadius: 6
   _poiAvoidanceRadius: 3
   _waterAvoidanceBand: 2
-  _animalPrefabs: []
+  _animalPrefabs:
+  - Prefab: {fileID: 1850995338766443207, guid: 8c1a0c845ce91614bb1a4364e907893e, type: 3}
+    Weight: 3
+    MinScale: 1
+    MaxScale: 1
+    Kind: 0
+  - Prefab: {fileID: 7269727646227977388, guid: 61a657a4e20cfdb4b82275bc0559df06, type: 3}
+    Weight: 1
+    MinScale: 1
+    MaxScale: 1
+    Kind: 0

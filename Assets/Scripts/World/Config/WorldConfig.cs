@@ -1,7 +1,6 @@
 using System;
 using UnityEngine;
 
-#pragma warning disable CS0414 // поля читаются реализацией M1..M5, скелет без логики
 namespace DarkCrossroad.World
 {
     /// <summary>Параметры генерации мира: размеры, шум, биомы, бюджеты кадра.</summary>
@@ -13,10 +12,13 @@ namespace DarkCrossroad.World
         [SerializeField] private int _seed = 42;
         [Tooltip("Размер чанка в метрах")]
         [SerializeField] private int _chunkSize = 64;
-        [Tooltip("Радиус загрузки в чанках вокруг игрока")]
-        [Range(1, 16)]
-        [SerializeField] private int _viewDistanceChunks = 5;
-        [Tooltip("Гистерезис выгрузки: радиус выгрузки = загрузка + это значение")]
+        [Tooltip("Радиус ОТРИСОВКИ в чанках: сколько видно. Ставит пользователь, автоматически не растёт")]
+        [Range(1, 32)]
+        [SerializeField] private int _renderRadiusChunks = 5;
+        [Tooltip("Радиус ПОДГОТОВКИ в чанках: до чего стримим в фоне; должен быть не меньше радиуса отрисовки")]
+        [Range(1, 32)]
+        [SerializeField] private int _targetRadiusChunks = 12;
+        [Tooltip("Гистерезис выгрузки: выгрузка при дистанции > targetRadius + это значение")]
         [Range(0, 8)]
         [SerializeField] private int _unloadHysteresis = 2;
         [Tooltip("Максимальная высота мира в метрах: кламп формулы, не цель рельефа")]
@@ -24,12 +26,12 @@ namespace DarkCrossroad.World
         [Tooltip("Уровень воды в метрах")]
         [SerializeField] private float _waterLevel = 28f;
         [Header("Шум высот: пологая основа")]
-        [Tooltip("Частота шума основы: длинноволновые холмы")]
-        [SerializeField] private float _noiseFrequency = 0.0013f;
+        [Tooltip("Частота шума основы: длинноволновые холмы. Волна = 1/частота метров")]
+        [SerializeField] private float _noiseFrequency = 0.0029f;
         [Tooltip("Амплитуда основы в метрах: размах холмов вверх и вниз")]
-        [SerializeField] private float _baseHeightAmplitude = 32f;
+        [SerializeField] private float _baseHeightAmplitude = 14f;
         [Tooltip("Средний уровень рельефа в метрах до масштаба биома")]
-        [SerializeField] private float _baseHeightOffset = 44f;
+        [SerializeField] private float _baseHeightOffset = 37f;
         [Tooltip("Число октав фрактала высот")]
         [Range(1, 8)]
         [SerializeField] private int _noiseOctaves = 3;
@@ -38,6 +40,19 @@ namespace DarkCrossroad.World
         [Tooltip("Усиление фрактала")]
         [Range(0f, 1f)]
         [SerializeField] private float _noiseGain = 0.42f;
+        [Header("Шум высот: низины, бугры, деталь")]
+        [Tooltip("Частота низин: широкие впадины, в которых ложатся озёра")]
+        [SerializeField] private float _basinFrequency = 0.0021f;
+        [Tooltip("Глубина низин в метрах")]
+        [SerializeField] private float _basinAmplitude = 10f;
+        [Tooltip("Частота бугров: рельеф, читаемый на 20-50 м")]
+        [SerializeField] private float _midFrequency = 0.01f;
+        [Tooltip("Высота бугров в метрах")]
+        [SerializeField] private float _midAmplitude = 3f;
+        [Tooltip("Частота мелкой детали: неровности под ногами")]
+        [SerializeField] private float _detailFrequency = 0.033f;
+        [Tooltip("Высота мелкой детали в метрах")]
+        [SerializeField] private float _detailAmplitude = 1f;
         [Header("Шум высот: горы")]
         [Tooltip("Частота маски гор: чем меньше, тем крупнее горные массивы")]
         [SerializeField] private float _mountainMaskFrequency = 0.0005f;
@@ -69,9 +84,15 @@ namespace DarkCrossroad.World
         [Tooltip("Конфиги биомов в фиксированном порядке, индекс = BiomeId")]
         [SerializeField] private BiomeConfig[] _biomeConfigs;
         [Header("Производительность")]
-        [Tooltip("Сколько чанков разрешено применить в main thread за кадр")]
-        [Range(1, 8)]
-        [SerializeField] private int _maxChunksAppliedPerFrame = 2;
+        [Tooltip("Бюджет времени main thread на стриминг за кадр, мс: это и есть «не понижая FPS». Главный механизм")]
+        [Range(0.5f, 8f)]
+        [SerializeField] private float _streamingBudgetMs = 2f;
+        [Tooltip("Жёсткий верхний предел применений за кадр, safety cap; бюджет по времени главный")]
+        [Range(1, 64)]
+        [SerializeField] private int _maxChunksAppliedPerFrame = 8;
+        [Tooltip("Предел включений/выключений рендера за кадр; смена enabled триггерит перестройку батчей")]
+        [Range(1, 512)]
+        [SerializeField] private int _maxVisibilityChangesPerFrame = 64;
         [Tooltip("Включать коллайдеры растительности (дорого)")]
         [SerializeField] private bool _vegetationColliders;
         [Tooltip("Материал террейна с шейдером DarkCrossroad/LowPolyVertexColor")]
@@ -83,8 +104,10 @@ namespace DarkCrossroad.World
         public int Seed => _seed;
         /// <summary>Размер чанка в метрах.</summary>
         public int ChunkSize => _chunkSize;
-        /// <summary>Радиус загрузки в чанках.</summary>
-        public int ViewDistanceChunks => _viewDistanceChunks;
+        /// <summary>Радиус отрисовки в чанках: сколько видно.</summary>
+        public int RenderRadiusChunks => _renderRadiusChunks;
+        /// <summary>Радиус подготовки в чанках: до чего готовим чанки в фоне.</summary>
+        public int TargetRadiusChunks => _targetRadiusChunks;
         /// <summary>Гистерезис выгрузки в чанках.</summary>
         public int UnloadHysteresis => _unloadHysteresis;
         /// <summary>Максимальная высота мира в метрах.</summary>
@@ -103,6 +126,18 @@ namespace DarkCrossroad.World
         public float NoiseLacunarity => _noiseLacunarity;
         /// <summary>Усиление фрактала высот.</summary>
         public float NoiseGain => _noiseGain;
+        /// <summary>Частота низин.</summary>
+        public float BasinFrequency => _basinFrequency;
+        /// <summary>Глубина низин в метрах.</summary>
+        public float BasinAmplitude => _basinAmplitude;
+        /// <summary>Частота бугров.</summary>
+        public float MidFrequency => _midFrequency;
+        /// <summary>Высота бугров в метрах.</summary>
+        public float MidAmplitude => _midAmplitude;
+        /// <summary>Частота мелкой детали.</summary>
+        public float DetailFrequency => _detailFrequency;
+        /// <summary>Высота мелкой детали в метрах.</summary>
+        public float DetailAmplitude => _detailAmplitude;
         /// <summary>Частота маски гор.</summary>
         public float MountainMaskFrequency => _mountainMaskFrequency;
         /// <summary>Порог маски гор.</summary>
@@ -129,8 +164,12 @@ namespace DarkCrossroad.World
         public float SwampHeightDelta => _swampHeightDelta;
         /// <summary>Конфиги биомов в фиксированном порядке.</summary>
         public BiomeConfig[] BiomeConfigs => _biomeConfigs;
-        /// <summary>Бюджет применения чанков на кадр.</summary>
+        /// <summary>Бюджет времени стриминга на кадр в миллисекундах.</summary>
+        public float StreamingBudgetMs => _streamingBudgetMs;
+        /// <summary>Жёсткий предел применений чанков за кадр.</summary>
         public int MaxChunksAppliedPerFrame => _maxChunksAppliedPerFrame;
+        /// <summary>Предел изменений видимости за кадр.</summary>
+        public int MaxVisibilityChangesPerFrame => _maxVisibilityChangesPerFrame;
         /// <summary>Включены ли коллайдеры растительности.</summary>
         public bool VegetationColliders => _vegetationColliders;
         /// <summary>Материал террейна.</summary>
@@ -143,11 +182,28 @@ namespace DarkCrossroad.World
             // Верхний предел выведен из бюджета памяти: 512² узлов даёт больше миллиона вершин на чанк.
             if (_chunkSize < 1) _chunkSize = 1;
             if (_chunkSize > 512) _chunkSize = 512;
-            if (_viewDistanceChunks < 1) _viewDistanceChunks = 1;
+            if (_renderRadiusChunks < 1) _renderRadiusChunks = 1;
+            if (_renderRadiusChunks > 32) _renderRadiusChunks = 32;
+            if (_targetRadiusChunks > 32) _targetRadiusChunks = 32;
+
+            // Задел меньше видимого бессмысленен: игрок упрётся в границу, где чанков ещё нет.
+            // Это ошибка настройки, а не повод бросить исключение: возвращаем управление, подобрав значение.
+            if (_targetRadiusChunks < _renderRadiusChunks)
+            {
+                _targetRadiusChunks = _renderRadiusChunks;
+                Debug.LogError("WorldConfig: targetRadiusChunks меньше renderRadiusChunks; поднят до renderRadiusChunks", this);
+            }
+
             if (_unloadHysteresis < 1) _unloadHysteresis = 1;
             if (_heightScale < 1f) _heightScale = 1f;
+            if (_streamingBudgetMs < 0.5f) _streamingBudgetMs = 0.5f;
+            if (_streamingBudgetMs > 8f) _streamingBudgetMs = 8f;
             if (_maxChunksAppliedPerFrame < 1) _maxChunksAppliedPerFrame = 1;
+            if (_maxVisibilityChangesPerFrame < 1) _maxVisibilityChangesPerFrame = 1;
             if (_noiseFrequency <= 0f) _noiseFrequency = 0.0001f;
+            if (_basinFrequency <= 0f) _basinFrequency = 0.0001f;
+            if (_midFrequency <= 0f) _midFrequency = 0.0001f;
+            if (_detailFrequency <= 0f) _detailFrequency = 0.0001f;
             if (_mountainMaskFrequency <= 0f) _mountainMaskFrequency = 0.0001f;
             if (_mountainFrequency <= 0f) _mountainFrequency = 0.0001f;
             if (_mountainMaskRamp < 0.01f) _mountainMaskRamp = 0.01f;

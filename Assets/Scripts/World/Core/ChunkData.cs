@@ -1,4 +1,5 @@
 using System;
+using Unity.Collections;
 using UnityEngine;
 
 namespace DarkCrossroad.World
@@ -24,6 +25,17 @@ namespace DarkCrossroad.World
         public int Version { get; set; }
         /// <summary>Нативные буферы меша, заполненные в фоне; применяются и освобождаются в main thread.</summary>
         public NativeMeshData MeshData { get; set; }
+        /// <summary>
+        /// Инстансы растительности, посчитанные в фоне вместе с мешем. Передаются в main thread
+        /// целиком заполненными; владение забирает VegetationSpawner при регистрации.
+        /// </summary>
+        public NativeArray<InstanceData> Instances { get; set; }
+        /// <summary>Число принятых инстансов в <see cref="Instances"/>.</summary>
+        public int InstanceCount { get; set; }
+        /// <summary>Сколько кандидатов расстановки отсеяно предикатом запрета, для HUD.</summary>
+        public int RejectedInstances { get; set; }
+        /// <summary>Длительность фоновой расстановки растительности, миллисекунды, для HUD.</summary>
+        public float VegetationBuildMs { get; set; }
         /// <summary>Размер чанка в метрах, для которого выделены буферы.</summary>
         public int ChunkSize { get; }
         /// <summary>Число биомов, для которых выделены веса.</summary>
@@ -58,7 +70,26 @@ namespace DarkCrossroad.World
             MinHeight = float.MaxValue;
             MaxHeight = float.MinValue;
             DominantBiome = 0;
+            // Instances и MeshData сюда не входят: это нативная память, её освобождает владелец
+            // (DisposeNativeBuffers), а Reset готовит буфер к переиспользованию managed-массивов.
+            Instances = default;
+            InstanceCount = 0;
+            RejectedInstances = 0;
+            VegetationBuildMs = 0f;
             // Содержимое массивов не чистится: генератор заполняет все элементы сетки и все веса.
+        }
+
+        /// <summary>
+        /// Освобождает нативные буферы чанка: меш и инстансы растительности.
+        /// Вызывать ровно один раз перед возвратом ChunkData в пул; повторный вызов безопасен.
+        /// </summary>
+        public void DisposeNativeBuffers()
+        {
+            MeshData?.Dispose();
+            MeshData = null;
+            if (Instances.IsCreated) Instances.Dispose();
+            Instances = default;
+            InstanceCount = 0;
         }
 
         /// <summary>Индекс элемента сетки по локальным x и z.</summary>

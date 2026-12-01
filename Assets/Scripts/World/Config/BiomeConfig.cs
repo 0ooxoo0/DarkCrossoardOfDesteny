@@ -1,6 +1,5 @@
 using UnityEngine;
 
-#pragma warning disable CS0414 // поля читаются реализацией M2..M5, скелет без логики
 namespace DarkCrossroad.World
 {
     /// <summary>Настройки одного биома: цвета, масштаб рельефа, растительность, отсев.</summary>
@@ -40,12 +39,12 @@ namespace DarkCrossroad.World
         [SerializeField] private PrefabWithWeight[] _vegetation;
         [Tooltip("Плотность растительности на чанк")]
         [SerializeField] private float _densityPerChunk = 40f;
-        [Tooltip("Минимальный склон в градусах, с которого появляются деревья")]
+        [Tooltip("Максимальный склон в градусах, на котором ещё ставятся деревья: круче — деревьев нет")]
         [Range(0f, 90f)]
         [SerializeField] private float _minSlopeForTrees = 35f;
-        [Tooltip("Максимальный склон в градусах, на котором ещё ставятся камни")]
+        [Tooltip("Максимальный склон в градусах, на котором ещё ставятся камни: на кручах камни не появляются")]
         [Range(0f, 90f)]
-        [SerializeField] private float _maxSlopeForRocks = 45f;
+        [SerializeField] private float _maxSlopeForRocks = 30f;
         [Header("Отсев")]
         [Tooltip("Радиус запрета растительности вокруг дорог")]
         [SerializeField] private float _roadAvoidanceRadius = 6f;

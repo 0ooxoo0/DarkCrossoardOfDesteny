@@ -8,9 +8,14 @@ namespace DarkCrossroad.World
     {
         private ChunkCoord _center;
         private readonly Comparison<ChunkCoord> _byDistance;
+        private readonly Comparison<ChunkCoord> _byDistanceDescending;
 
-        /// <summary>Создаёт планировщик с постоянным компаратором, чтобы не аллоцировать делегат на кадр.</summary>
-        public ChunkStreamingPlanner() => _byDistance = CompareByDistance;
+        /// <summary>Создаёт планировщик с постоянными компараторами, чтобы не аллоцировать делегат на кадр.</summary>
+        public ChunkStreamingPlanner()
+        {
+            _byDistance = CompareByDistance;
+            _byDistanceDescending = CompareByDistanceDescending;
+        }
 
         /// <summary>Заполняет списки на загрузку и выгрузку, сортирует по квадрату дистанции, без LINQ.</summary>
         public void Plan(ChunkCoord player, int loadRadius, int unloadRadius, HashSet<ChunkCoord> loaded, List<ChunkCoord> toLoad, List<ChunkCoord> toUnload)
@@ -46,7 +51,9 @@ namespace DarkCrossroad.World
                 if (dx * dx + dz * dz > unloadSq) toUnload.Add(coord);
             }
 
-            toUnload.Sort(_byDistance);
+            // ДАЛЬНИЕ ПЕРВЫМИ: выгрузка идёт по бюджету времени, и первым должен освободиться
+            // тот чанк, чьи 912 КБ меша нужнее всего, а не случайный ближний.
+            toUnload.Sort(_byDistanceDescending);
         }
 
         /// <summary>Сравнивает координаты по квадрату расстояния до центра планирования.</summary>
@@ -64,5 +71,8 @@ namespace DarkCrossroad.World
             if (a.X != b.X) return a.X < b.X ? -1 : 1;
             return 0;
         }
+
+        /// <summary>Обратный порядок по дистанции: дальние чанки выгружаются первыми.</summary>
+        private int CompareByDistanceDescending(ChunkCoord a, ChunkCoord b) => -CompareByDistance(a, b);
     }
 }

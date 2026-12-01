@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 
 namespace DarkCrossroad.World
 {
-    /// <summary>Заполняет MeshData террейна и дорог: faceted-вершины, ручные нормали, vertex colors.</summary>
+    /// <summary>Заполняет MeshData террейна: faceted-вершины, ручные нормали, vertex colors.</summary>
     public static class MeshBuilder
     {
         private static readonly ProfilerMarker BuildMarker = new ProfilerMarker("MeshBuilder.BuildTerrainMeshData");
@@ -97,8 +97,9 @@ namespace DarkCrossroad.World
             }
         }
 
-        /// <summary>Заполняет MeshData дороги по готовому пути.</summary>
-        public static void BuildRoadMeshData(List<Vector3> path, RoadConfig cfg, Mesh.MeshData meshData) => throw new NotImplementedException("M4c");
+        // Заполнение MeshData дороги живёт в RoadMeshBuilder: у дороги свой вершинный формат обхода
+        // (два ряда кромок вместо квадов сетки) и свои UV вдоль пути. Здесь заглушки нет намеренно:
+        // BuildRoadMeshData дублировал бы M4c и вводил в заблуждение.
 
         /// <summary>Записывает три вершины одной грани с общей нормалью и UV от мировых координат.</summary>
         private static void WriteTriangle(NativeArray<Vertex> vertices, ref int v, float3 a, float3 b, float3 c, Color32 color, float uvScale, float originX, float originZ)

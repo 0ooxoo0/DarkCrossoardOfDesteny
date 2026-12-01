@@ -16,6 +16,7 @@ namespace DarkCrossroad.World
         [SerializeField] private MeshCollider _meshCollider;
 
         private int _chunkSize;
+        private bool _visible;
 
         /// <summary>Координата чанка в сетке мира.</summary>
         public ChunkCoord Coord { get; private set; }
@@ -25,6 +26,8 @@ namespace DarkCrossroad.World
         public ChunkData Data { get; private set; }
         /// <summary>Меш чанка, созданный заранее и переиспользуемый пулом.</summary>
         public Mesh Mesh { get; set; }
+        /// <summary>Включён ли рендер чанка; флаг хранится, чтобы не дёргать enabled каждый кадр.</summary>
+        public bool IsVisible => _visible;
 
         /// <summary>Привязывает компоненты, созданные пулом, и запоминает размер чанка.</summary>
         public void Bind(MeshFilter meshFilter, MeshRenderer meshRenderer, MeshCollider meshCollider, int chunkSize)
@@ -34,6 +37,7 @@ namespace DarkCrossroad.World
             _meshCollider = meshCollider;
             _chunkSize = chunkSize;
             State = ChunkState.Unloaded;
+            _visible = false;
             SetColliderEnabled(false);
         }
 
@@ -47,10 +51,16 @@ namespace DarkCrossroad.World
         /// <summary>Отмечает, что фоновая генерация чанка началась.</summary>
         public void MarkGenerating() => State = ChunkState.Generating;
 
+        /// <summary>Отмечает, что данные готовы и ждут применения по бюджету времени.</summary>
+        public void MarkDataReady() => State = ChunkState.DataReady;
+
+        /// <summary>Отмечает, что меш применён, а рендер ещё выключен: чанк лежит в заделе.</summary>
+        public void MarkMeshApplied() => State = ChunkState.MeshApplied;
+
         /// <summary>Отмечает, что фоновая генерация чанка завершилась ошибкой.</summary>
         public void MarkFailed() => State = ChunkState.Failed;
 
-        /// <summary>Применяет готовые данные в main thread: меш, цвета, границы.</summary>
+        /// <summary>Применяет готовые данные в main thread: меш, цвета, границы. Рендер остаётся выключенным.</summary>
         public void ApplyChunkData(ChunkData data)
         {
             if (data == null) throw new ArgumentNullException(nameof(data));
@@ -67,25 +77,43 @@ namespace DarkCrossroad.World
 
                 _meshFilter.sharedMesh = Mesh;
                 transform.position = data.Coord.ToWorldOrigin(_chunkSize);
-                _meshRenderer.enabled = true;
+
+                // Меш применён, но видимость решает UpdateVisibility: чанк в заделе рендер не включает.
+                _visible = false;
+                _meshRenderer.enabled = false;
 
                 Data = data;
                 Coord = data.Coord;
-                State = ChunkState.Ready;
+                MarkMeshApplied();
             }
         }
 
-        /// <summary>Сбрасывает состояние и возвращает чанк в пул.</summary>
-        public void ReleaseTo(ChunkPool pool)
+        /// <summary>
+        /// Включает или выключает рендер чанка. Только MeshRenderer, без gameObject.SetActive:
+        /// деактивация объекта дороже и сбрасывает состояние компонентов.
+        /// </summary>
+        public void SetVisible(bool visible)
+        {
+            if (_visible == visible) return;
+            _visible = visible;
+            _meshRenderer.enabled = visible;
+            State = visible ? ChunkState.Visible : ChunkState.MeshApplied;
+        }
+
+        /// <summary>Сбрасывает состояние и возвращает чанк в пул; отдаёт ChunkData вызывающему для возврата в пул данных.</summary>
+        public ChunkData ReleaseTo(ChunkPool pool)
         {
             if (pool == null) throw new ArgumentNullException(nameof(pool));
 
+            ChunkData data = Data;
             Data = null;
             State = ChunkState.Unloaded;
+            _visible = false;
             _meshFilter.sharedMesh = null;
             _meshRenderer.enabled = false;
             SetColliderEnabled(false);
             pool.Return(this);
+            return data;
         }
 
         /// <summary>Включает или выключает коллайдер чанка.</summary>

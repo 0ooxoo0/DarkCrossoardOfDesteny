@@ -4,7 +4,7 @@ using UnityEngine;
 namespace DarkCrossroad.World
 {
     /// <summary>Единственный источник истины о высоте: шум, масштаб биома, flattening площадок POI.</summary>
-    public class HeightField
+    public class HeightField : ITerrainSampler
     {
         /// <summary>Шаг конечных разностей для нормали и склона, в метрах.</summary>
         private const float SlopeSampleStep = 1f;
@@ -21,6 +21,14 @@ namespace DarkCrossroad.World
         private WorldConfig _cfg;
         private BiomeConfig[] _biomes;
         private NoiseWrapper _noise;
+        private POIManager _poi;
+
+        /// <summary>Размер чанка в метрах, нужен POIManager без доступа к конфигу мира.</summary>
+        public int ChunkSize => Config.ChunkSize;
+        /// <summary>Уровень воды в метрах, нужен POIManager без доступа к конфигу мира.</summary>
+        public float WaterLevel => Config.WaterLevel;
+        /// <summary>Потолок высоты мира в метрах, нужен POIManager без доступа к конфигу мира.</summary>
+        public float HeightScale => Config.HeightScale;
 
         /// <summary>Инициализирует шум и биомы; flattening выключен до вызова BindPOISource.</summary>
         public void Initialize(WorldConfig cfg, BiomeConfig[] biomes)
@@ -32,7 +40,7 @@ namespace DarkCrossroad.World
         }
 
         /// <summary>Привязывает источник POI; до этого вызова SampleHeight возвращает высоту без flattening.</summary>
-        public void BindPOISource(POIManager poi) => throw new NotImplementedException("M3");
+        public void BindPOISource(POIManager poi) => _poi = poi;
 
         /// <summary>Высота в метрах с учётом масштаба биома и flattening площадок POI.</summary>
         public float SampleHeight(float worldX, float worldZ)
@@ -149,8 +157,68 @@ namespace DarkCrossroad.World
             return top + (bottom - top) * tz;
         }
 
-        /// <summary>Заглушка flattening площадок POI; реальная реализация появится в M3.</summary>
-        private float ApplyPOIFlattening(float worldX, float worldZ, float height) => height;
+        /// <summary>Крутизна склона БЕЗ flattening: по ней POIManager решает, годится ли место под площадку.</summary>
+        public float SampleBaseSlopeDegrees(float worldX, float worldZ)
+        {
+            float inv = 1f / (2f * SlopeSampleStep);
+            float dhdx = (SampleBaseHeight(worldX + SlopeSampleStep, worldZ) - SampleBaseHeight(worldX - SlopeSampleStep, worldZ)) * inv;
+            float dhdz = (SampleBaseHeight(worldX, worldZ + SlopeSampleStep) - SampleBaseHeight(worldX, worldZ - SlopeSampleStep)) * inv;
+            return Mathf.Atan(Mathf.Sqrt(dhdx * dhdx + dhdz * dhdz)) * Mathf.Rad2Deg;
+        }
+
+        /// <summary>Индекс доминирующего биома в точке, по нему POI запоминает свой биом.</summary>
+        public int SampleDominantBiome(float worldX, float worldZ)
+        {
+            if (_biomes == null || _biomes.Length == 0) return 0;
+
+            float[] weights = _noise.SampleBiomeWeights(worldX, worldZ, _biomes, RentWeightBuffer());
+            int best = 0;
+            float bestWeight = -1f;
+            for (int i = 0; i < weights.Length; i++)
+            {
+                if (weights[i] <= bestWeight) continue;
+                bestWeight = weights[i];
+                best = i;
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// Плавное выравнивание рельефа под площадкой POI. Часть функции высоты, а не постпроцесс:
+        /// растительность, животные и дороги берут высоту отсюда, и без flattening они повисли бы в воздухе.
+        /// Формула зависит только от мировых координат, поэтому площадка на стыке чанков совпадает идеально.
+        /// </summary>
+        private float ApplyPOIFlattening(float worldX, float worldZ, float height)
+        {
+            POIManager poi = _poi;
+            if (poi == null) return height;
+            if (!poi.TryGetPlatformAt(worldX, worldZ, out POI platform)) return height;
+
+            float halfW = platform.HalfWidth;
+            float halfH = platform.HalfHeight;
+            if (halfW <= 0f || halfH <= 0f) return height;
+
+            float dx = worldX - platform.Position.x;
+            float dz = worldZ - platform.Position.z;
+            if (dx < 0f) dx = -dx;
+            if (dz < 0f) dz = -dz;
+            if (dx > halfW || dz > halfH) return height;
+
+            float tx = dx / halfW;
+            float tz = dz / halfH;
+            float t = tx > tz ? tx : tz;
+            if (t > 1f) t = 1f;
+
+            // smoothstep: 0 в центре площадки, 1 на её краю; за краем площадка сходит на нет.
+            float s = t * t * (3f - 2f * t);
+            float h = platform.Height + (height - platform.Height) * s;
+
+            float scale = Config.HeightScale;
+            if (h < 0f) return 0f;
+            if (h > scale) return scale;
+            return h;
+        }
 
         /// <summary>Конфиг мира, без которого высота не определена.</summary>
         private WorldConfig Config => _cfg != null ? _cfg : throw new InvalidOperationException("HeightField.Initialize не вызывался");

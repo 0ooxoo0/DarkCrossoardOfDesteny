@@ -24,6 +24,9 @@ namespace DarkCrossroad.World
         /// <summary>Число свободных чанков в пуле.</summary>
         public int CountInPool => _chunks.Count;
 
+        /// <summary>Число свободных мешей в пуле.</summary>
+        public int CountMeshesInPool => _meshes.Count;
+
         /// <summary>Сколько всего объектов чанков было создано за время работы пула.</summary>
         public int CreatedChunks => _createdChunks;
 
@@ -64,21 +67,30 @@ namespace DarkCrossroad.World
             _chunks.Push(chunk);
         }
 
-        /// <summary>Заранее создаёт заданное число чанков с мешами.</summary>
+        /// <summary>
+        /// Заранее создаёт заданное число чанков с мешами.
+        /// Забирает из пула только те объекты, что уже есть, и создаёт недостающие: цикл
+        /// «pop — push» внутри одной итерации переиспользовал бы один и тот же объект и создал бы ровно один.
+        /// </summary>
         public void Prewarm(int count, Transform parent)
         {
             if (count <= 0) return;
 
-            for (int i = 0; i < count; i++)
-            {
-                Chunk chunk = _chunks.Count > 0 ? _chunks.Pop() : CreateChunk(parent);
-                if (chunk.Mesh == null)
-                {
-                    chunk.Mesh = _meshes.Count > 0 ? _meshes.Pop() : CreateMesh();
-                }
+            int existing = _chunks.Count;
+            int missing = count - existing;
 
-                chunk.gameObject.SetActive(false);
-                _chunks.Push(chunk);
+            for (int i = 0; i < missing; i++)
+            {
+                Chunk created = CreateChunk(parent);
+                created.gameObject.SetActive(false);
+                _chunks.Push(created);
+            }
+
+            // Меши нужны всем чанкам пула, включая те, что уже лежали там без меша.
+            foreach (Chunk chunk in _chunks)
+            {
+                if (chunk.Mesh != null) continue;
+                chunk.Mesh = _meshes.Count > 0 ? _meshes.Pop() : CreateMesh();
             }
         }
 

@@ -45,8 +45,8 @@ public class WorldDeterminismTests
     {
         TerrainGenerator generator = CreateGenerator();
 
-        ChunkData first = generator.GenerateChunk(new ChunkCoord(5, 7), _cfg, _biomes, null, null);
-        ChunkData second = generator.GenerateChunk(new ChunkCoord(5, 7), _cfg, _biomes, null, null);
+        ChunkData first = Generate(generator, new ChunkCoord(5, 7));
+        ChunkData second = Generate(generator, new ChunkCoord(5, 7));
 
         CollectionAssert.AreEqual(first.Heights, second.Heights, "Высоты чанка (5,7) разошлись между запусками");
         CollectionAssert.AreEqual(first.BiomeWeights, second.BiomeWeights, "Веса биомов чанка (5,7) разошлись между запусками");
@@ -58,8 +58,8 @@ public class WorldDeterminismTests
     {
         TerrainGenerator generator = CreateGenerator();
 
-        ChunkData left = generator.GenerateChunk(new ChunkCoord(0, 0), _cfg, _biomes, null, null);
-        ChunkData right = generator.GenerateChunk(new ChunkCoord(1, 0), _cfg, _biomes, null, null);
+        ChunkData left = Generate(generator, new ChunkCoord(0, 0));
+        ChunkData right = Generate(generator, new ChunkCoord(1, 0));
 
         for (int z = 0; z <= ChunkSize; z++)
         {
@@ -77,7 +77,7 @@ public class WorldDeterminismTests
         var heightField = new HeightField();
         heightField.Initialize(_cfg, _biomes);
 
-        ChunkData data = generator.GenerateChunk(new ChunkCoord(0, 0), _cfg, _biomes, null, null);
+        ChunkData data = Generate(generator, new ChunkCoord(0, 0));
 
         for (int i = 0; i <= ChunkSize; i += 8)
         {
@@ -169,6 +169,15 @@ public class WorldDeterminismTests
         var generator = new TerrainGenerator();
         generator.Initialize(heightField);
         return generator;
+    }
+
+    /// <summary>Генерирует чанк в буфер из пула: генератор больше не владеет памятью ChunkData.</summary>
+    private ChunkData Generate(TerrainGenerator generator, ChunkCoord coord)
+    {
+        var pool = new ChunkDataPool();
+        ChunkData data = pool.Rent(ChunkSize, _biomes.Length, coord);
+        generator.GenerateChunk(data, _cfg, _biomes, null, null);
+        return data;
     }
 
     /// <summary>Пишет в приватное [SerializeField]-поле конфига, минуя инспектор.</summary>
