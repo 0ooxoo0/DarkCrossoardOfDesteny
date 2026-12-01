@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a8abde4aa25e9041b8ce2d0f791afef, type: 3}
+  m_Name: POIConfig
+  m_EditorClassIdentifier: DarkCrossroad.World::DarkCrossroad.World.POIConfig
+  _densityPerChunk: 0.12
+  _minDistance: 25
+  _platformGap: 0.5
+  _platformSizes: []
+  _maxSlopeDegrees: 12
+  _waterMargin: 2
+  _assumedChunkSize: 64
+  _types:
+  - _buildingConfig: {fileID: 0}
+    _roadPriority: 3
+  - _buildingConfig: {fileID: 0}
+    _roadPriority: 2
+  - _buildingConfig: {fileID: 0}
+    _roadPriority: 1
+  _keepTypes: 0
+  _markerPrefab: {fileID: 5547498875493181028, guid: c0a54f0bbd53b5544a9ae9cf01d189aa, type: 3}
+  _buildingConfigs: []

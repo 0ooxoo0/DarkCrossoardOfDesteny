@@ -1,6 +1,5 @@
 using UnityEngine;
 
-#pragma warning disable CS0414 // поля читаются реализацией M3, скелет без логики
 namespace DarkCrossroad.World
 {
     /// <summary>Конфиг здания, которое ставит внешний спавнер: имя, размер, тип, префаб.</summary>
