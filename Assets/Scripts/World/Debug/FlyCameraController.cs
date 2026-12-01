@@ -43,7 +43,10 @@ namespace DarkCrossroad.World
         {
             // Escape отпускает курсор, клик по окну возвращает управление мышью.
             if (Input.GetKeyDown(KeyCode.Escape)) LockCursor(false);
-            if (!_cursorLocked && Input.GetMouseButtonDown(0)) LockCursor(true);
+            // Клик по UI (панель настроек) не должен забирать курсор в полёт.
+            bool overUi = UnityEngine.EventSystems.EventSystem.current != null &&
+                          UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
+            if (!_cursorLocked && Input.GetMouseButtonDown(0) && !overUi) LockCursor(true);
 
             if (_cursorLocked)
             {
