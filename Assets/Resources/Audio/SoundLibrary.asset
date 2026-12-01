@@ -1,0 +1,1099 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 756068ade6a7a824ba56bbb5d7da8ae5, type: 3}
+  m_Name: SoundLibrary
+  m_EditorClassIdentifier: DarkCrossroad.Runtime::SoundLibrary
+  sounds:
+  - id: ui.hover
+    clips:
+    - {fileID: 8300000, guid: e7992d172691ce147bde04a9ea103f2c, type: 3}
+    channel: 2
+    volume: 0.6
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.click
+    clips:
+    - {fileID: 8300000, guid: 00b18e15346f38a4e8535ac98e4ac9ee, type: 3}
+    channel: 2
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.back
+    clips:
+    - {fileID: 8300000, guid: 24d73765699ce3e46bb23cabc3a46494, type: 3}
+    channel: 2
+    volume: 0.7
+    pitchRange: {x: 0.8, y: 0.8}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.cancel
+    clips:
+    - {fileID: 8300000, guid: 24d73765699ce3e46bb23cabc3a46494, type: 3}
+    channel: 2
+    volume: 0.7
+    pitchRange: {x: 0.8, y: 0.8}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.open
+    clips:
+    - {fileID: 8300000, guid: 87483680872b23042be0b8ee65406dcb, type: 3}
+    channel: 2
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.close
+    clips:
+    - {fileID: 8300000, guid: 87483680872b23042be0b8ee65406dcb, type: 3}
+    channel: 2
+    volume: 0.7
+    pitchRange: {x: 0.9, y: 0.9}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.confirm
+    clips:
+    - {fileID: 8300000, guid: 5ab8fc664ca4d604f820e255005a664a, type: 3}
+    channel: 2
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.reward
+    clips:
+    - {fileID: 8300000, guid: 5ab8fc664ca4d604f820e255005a664a, type: 3}
+    channel: 2
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.error
+    clips:
+    - {fileID: 8300000, guid: bcf9a566723b94609ac4b63d315b030a, type: 3}
+    - {fileID: 8300000, guid: 7bd8428d3010f41519f1cfcd7ff664e8, type: 3}
+    - {fileID: 8300000, guid: d0750bc56cb2040a1be1ab6469bb63bf, type: 3}
+    - {fileID: 8300000, guid: b14c12f43b73b47b08322debf2a2d5c7, type: 3}
+    - {fileID: 8300000, guid: ccce567fb47104bd498cfd616c2fc788, type: 3}
+    channel: 2
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.tab
+    clips:
+    - {fileID: 8300000, guid: 9c791f1ff0c7e26478a55f5c38b5532b, type: 3}
+    channel: 2
+    volume: 0.7
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.slider
+    clips:
+    - {fileID: 8300000, guid: 36ff323a9a657034d899396441abfcc4, type: 3}
+    channel: 2
+    volume: 0.4
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.08
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.toggle
+    clips:
+    - {fileID: 8300000, guid: 00b18e15346f38a4e8535ac98e4ac9ee, type: 3}
+    channel: 2
+    volume: 0.7
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.countdown
+    clips:
+    - {fileID: 8300000, guid: 33469e3f01006ba44bdcfb56b0e3e0b3, type: 3}
+    channel: 2
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.item.add
+    clips:
+    - {fileID: 8300000, guid: 5ab8fc664ca4d604f820e255005a664a, type: 3}
+    channel: 2
+    volume: 0.6
+    pitchRange: {x: 1.1, y: 1.1}
+    cooldown: 0.1
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.equip
+    clips:
+    - {fileID: 8300000, guid: 00b18e15346f38a4e8535ac98e4ac9ee, type: 3}
+    channel: 2
+    volume: 0.8
+    pitchRange: {x: 0.9, y: 0.9}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.denied
+    clips:
+    - {fileID: 8300000, guid: 24d73765699ce3e46bb23cabc3a46494, type: 3}
+    channel: 2
+    volume: 0.7
+    pitchRange: {x: 0.7, y: 0.7}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: ui.respawn
+    clips:
+    - {fileID: 8300000, guid: 33469e3f01006ba44bdcfb56b0e3e0b3, type: 3}
+    channel: 2
+    volume: 0.9
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.swing.light
+    clips:
+    - {fileID: 8300000, guid: 6eb87e024ceafd348a5cb7583b80c280, type: 3}
+    channel: 4
+    volume: 0.7
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.swing.heavy
+    clips:
+    - {fileID: 8300000, guid: 6eb87e024ceafd348a5cb7583b80c280, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.85, y: 0.85}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.hit.flesh
+    clips:
+    - {fileID: 8300000, guid: 27691fc69e6f8d74193376c406fd150e, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.hit.wood
+    clips:
+    - {fileID: 8300000, guid: f49d8edbe77364db8b04c04eb8acdbbd, type: 3}
+    - {fileID: 8300000, guid: 7ce8db663698a475e84c4a3267736e0c, type: 3}
+    - {fileID: 8300000, guid: a73ef1707b8514e25a5ed55152a7aaea, type: 3}
+    - {fileID: 8300000, guid: 0083b131759084f39a22e007c4e64127, type: 3}
+    - {fileID: 8300000, guid: 73448a6fb01d74e61a51aa3fdcf11a81, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.hit.stone
+    clips:
+    - {fileID: 8300000, guid: 915a14d85f4ec480cb86d54d75c19e15, type: 3}
+    - {fileID: 8300000, guid: 69e9d40ac6bfb4d87809f3f4de632024, type: 3}
+    - {fileID: 8300000, guid: 9a0515b567ba64505820c0132658fa5c, type: 3}
+    - {fileID: 8300000, guid: e190374dce10f40a3b5a315170ec23ec, type: 3}
+    - {fileID: 8300000, guid: 9354ceeca3c3c46f183389148eb7f31a, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.block
+    clips:
+    - {fileID: 8300000, guid: cd4c0ee95306ef047bd8c7f11b46817c, type: 3}
+    channel: 4
+    volume: 0.9
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.clash
+    clips:
+    - {fileID: 8300000, guid: a7d53582afb3b8846ad929e464fff327, type: 3}
+    channel: 4
+    volume: 0.9
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.death.humanoid
+    clips:
+    - {fileID: 8300000, guid: a688527203c8bfb4cbac851065770fdc, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.death.animal
+    clips:
+    - {fileID: 8300000, guid: 558f9f56f603a954b8d45e17e89341d9, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.death.player
+    clips:
+    - {fileID: 8300000, guid: bd8857660a16ba549b8cc522d93d9117, type: 3}
+    channel: 4
+    volume: 0.9
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.hurt.player
+    clips:
+    - {fileID: 8300000, guid: fcb64f4743b0254438b70b2d1ab64743, type: 3}
+    - {fileID: 8300000, guid: 4f6a3d5abad9f0843bb606f1c5e14df2, type: 3}
+    - {fileID: 8300000, guid: 143a5c11b7fa56f46abd3e0938668c5d, type: 3}
+    - {fileID: 8300000, guid: 274fb495f30daa1468259d2918cb54e4, type: 3}
+    - {fileID: 8300000, guid: 8ee439f4b79f30343a36759c983f2146, type: 3}
+    channel: 4
+    volume: 0.9
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.15
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.telegraph
+    clips:
+    - {fileID: 8300000, guid: 8b7ce7e753d8e444887bb46b0a69b224, type: 3}
+    channel: 4
+    volume: 0.7
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.1
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.cast.fire
+    clips:
+    - {fileID: 8300000, guid: c4202d283592d4eb6909da60b65f6920, type: 3}
+    - {fileID: 8300000, guid: f3eb3f6ac39ed4869b47a1f3b02d1fcc, type: 3}
+    - {fileID: 8300000, guid: 827161b1b04ae456380ff869c5d08571, type: 3}
+    - {fileID: 8300000, guid: 17dbb088bf7a647b89942bd86429a309, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.cast.thunder
+    clips:
+    - {fileID: 8300000, guid: 0d8f45d38aeb04ca6be78df3f9e188a7, type: 3}
+    - {fileID: 8300000, guid: 5f34d6aa4d0cb4ab58e2dc3300a15eb7, type: 3}
+    - {fileID: 8300000, guid: 052d7fe97d4564a13abadcdbac7e148e, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.cast.generic
+    clips:
+    - {fileID: 8300000, guid: c60ab06bf7b524b0eb90013f65489f00, type: 3}
+    - {fileID: 8300000, guid: a3020f369da9946a8bd59a476e746d71, type: 3}
+    - {fileID: 8300000, guid: aa723041c1f3149648043742c64898b9, type: 3}
+    - {fileID: 8300000, guid: 71109d5949ff04546850cd771dfc346d, type: 3}
+    - {fileID: 8300000, guid: 479658352393a446a8164c425ea72984, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.impact.fire
+    clips:
+    - {fileID: 8300000, guid: 276ca0eb317a34344888b8f81e7d3424, type: 3}
+    - {fileID: 8300000, guid: 0fbdf27c0320d4e66b9776affa12fc99, type: 3}
+    - {fileID: 8300000, guid: 9f08ce903b0554b10ae60701fd7f913f, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.impact.thunder
+    clips:
+    - {fileID: 8300000, guid: 61f6a166a25964c738455db6715551da, type: 3}
+    - {fileID: 8300000, guid: b0aa63314699e4fcb90801b6b2870f98, type: 3}
+    - {fileID: 8300000, guid: b0b558154833d4cccb6769f530ab14c9, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.impact.generic
+    clips:
+    - {fileID: 8300000, guid: 289a5dabf9ed8488a9092d9642b5aa74, type: 3}
+    - {fileID: 8300000, guid: 6b9ea54a854a94c0da280edb6b4415b7, type: 3}
+    - {fileID: 8300000, guid: 2e1ae5f51d9eb4848826bb7ab0658e7b, type: 3}
+    - {fileID: 8300000, guid: 653b79e61770e4d9e9a9f06f8b11d83b, type: 3}
+    - {fileID: 8300000, guid: a2bea76cf018840579e39049cf7bd858, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.explosion.fire
+    clips:
+    - {fileID: 8300000, guid: b78cb45994f394c6c9d49519d47ac4ef, type: 3}
+    - {fileID: 8300000, guid: c1c05fcce751d43bc8b48da40ab14203, type: 3}
+    - {fileID: 8300000, guid: b88d0e6cf45ad4b9a9c0ba1e92f2a24a, type: 3}
+    channel: 4
+    volume: 0.9
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.explosion.thunder
+    clips:
+    - {fileID: 8300000, guid: 7b180cbfffc314e8c86fd0e5abe6034e, type: 3}
+    - {fileID: 8300000, guid: a95edf646d1934ec3a8905bffe30fca4, type: 3}
+    - {fileID: 8300000, guid: dfe1df8f0b6a14bcfb0db2ec426e8754, type: 3}
+    channel: 4
+    volume: 0.9
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.spell.fail
+    clips:
+    - {fileID: 8300000, guid: bcf9a566723b94609ac4b63d315b030a, type: 3}
+    - {fileID: 8300000, guid: 7bd8428d3010f41519f1cfcd7ff664e8, type: 3}
+    - {fileID: 8300000, guid: d0750bc56cb2040a1be1ab6469bb63bf, type: 3}
+    - {fileID: 8300000, guid: b14c12f43b73b47b08322debf2a2d5c7, type: 3}
+    - {fileID: 8300000, guid: ccce567fb47104bd498cfd616c2fc788, type: 3}
+    channel: 4
+    volume: 0.7
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.25
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.spell.fizzle
+    clips:
+    - {fileID: 8300000, guid: 884afeca97cf54f539c13408dee0165b, type: 3}
+    - {fileID: 8300000, guid: b1407ad95372b41dd966c8992adc9fed, type: 3}
+    - {fileID: 8300000, guid: 2811cecd241634b7196a5f51c612d810, type: 3}
+    - {fileID: 8300000, guid: 8a8e686d1982a44e78a92bc2a160380a, type: 3}
+    - {fileID: 8300000, guid: 89312b9f50fbb44c9b2c31caea803d1b, type: 3}
+    channel: 4
+    volume: 0.7
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.arrow.shot
+    clips:
+    - {fileID: 8300000, guid: 7af51bd621ac84409b991db750efdbbc, type: 3}
+    - {fileID: 8300000, guid: 0764d0f9cb6ff4f4c89eaa4230c752c7, type: 3}
+    - {fileID: 8300000, guid: 5f0b455f6ecba4aa4848029ec72097a6, type: 3}
+    - {fileID: 8300000, guid: 5431d5ad98bf3471ea6b8dafaeba1131, type: 3}
+    - {fileID: 8300000, guid: bf8cdf089d09147bbb154ebd885fe050, type: 3}
+    channel: 4
+    volume: 0.7
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.arrow.hit
+    clips:
+    - {fileID: 8300000, guid: 75082d6a307fd4153b48dc3b32ac2e15, type: 3}
+    - {fileID: 8300000, guid: 591ca09f7d43141d7af181e4cc08bbf6, type: 3}
+    - {fileID: 8300000, guid: 2e8129a47bc6a49bb9b81b1534408a5f, type: 3}
+    - {fileID: 8300000, guid: 7f6652f71f2384c77b0e4decc58dff97, type: 3}
+    - {fileID: 8300000, guid: 029a39f18c5ef41bbbc5b76a2119d430, type: 3}
+    channel: 4
+    volume: 0.7
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: combat.miss
+    clips:
+    - {fileID: 8300000, guid: d330452304e87438a96bc69bc80ab8af, type: 3}
+    - {fileID: 8300000, guid: f0c4913dcb1b04516ab902f4151f3146, type: 3}
+    - {fileID: 8300000, guid: 83e8f700dfca74ce59aaa7f718030ae8, type: 3}
+    - {fileID: 8300000, guid: 1ea7770b9a06544b28e456c611fba9d0, type: 3}
+    - {fileID: 8300000, guid: d142b8ae77c204f9bab3d06abec53279, type: 3}
+    channel: 4
+    volume: 0.6
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: movement.jump
+    clips:
+    - {fileID: 8300000, guid: 856eac311dafb174c91a168995cfa78b, type: 3}
+    channel: 5
+    volume: 0.6
+    pitchRange: {x: 1.15, y: 1.15}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: movement.land
+    clips:
+    - {fileID: 8300000, guid: 7f47600b1c51c804f8ee070101b94fdb, type: 3}
+    channel: 5
+    volume: 0.5
+    pitchRange: {x: 1.2, y: 1.2}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: movement.dodge
+    clips:
+    - {fileID: 8300000, guid: 6eb87e024ceafd348a5cb7583b80c280, type: 3}
+    channel: 5
+    volume: 0.6
+    pitchRange: {x: 1.25, y: 1.25}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: footstep.sand
+    clips:
+    - {fileID: 8300000, guid: 7271b6a799f564817977f8c18d1a595f, type: 3}
+    - {fileID: 8300000, guid: f46235f2e060b45d989560e3ac4adf87, type: 3}
+    - {fileID: 8300000, guid: 62e9539aeac9c461794e9c45e2a61d8b, type: 3}
+    - {fileID: 8300000, guid: 3d75772b7624b4f2a97c0e52763a0451, type: 3}
+    - {fileID: 8300000, guid: cf8e9bea0b4ec4e8fbaa8b08c8ff9f4c, type: 3}
+    channel: 5
+    volume: 0.5
+    pitchRange: {x: 1.4, y: 1.4}
+    cooldown: 0.1
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: footstep.stone
+    clips:
+    - {fileID: 8300000, guid: 4685671ed8060497cba7c8ea757a7c97, type: 3}
+    - {fileID: 8300000, guid: 314c876600a104199a53eb0a363faffd, type: 3}
+    - {fileID: 8300000, guid: 3a7788a4961b44be88abd79db4f2215f, type: 3}
+    - {fileID: 8300000, guid: 449951072ae92416984f286ef09fe228, type: 3}
+    - {fileID: 8300000, guid: ca8389fe982944fd7bc887b615e2d520, type: 3}
+    channel: 5
+    volume: 0.45
+    pitchRange: {x: 1.5, y: 1.5}
+    cooldown: 0.1
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: footstep.generic
+    clips:
+    - {fileID: 8300000, guid: 03350a6ddc50948febc4bf4a497b1358, type: 3}
+    - {fileID: 8300000, guid: 6614fae98508e43d6b8720b281dc44c5, type: 3}
+    - {fileID: 8300000, guid: 6280e9aabb92c43369d0bb7454f28ae4, type: 3}
+    - {fileID: 8300000, guid: 23a743c1041044868bb8697ad49c6ef9, type: 3}
+    - {fileID: 8300000, guid: 2df3e894e444245ce94bcd8e8c580e3d, type: 3}
+    channel: 5
+    volume: 0.4
+    pitchRange: {x: 1.2, y: 1.2}
+    cooldown: 0.1
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: world.harvest.wood
+    clips:
+    - {fileID: 8300000, guid: f49d8edbe77364db8b04c04eb8acdbbd, type: 3}
+    - {fileID: 8300000, guid: 7ce8db663698a475e84c4a3267736e0c, type: 3}
+    - {fileID: 8300000, guid: a73ef1707b8514e25a5ed55152a7aaea, type: 3}
+    - {fileID: 8300000, guid: 0083b131759084f39a22e007c4e64127, type: 3}
+    - {fileID: 8300000, guid: 73448a6fb01d74e61a51aa3fdcf11a81, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: world.harvest.stone
+    clips:
+    - {fileID: 8300000, guid: 915a14d85f4ec480cb86d54d75c19e15, type: 3}
+    - {fileID: 8300000, guid: 69e9d40ac6bfb4d87809f3f4de632024, type: 3}
+    - {fileID: 8300000, guid: 9a0515b567ba64505820c0132658fa5c, type: 3}
+    - {fileID: 8300000, guid: e190374dce10f40a3b5a315170ec23ec, type: 3}
+    - {fileID: 8300000, guid: 9354ceeca3c3c46f183389148eb7f31a, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: world.harvest.flesh
+    clips:
+    - {fileID: 8300000, guid: ac1fd1689bbf648b081300c1d0c699cd, type: 3}
+    - {fileID: 8300000, guid: 4c28966ad8f6948e3b15e7f5e76ed7b1, type: 3}
+    - {fileID: 8300000, guid: de42a705574f54ddcb1d82e71f393a0b, type: 3}
+    - {fileID: 8300000, guid: 37e403b12cd2b4de48d589a83e55158a, type: 3}
+    - {fileID: 8300000, guid: baa6ff1a91c9a42279ca7c03310988c9, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: world.tree.fall
+    clips:
+    - {fileID: 8300000, guid: d1698dd553af8ef4d887bc83b9687173, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.7, y: 0.7}
+    cooldown: 0.02
+    loop: 0
+    spatial: 1
+    minDistance: 1
+    maxDistance: 25
+  - id: world.stone.break
+    clips:
+    - {fileID: 8300000, guid: 8214cd18a323448c38cccf333e0c765a, type: 3}
+    - {fileID: 8300000, guid: ea5aa1887e7b64d65894c26fbf4f6baf, type: 3}
+    - {fileID: 8300000, guid: b39656f211dc94564a38288ae3ea285a, type: 3}
+    - {fileID: 8300000, guid: d94bcf3bfc34f479f93b2f3209fdfbf9, type: 3}
+    - {fileID: 8300000, guid: 9fa2b78e25d044f569714247c7dac4a5, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 1
+    minDistance: 1
+    maxDistance: 25
+  - id: world.crate.break
+    clips:
+    - {fileID: 8300000, guid: 8eba6a1da78994ea180af4426858f6dd, type: 3}
+    - {fileID: 8300000, guid: 57f01c210b16f445b9e0e5a7e8ae0c41, type: 3}
+    - {fileID: 8300000, guid: de34c8fd73bf849ee9734c52d2127058, type: 3}
+    - {fileID: 8300000, guid: 397d7b02462bf4d35a32b923274e2004, type: 3}
+    - {fileID: 8300000, guid: 3e8c50e5fd75e459a8b6cdc361ae6d97, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 1
+    minDistance: 1
+    maxDistance: 25
+  - id: world.loot.pickup
+    clips:
+    - {fileID: 8300000, guid: 5ab8fc664ca4d604f820e255005a664a, type: 3}
+    channel: 2
+    volume: 0.7
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.1
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: world.chest.empty
+    clips:
+    - {fileID: 8300000, guid: 87483680872b23042be0b8ee65406dcb, type: 3}
+    channel: 2
+    volume: 0.6
+    pitchRange: {x: 0.8, y: 0.8}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: world.chest.open
+    clips:
+    - {fileID: 8300000, guid: 87483680872b23042be0b8ee65406dcb, type: 3}
+    channel: 2
+    volume: 0.7
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: world.fire.loop
+    clips:
+    - {fileID: 8300000, guid: 173443ff1f2e045d58c64c12cf844484, type: 3}
+    channel: 3
+    volume: 0.3
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 1
+    spatial: 1
+    minDistance: 1
+    maxDistance: 25
+  - id: world.water.splash
+    clips:
+    - {fileID: 8300000, guid: 93554323fa68d4676a48bc695c34a669, type: 3}
+    - {fileID: 8300000, guid: 23f9d01e828ba444b80986324131896e, type: 3}
+    - {fileID: 8300000, guid: 9c599bacc754749d49726744fa2c92ea, type: 3}
+    channel: 3
+    volume: 0.5
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 1
+    minDistance: 1
+    maxDistance: 25
+  - id: amb.fire
+    clips:
+    - {fileID: 8300000, guid: 173443ff1f2e045d58c64c12cf844484, type: 3}
+    channel: 3
+    volume: 0.25
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 1
+    spatial: 1
+    minDistance: 1
+    maxDistance: 25
+  - id: amb.water
+    clips:
+    - {fileID: 8300000, guid: c3f3977c6baa64ff1882899c461c7140, type: 3}
+    channel: 3
+    volume: 0.3
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 1
+    spatial: 1
+    minDistance: 1
+    maxDistance: 25
+  - id: cultivation.cast.fire
+    clips:
+    - {fileID: 8300000, guid: c4202d283592d4eb6909da60b65f6920, type: 3}
+    - {fileID: 8300000, guid: f3eb3f6ac39ed4869b47a1f3b02d1fcc, type: 3}
+    - {fileID: 8300000, guid: 827161b1b04ae456380ff869c5d08571, type: 3}
+    - {fileID: 8300000, guid: 17dbb088bf7a647b89942bd86429a309, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: cultivation.cast.thunder
+    clips:
+    - {fileID: 8300000, guid: 0d8f45d38aeb04ca6be78df3f9e188a7, type: 3}
+    - {fileID: 8300000, guid: 5f34d6aa4d0cb4ab58e2dc3300a15eb7, type: 3}
+    - {fileID: 8300000, guid: 052d7fe97d4564a13abadcdbac7e148e, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: cultivation.cast.generic
+    clips:
+    - {fileID: 8300000, guid: c60ab06bf7b524b0eb90013f65489f00, type: 3}
+    - {fileID: 8300000, guid: a3020f369da9946a8bd59a476e746d71, type: 3}
+    - {fileID: 8300000, guid: aa723041c1f3149648043742c64898b9, type: 3}
+    - {fileID: 8300000, guid: 71109d5949ff04546850cd771dfc346d, type: 3}
+    - {fileID: 8300000, guid: 479658352393a446a8164c425ea72984, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: cultivation.qi.gain
+    clips:
+    - {fileID: 8300000, guid: 8d8e7ba5c5821bc40863ba1567077de2, type: 3}
+    channel: 2
+    volume: 0.6
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: cultivation.qi.empty
+    clips:
+    - {fileID: 8300000, guid: 884afeca97cf54f539c13408dee0165b, type: 3}
+    - {fileID: 8300000, guid: b1407ad95372b41dd966c8992adc9fed, type: 3}
+    - {fileID: 8300000, guid: 2811cecd241634b7196a5f51c612d810, type: 3}
+    - {fileID: 8300000, guid: 8a8e686d1982a44e78a92bc2a160380a, type: 3}
+    - {fileID: 8300000, guid: 89312b9f50fbb44c9b2c31caea803d1b, type: 3}
+    channel: 4
+    volume: 0.7
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: cultivation.meditate.start
+    clips:
+    - {fileID: 8300000, guid: 76e3e81cf513c4d3b8fe6191a874ae5e, type: 3}
+    channel: 3
+    volume: 0.6
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: cultivation.meditate.loop
+    clips:
+    - {fileID: 8300000, guid: 0feed990ec84d4734bb7290c44ba2b95, type: 3}
+    channel: 3
+    volume: 0.4
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 1
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: cultivation.breakthrough.start
+    clips:
+    - {fileID: 8300000, guid: 58de1cf33bbc743968ce4f2f053eda16, type: 3}
+    - {fileID: 8300000, guid: ceada6bdfef1d48dda05d3491b34d9cd, type: 3}
+    - {fileID: 8300000, guid: d8e426fc519d64ca69e11c24aa9817bb, type: 3}
+    channel: 4
+    volume: 0.9
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: cultivation.breakthrough.success
+    clips:
+    - {fileID: 8300000, guid: c05443b58595f40bfb185939c78d0721, type: 3}
+    - {fileID: 8300000, guid: a4b2377a306d64478a50d871691b968c, type: 3}
+    - {fileID: 8300000, guid: 3a03fe6268533402c81603f0095f93a0, type: 3}
+    channel: 4
+    volume: 0.9
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: cultivation.breakthrough.fail
+    clips:
+    - {fileID: 8300000, guid: 33fab93b74421463e835f297536c78eb, type: 3}
+    - {fileID: 8300000, guid: cb2f4503e28dd4fbebf74afade512c1a, type: 3}
+    - {fileID: 8300000, guid: b1394e223bea74d68ada0de16100217b, type: 3}
+    channel: 4
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: cultivation.dao.unlock
+    clips:
+    - {fileID: 8300000, guid: d1dfb86c36b93400d8328d7001c283e6, type: 3}
+    - {fileID: 8300000, guid: a7d8ac6f5640541dfaad8b73470a7dc8, type: 3}
+    - {fileID: 8300000, guid: 40327026fd8854e109ce7c9ff8a47eea, type: 3}
+    channel: 2
+    volume: 0.9
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: cultivation.technique.learn
+    clips:
+    - {fileID: 8300000, guid: 5ab8fc664ca4d604f820e255005a664a, type: 3}
+    channel: 2
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: cultivation.alchemy.start
+    clips:
+    - {fileID: 8300000, guid: 23febe10d180b4c1b83c0c2e7d43214b, type: 3}
+    channel: 3
+    volume: 0.5
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: cultivation.alchemy.success
+    clips:
+    - {fileID: 8300000, guid: 845e4e445856841dcb0dee8dee0ab77d, type: 3}
+    channel: 2
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: cultivation.alchemy.fail
+    clips:
+    - {fileID: 8300000, guid: 884afeca97cf54f539c13408dee0165b, type: 3}
+    - {fileID: 8300000, guid: b1407ad95372b41dd966c8992adc9fed, type: 3}
+    - {fileID: 8300000, guid: 2811cecd241634b7196a5f51c612d810, type: 3}
+    - {fileID: 8300000, guid: 8a8e686d1982a44e78a92bc2a160380a, type: 3}
+    - {fileID: 8300000, guid: 89312b9f50fbb44c9b2c31caea803d1b, type: 3}
+    channel: 4
+    volume: 0.7
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: music.menu
+    clips:
+    - {fileID: 8300000, guid: c2e86efd66a0725488f41039c644edf0, type: 3}
+    channel: 1
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 1
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: music.exploration.1
+    clips:
+    - {fileID: 8300000, guid: 06843915fe591e343813f8f6a2d543d1, type: 3}
+    channel: 1
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 1
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: music.exploration.2
+    clips:
+    - {fileID: 8300000, guid: 8f5ee5dd59c60254f90011c3b87a3bf9, type: 3}
+    channel: 1
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 1
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: music.exploration.3
+    clips:
+    - {fileID: 8300000, guid: 80e68f4ff6f5a174197fa29078516775, type: 3}
+    channel: 1
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 1
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: music.exploration.4
+    clips:
+    - {fileID: 8300000, guid: ce640b1d83d85d34eb986854632effa9, type: 3}
+    channel: 1
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 1
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: music.dungeon.1
+    clips:
+    - {fileID: 8300000, guid: bad86367197c4784081ce61b2990a159, type: 3}
+    channel: 1
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 1
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: music.dungeon.2
+    clips:
+    - {fileID: 8300000, guid: 165e479198feff74188e193cadcd363e, type: 3}
+    channel: 1
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 1
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: music.dungeon.3
+    clips:
+    - {fileID: 8300000, guid: 20c6fd66808a1074fb4e82a67fb2d759, type: 3}
+    channel: 1
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 1
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: music.combat
+    clips:
+    - {fileID: 8300000, guid: 165e479198feff74188e193cadcd363e, type: 3}
+    channel: 1
+    volume: 0.8
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 1
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: music.breakthrough
+    clips:
+    - {fileID: 8300000, guid: c9411b685a1813b469746b2a4f2ae9d3, type: 3}
+    channel: 1
+    volume: 0.9
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: music.death
+    clips:
+    - {fileID: 8300000, guid: 832aa39d4fbe053428a67083bb091a1a, type: 3}
+    channel: 1
+    volume: 0.9
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25
+  - id: music.victory
+    clips:
+    - {fileID: 8300000, guid: 1e3a3f7ed3f9b074689b519be8f9e568, type: 3}
+    channel: 1
+    volume: 0.9
+    pitchRange: {x: 0.97, y: 1.03}
+    cooldown: 0.02
+    loop: 0
+    spatial: 0
+    minDistance: 1
+    maxDistance: 25

@@ -141,6 +141,8 @@ public class AlchemyService : MonoBehaviour
     /// Варит пилюлю. При нехватке места ничего не списывает; при провале
     /// тратит часть ингредиентов и даёт немного мастерства.
     /// </summary>
+    public event System.Action<AlchemyResult> OnCrafted;
+
     public AlchemyResult Craft(AlchemyRecipe recipe, Inventory inventory, bool atStation)
     {
         if (!CanCraft(recipe, inventory, atStation, out string reason))
@@ -171,7 +173,9 @@ public class AlchemyService : MonoBehaviour
 
             string message = "Сварено: " + output.DisplayName + " ×" + count + QualitySuffix(quality);
             Debug.Log("[Alchemy] " + message + " (шанс " + Mathf.RoundToInt(chance * 100f) + "%)");
-            return new AlchemyResult(true, quality, count, message, chance);
+            var success = new AlchemyResult(true, quality, count, message, chance);
+            OnCrafted?.Invoke(success);
+            return success;
         }
 
         ConsumeIngredients(recipe, inventory, ResolveConfig().IngredientLossOnFail);
@@ -179,7 +183,9 @@ public class AlchemyService : MonoBehaviour
 
         string failMessage = "Крафт не удался: часть ингредиентов потеряна";
         Debug.Log("[Alchemy] " + failMessage + " (шанс " + Mathf.RoundToInt(chance * 100f) + "%)");
-        return new AlchemyResult(false, PillQuality.Normal, 0, failMessage, chance);
+        var failure = new AlchemyResult(false, PillQuality.Normal, 0, failMessage, chance);
+        OnCrafted?.Invoke(failure);
+        return failure;
     }
 
     /// <summary>

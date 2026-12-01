@@ -88,13 +88,23 @@ public class GameMenuController : MonoBehaviour
         if (!panel.activeSelf) panel.SetActive(true);
 
         if (!openPanels.Contains(panel))
+        {
             openPanels.Add(panel);
+            AudioService.EnsureExists().Play("ui.open");
+            if (MusicDirector.Instance != null) MusicDirector.Instance.SetDucked(true);
+        }
     }
 
     /// <summary>Панель закрылась сама — убирает её из стека.</summary>
     public void NotifyClosed(GameObject panel)
     {
-        if (panel != null) openPanels.Remove(panel);
+        if (panel == null) return;
+
+        bool removed = openPanels.Remove(panel);
+        if (!removed) return;
+
+        AudioService.EnsureExists().Play("ui.close");
+        if (openPanels.Count == 0 && MusicDirector.Instance != null) MusicDirector.Instance.SetDucked(false);
     }
 
     /// <summary>Закрывает верхнюю панель стека.</summary>

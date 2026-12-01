@@ -60,8 +60,17 @@ public class EnemyAttackTelegraph : MonoBehaviour
         if (routine != null) StopCoroutine(routine);
         routine = StartCoroutine(FlashRoutine());
 
+        Vector3 point = transform.position + Vector3.up;
+        AudioService service = AudioService.Instance;
+
+        if (service != null && service.Exists("combat.telegraph"))
+        {
+            service.PlayAt("combat.telegraph", point, volume);
+            return;
+        }
+
         if (warningClip != null)
-            AudioSource.PlayClipAtPoint(warningClip, transform.position + Vector3.up, volume);
+            service?.PlayClip(warningClip, AudioChannel.Combat, volume, 1f, point);
     }
 
     private IEnumerator FlashRoutine()

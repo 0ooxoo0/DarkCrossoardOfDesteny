@@ -113,6 +113,7 @@ public class MeditationScreenUI : MonoBehaviour
         IsOpen = true;
         gameObject.SetActive(true);
         transform.SetAsLastSibling();
+        AudioService.EnsureExists().Play("ui.open");
         Refresh();
     }
 
@@ -122,6 +123,7 @@ public class MeditationScreenUI : MonoBehaviour
 
         IsOpen = false;
         gameObject.SetActive(false);
+        AudioService.EnsureExists().Play("ui.close");
     }
 
     public void Toggle()

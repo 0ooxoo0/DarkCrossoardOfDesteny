@@ -8,6 +8,7 @@ public class SoundItem
     public AudioClip clip;
 }
 
+// Facade over AudioService. The legacy scene API is kept, the logic lives in Runtime.
 public class SoundManager : MonoBehaviour
 {
     public static SoundManager Instance { get; private set; }
@@ -60,72 +61,36 @@ public class SoundManager : MonoBehaviour
 
     public void PlaySound(string name)
     {
-        if (soundDictionary.ContainsKey(name))
-        {
-            audioSource.PlayOneShot(soundDictionary[name]);
-            Debug.Log($"Playing sound: {name}");
-        }
-        else
-        {
-            Debug.LogWarning($"Sound not found: {name}");
-        }
+        AudioService.EnsureExists().Play(name);
     }
 
     public void PlaySound(string name, float volume)
     {
-        if (soundDictionary.ContainsKey(name))
-        {
-            audioSource.PlayOneShot(soundDictionary[name], volume);
-            Debug.Log($"Playing sound: {name} with volume {volume}");
-        }
-        else
-        {
-            Debug.LogWarning($"Sound not found: {name}");
-        }
+        AudioService.EnsureExists().Play(name, volume);
     }
 
     public void StopSound()
     {
-        audioSource.Stop();
+        AudioService.EnsureExists().StopAll();
     }
 
     public bool SoundExists(string name)
     {
-        return soundDictionary.ContainsKey(name);
+        return AudioService.EnsureExists().Exists(name);
     }
 
-    // Метод для добавления звука во время выполнения
+    // The clip registry moved to SoundLibrary; these stay only for compatibility.
+    [System.Obsolete("Use AudioService and SoundLibrary; this registry is unused.")]
     public void AddSound(string name, AudioClip clip)
     {
-        if (string.IsNullOrEmpty(name) || clip == null)
-        {
-            Debug.LogError("Invalid sound data");
-            return;
-        }
-
-        if (!soundDictionary.ContainsKey(name))
-        {
-            SoundItem newSound = new SoundItem { name = name, clip = clip };
-            soundList.Add(newSound);
-            soundDictionary.Add(name, clip);
-        }
-        else
-        {
-            Debug.LogWarning($"Sound with name '{name}' already exists");
-        }
     }
 
-    // Метод для удаления звука
+    [System.Obsolete("Use AudioService and SoundLibrary; this registry is unused.")]
     public void RemoveSound(string name)
     {
-        if (soundDictionary.ContainsKey(name))
-        {
-            soundDictionary.Remove(name);
-            soundList.RemoveAll(sound => sound.name == name);
-        }
     }
 
-    // Обновление словаря при изменении в инспекторе (для редактора)
+    // Rebuild the inspector dictionary in the editor.
     private void OnValidate()
     {
         InitializeSoundDictionary();

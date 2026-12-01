@@ -1,0 +1,334 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// дна панель настроек звука для всех сцен: в Game.unity она цепляется
+/// к уже нарисованному окну, в AutoMap строится кодом. огика одна:
+/// 6 каналов, mute, «Проверить», «Сброс».
+/// </summary>
+[DisallowMultipleComponent]
+public class AudioSettingsPanel : MonoBehaviour
+{
+    private sealed class Binding
+    {
+        public AudioChannel Channel;
+        public Slider Slider;
+        public Transform Row;
+        public string RowName;
+    }
+
+    private const string DefaultRowName = "Передвижение";
+
+    private readonly List<Binding> bindings = new List<Binding>();
+    private Toggle muteToggle;
+    private bool built;
+    private bool notifiedOpen;
+    private bool closingParent;
+
+    private void OnEnable()
+    {
+        BuildIfNeeded();
+        RefreshFromSettings();
+
+        GameMenuController.Instance?.OpenPanel(gameObject);
+        notifiedOpen = true;
+
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+
+    private void OnDisable()
+    {
+        if (notifiedOpen)
+        {
+            GameMenuController.Instance?.NotifyClosed(gameObject);
+            notifiedOpen = false;
+        }
+
+        AudioSettingsStore.Save();
+
+        // анель погасил родитель (закрылось меню паузы) — гасим и себя,
+        // чтобы в следующий раз открываться тем же путём.
+        if (!closingParent && gameObject.activeSelf && !gameObject.activeInHierarchy)
+        {
+            closingParent = true;
+            gameObject.SetActive(false);
+            closingParent = false;
+        }
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused) AudioSettingsStore.Save();
+    }
+
+    private void OnApplicationQuit()
+    {
+        AudioSettingsStore.Save();
+    }
+
+    private void Update()
+    {
+        if (!gameObject.activeInHierarchy) return;
+
+        if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
+        if (!Cursor.visible) Cursor.visible = true;
+    }
+
+    /// <summary>акрытие панели: кнопка «азад»/«акрыть» и GameMenuController через SendMessage.</summary>
+    public void Close()
+    {
+        gameObject.SetActive(false);
+    }
+
+    /// <summary>еречитывает настройки и обновляет виджеты без рекурсии.</summary>
+    public void RefreshFromSettings()
+    {
+        BuildIfNeeded();
+
+        for (int i = 0; i < bindings.Count; i++)
+        {
+            Binding binding = bindings[i];
+            if (binding.Slider == null) continue;
+
+            binding.Slider.SetValueWithoutNotify(AudioSettingsStore.Get(binding.Channel));
+            UpdateValueLabel(binding);
+        }
+
+        if (muteToggle != null)
+            muteToggle.SetIsOnWithoutNotify(!AudioSettingsStore.Muted);
+    }
+
+    private void BuildIfNeeded()
+    {
+        if (built) return;
+        built = true;
+
+        BindChannel(AudioChannel.Master, "Общая громкость", -147f);
+        BindChannel(AudioChannel.Ui, "Кнопки", 103f);
+        BindChannel(AudioChannel.Ambience, "Окружение", 53f);
+        BindChannel(AudioChannel.Combat, "Удары", 3f);
+        BindChannel(AudioChannel.Footsteps, DefaultRowName, -47f);
+        BindChannel(AudioChannel.Music, "Музыка", -97f);
+
+        BindToggle();
+        if (!BindButton("Проверить", PlayTest)) CloneButton("Проверить", new Vector2(150f, 60f), PlayTest);
+        if (!BindButton("Сброс", ResetAll)) CloneButton("Сброс", new Vector2(150f, 20f), ResetAll);
+        BindButton("Назад", Close);
+        BindButton("Закрыть", Close);
+
+        if (bindings.Count == 0 && muteToggle == null)
+            Debug.LogWarning("[AudioSettings] на панели нет виджетов. Дети: " + CollectNames(transform));
+    }
+
+    private void BindChannel(AudioChannel channel, string rowName, float fallbackY)
+    {
+        Transform row = FindDeep(transform, rowName);
+
+        if (row == null)
+        {
+            row = CloneRow(rowName, fallbackY);
+            if (row == null)
+            {
+                Debug.LogWarning("[AudioSettings] нет строки «" + rowName + "». Дети панели: " + CollectNames(transform));
+                return;
+            }
+        }
+
+        Slider slider = row.GetComponentInChildren<Slider>(true);
+        if (slider == null)
+        {
+            Debug.LogWarning("[AudioSettings] в строке «" + rowName + "» нет Slider.");
+            return;
+        }
+
+        slider.minValue = 0f;
+        slider.maxValue = 1f;
+        slider.wholeNumbers = false;
+        slider.SetValueWithoutNotify(AudioSettingsStore.Get(channel));
+        slider.onValueChanged.RemoveAllListeners();
+        slider.onValueChanged.AddListener(value =>
+        {
+            AudioSettingsStore.Set(channel, value);
+            UpdateValueLabel(channel, row, rowName);
+        });
+
+        var binding = new Binding
+        {
+            Channel = channel,
+            Slider = slider,
+            Row = row,
+            RowName = rowName
+        };
+
+        bindings.Add(binding);
+        UpdateValueLabel(binding);
+    }
+
+    private Transform CloneRow(string rowName, float y)
+    {
+        Transform source = FindDeep(transform, DefaultRowName) ?? FindDeep(transform, "Удары");
+        if (source == null) return null;
+
+        GameObject clone = Instantiate(source.gameObject, source.parent);
+        clone.name = rowName;
+
+        var rect = clone.transform as RectTransform;
+        if (rect != null)
+        {
+            rect.anchoredPosition = new Vector2(0f, y);
+            rect.sizeDelta = new Vector2(300f, 40f);
+        }
+
+        //  клона остался текст исходной подписи — заменяем его именем строки.
+        TextMeshProUGUI[] tmpTexts = clone.GetComponentsInChildren<TextMeshProUGUI>(true);
+        for (int i = 0; i < tmpTexts.Length; i++)
+        {
+            if (tmpTexts[i].text.StartsWith(DefaultRowName))
+            {
+                tmpTexts[i].text = rowName + ": ";
+                break;
+            }
+        }
+
+        Text[] legacyTexts = clone.GetComponentsInChildren<Text>(true);
+        for (int i = 0; i < legacyTexts.Length; i++)
+        {
+            if (legacyTexts[i].text.StartsWith(DefaultRowName))
+            {
+                legacyTexts[i].text = rowName + ": ";
+                break;
+            }
+        }
+
+        clone.SetActive(gameObject.activeInHierarchy);
+        return clone.transform;
+    }
+
+    private void BindToggle()
+    {
+        Transform toggleTransform = FindDeep(transform, "Звук (Кулючить/выключить)") ??
+                                    FindDeep(transform, "Звук вкл");
+        if (toggleTransform == null)
+        {
+            Debug.LogWarning("[AudioSettings] нет тумблера звука. Дети: " + CollectNames(transform));
+            return;
+        }
+
+        muteToggle = toggleTransform.GetComponentInChildren<Toggle>(true);
+        if (muteToggle == null)
+        {
+            Debug.LogWarning("[AudioSettings] у тумблера нет компонента Toggle.");
+            return;
+        }
+
+        muteToggle.SetIsOnWithoutNotify(!AudioSettingsStore.Muted);
+        muteToggle.onValueChanged.RemoveAllListeners();
+        muteToggle.onValueChanged.AddListener(isOn => AudioSettingsStore.Muted = !isOn);
+    }
+
+    private bool BindButton(string label, UnityEngine.Events.UnityAction action)
+    {
+        Transform target = FindDeep(transform, label);
+        if (target == null) return false;
+
+        Button button = target.GetComponentInChildren<Button>(true);
+        if (button == null) return false;
+
+        button.onClick.RemoveAllListeners();
+        button.onClick.AddListener(action);
+        return true;
+    }
+
+    /// <summary>Клонирует кнопку панели: у нарисованного окна нет «Проверить» и «Сброс».</summary>
+    private void CloneButton(string label, Vector2 position, UnityEngine.Events.UnityAction action)
+    {
+        Transform source = FindDeep(transform, "Назад (1)") ?? FindDeep(transform, "Кнопки");
+        if (source == null) return;
+
+        GameObject clone = Instantiate(source.gameObject, source.parent);
+        clone.name = label;
+
+        var rect = clone.transform as RectTransform;
+        if (rect != null) rect.anchoredPosition = position;
+
+        var labels = clone.GetComponentsInChildren<TMPro.TextMeshProUGUI>(true);
+        for (int i = 0; i < labels.Length; i++) labels[i].text = label;
+
+        Button button = clone.GetComponentInChildren<Button>(true);
+        if (button == null) { Destroy(clone); return; }
+
+        button.onClick.RemoveAllListeners();
+        button.onClick.AddListener(action);
+        clone.SetActive(gameObject.activeInHierarchy);
+    }
+
+    private void PlayTest()
+    {
+        AudioService.EnsureExists().Play("ui.confirm");
+    }
+
+    private void ResetAll()
+    {
+        AudioSettingsStore.ResetToDefaults();
+        RefreshFromSettings();
+    }
+
+    private void UpdateValueLabel(Binding binding)
+    {
+        if (binding == null) return;
+        UpdateValueLabel(binding.Channel, binding.Row, binding.RowName);
+    }
+
+    private void UpdateValueLabel(AudioChannel channel, Transform row, string rowName)
+    {
+        if (row == null) return;
+
+        int percent = Mathf.RoundToInt(AudioSettingsStore.Get(channel) * 100f);
+        string value = rowName + ": " + percent + "%";
+
+        // сли есть отдельный узел значения — пишем только в него,
+        // иначе процент живёт прямо в подписи строки.
+        Transform valueNode = row.Find("Value");
+        if (valueNode != null)
+        {
+            TextMeshProUGUI tmpValue = valueNode.GetComponent<TextMeshProUGUI>();
+            if (tmpValue != null) { tmpValue.text = percent + "%"; return; }
+
+            Text legacyValue = valueNode.GetComponent<Text>();
+            if (legacyValue != null) { legacyValue.text = percent + "%"; return; }
+        }
+
+        TextMeshProUGUI[] tmpTexts = row.GetComponentsInChildren<TextMeshProUGUI>(true);
+        for (int i = 0; i < tmpTexts.Length; i++)
+            tmpTexts[i].text = value;
+
+        Text[] legacyTexts = row.GetComponentsInChildren<Text>(true);
+        for (int i = 0; i < legacyTexts.Length; i++)
+            legacyTexts[i].text = value;
+    }
+
+    internal static Transform FindDeep(Transform root, string name)
+    {
+        if (root == null) return null;
+        if (root.name == name) return root;
+
+        Transform[] all = root.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < all.Length; i++)
+            if (all[i].name == name) return all[i];
+
+        return null;
+    }
+
+    internal static string CollectNames(Transform root)
+    {
+        if (root == null) return "<null>";
+
+        Transform[] all = root.GetComponentsInChildren<Transform>(true);
+        var names = new List<string>(all.Length);
+        for (int i = 0; i < all.Length; i++) names.Add(all[i].name);
+        return string.Join(", ", names);
+    }
+}

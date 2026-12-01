@@ -2,14 +2,13 @@ using UnityEngine;
 
 /// <summary>
 /// Боевые звуки одним компонентом: замах, попадание, блок, смерть и каст.
-/// Работает без префабов и без сцены: AudioSource создаётся сам, клипы
-/// подставляются в инспекторе. Живёт на игроке; удар врага по игроку
-/// озвучивается теми же клипами, потому что событие боя одно на всех.
+/// Сначала пытается играть id из SoundLibrary, а если библиотеки нет —
+/// падает на клипы, назначенные в инспекторе. Живёт на игроке.
 /// </summary>
 [DisallowMultipleComponent]
 public class CombatAudio : MonoBehaviour
 {
-    [Header("Клипы")]
+    [Header("Клипы (fallback)")]
     [Tooltip("Свист замаха: играет в начале удара игрока.")]
     [SerializeField] private AudioClip swingClip;
     [Tooltip("Попадание по живой цели.")]
@@ -20,6 +19,13 @@ public class CombatAudio : MonoBehaviour
     [SerializeField] private AudioClip deathClip;
     [Tooltip("Каст магии.")]
     [SerializeField] private AudioClip castClip;
+
+    [Header("Идентификаторы библиотеки")]
+    [SerializeField] private string swingId = "combat.swing.light";
+    [SerializeField] private string hitId = "combat.hit.flesh";
+    [SerializeField] private string blockId = "combat.block";
+    [SerializeField] private string deathId = "combat.death.humanoid";
+    [SerializeField] private string castId = "combat.cast.generic";
 
     [Header("Громкость")]
     [SerializeField, Range(0f, 1f)] private float volume = 0.7f;
@@ -36,13 +42,13 @@ public class CombatAudio : MonoBehaviour
     /// <summary>Замах игрока: вызывается <see cref="PlayerController"/> на старте атаки.</summary>
     public void PlaySwing()
     {
-        Play(swingClip);
+        Play(swingId, swingClip, RandomPitch(0.95f, 1.05f));
     }
 
     /// <summary>Каст магии: вызывается <see cref="AbilitySystem"/> при запуске способности.</summary>
     public void PlayCast()
     {
-        Play(castClip);
+        Play(castId, castClip, 1f);
     }
 
     /// <summary>
@@ -82,24 +88,73 @@ public class CombatAudio : MonoBehaviour
     {
         if (impact.Kind == ImpactKind.Blocked)
         {
-            Play(blockClip);
+            Play(blockId, blockClip, 1f);
             return;
         }
 
         if (Time.unscaledTime - lastImpactTime < impactCooldown) return;
         lastImpactTime = Time.unscaledTime;
 
-        Play(impact.Kind == ImpactKind.Killed && deathClip != null ? deathClip : hitClip);
+        if (impact.Kind == ImpactKind.Killed)
+        {
+            // Смерть игрока озвучивает PlayerAudioFeedback, разрушение объектов мира —
+            // HarvestableAudio. десь только существа, чтобы не дублировать звук.
+            string deathId = ResolveDeathId(impact.Victim);
+            if (deathId != null) Play(deathId, deathClip, 1f);
+            return;
+        }
+
+        Play(ResolveHitId(impact.Victim), hitClip, RandomPitch(0.97f, 1.03f));
     }
 
-    private void Play(AudioClip clip)
+    private string ResolveHitId(Transform victim)
     {
-        if (clip == null) return;
+        if (victim == null) return hitId;
+
+        if (victim.GetComponent<HarvestableObject>() != null)
+        {
+            ResourceType type = victim.GetComponent<HarvestableObject>().GetResourceType();
+            return type == ResourceType.Stone ? "combat.hit.stone" : "combat.hit.wood";
+        }
+
+        return hitId;
+    }
+
+    /// <summary>null — смерть озвучивает другой компонент, здесь звук не нужен.</summary>
+    private string ResolveDeathId(Transform victim)
+    {
+        if (victim == null) return deathId;
+        if (victim.GetComponent<HarvestableObject>() != null) return null;
+        if (victim.GetComponent<PlayerHealth>() != null) return null;
+
+        if (victim.GetComponent<AnimalAI>() != null) return "combat.death.animal";
+        return deathId;
+    }
+
+    private void Play(string id, AudioClip fallback, float pitch)
+    {
+        if (string.IsNullOrEmpty(id) && fallback == null) return;
+
+        AudioService service = AudioService.Instance;
+
+        if (service != null && !string.IsNullOrEmpty(id) && service.Exists(id))
+        {
+            service.Play(id, volume, pitch);
+            return;
+        }
+
+        if (fallback == null) return;
 
         EnsureInitialized();
         if (audioSource == null) return;
 
-        audioSource.PlayOneShot(clip, volume);
+        audioSource.pitch = pitch;
+        audioSource.PlayOneShot(fallback, volume);
+    }
+
+    private static float RandomPitch(float min, float max)
+    {
+        return Random.Range(min, max);
     }
 
     /// <summary>Ссылка на источник звука для тестов: он обязан быть ровно один.</summary>
