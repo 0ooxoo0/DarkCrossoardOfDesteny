@@ -9,7 +9,7 @@ namespace DarkCrossroad.World
         Plant = 0,
         /// <summary>Дерево: ставится только там, где склон не круче порога биома.</summary>
         Tree = 1,
-        /// <summary>Камень: ставится только на склоне не положе порога биома.</summary>
+        /// <summary>Камень: ставится только там, где склон не круче порога биома; на кручах не появляется.</summary>
         Rock = 2,
     }
 
@@ -33,7 +33,7 @@ namespace DarkCrossroad.World
         public float DensityPerChunk;
         /// <summary>Порог склона для деревьев: дерево ставится при slopeDegrees &lt;= этого значения.</summary>
         public float MinSlopeForTrees;
-        /// <summary>Порог склона для камней: камень ставится при slopeDegrees &gt;= этого значения; 0 — без ограничения.</summary>
+        /// <summary>Порог склона для камней: камень ставится при slopeDegrees &lt;= этого значения; 0 — без ограничения.</summary>
         public float MaxSlopeForRocks;
         /// <summary>Полоса над уровнем воды, внутри которой растительность запрещена, метров.</summary>
         public float WaterAvoidanceBand;
@@ -41,6 +41,13 @@ namespace DarkCrossroad.World
         public float PoiAvoidanceRadius;
         /// <summary>Радиус запрета растительности вокруг дорог, метров.</summary>
         public float RoadAvoidanceRadius;
+        /// <summary>
+        /// Цвет земли биома, линейный RGB: нужен траве для тонирования травинок под почву.
+        /// Поле в blittable-структуре обязательно: <see cref="BiomeConfig"/> — managed-объект,
+        /// и в Burst-джобу его передать нельзя. Поле дописано В КОНЕЦ: порядок остальных полей
+        /// менять нельзя, иначе сломается сериализация уже настроенных биомов.
+        /// </summary>
+        public float3 GroundColor;
     }
 
     /// <summary>Запись плоской таблицы префабов: вес, диапазон масштаба и биом-владелец.</summary>

@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7944e477e096d241b05cbb1419c60be, type: 3}
+  m_Name: GrassConfig
+  m_EditorClassIdentifier: DarkCrossroad.World::DarkCrossroad.World.GrassConfig
+  _radiusMeters: 24
+  _cellSizeMeters: 4
+  _patchSizeMeters: 56
+  _densityPerSqm: 10
+  _minHeight: 0.18
+  _maxHeight: 0.42
+  _minWidth: 0.05
+  _maxWidth: 0.11
+  _maxLeanDegrees: 28
+  _jitter: 1
+  _clumping: 0.45
+  _clumpSizeMeters: 9
+  _maxSlopeDegrees: 30
+  _waterAvoidanceBand: 2
+  _greenBiomeIds: 0000000001000000
+  _greenWeightThreshold: 0.5
+  _palette: []
+  _groundTintStrength: 0.3
+  _rootShade: 0.65
+  _shadeMin: 0.85
+  _shadeMax: 1.15
+  _albedoScale: 0.32
+  _saturation: 1.6
+  _material: {fileID: 2100000, guid: d6879d9c38c43e940949bc7a3c8bc17a, type: 2}
+  _windDirection: {x: 0.8, y: 0, z: 0.6}
+  _windStrength: 0.55
+  _windSpeed: 1.1
+  _windFrequency: 0.035
+  _windTurnSpeed: 0.02
+  _windHeightScale: 0.16
+  _windNoise: {fileID: 2800000, guid: e6451597e1c4cab45ac7d3225c729c4f, type: 3}
+  _windNoiseScaleMeters: 90
+  _windNoiseSpeed: 0.35
+  _windNoiseFrequency2: 0.11
+  _windNoiseWeight2: 0.45
+  _trampleRadius: 0.9
+  _trampleStrength: 1
+  _trampleDownRatio: 0.45
+  _trampleLifetimeSeconds: 1.5
+  _trampleStepMeters: 0.3

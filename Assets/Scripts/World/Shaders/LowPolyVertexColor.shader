@@ -360,5 +360,87 @@ Shader "DarkCrossroad/LowPolyVertexColor"
             }
             ENDHLSL
         }
+
+        // ------------------------------------------------------------------
+        //  Запись нормалей: SSAO (PC_Renderer.asset, Source = DepthNormals) читает
+        //  _CameraNormalsTexture. Без этого пасса в буфер нормалей попадает фон,
+        //  глубина расходится — и шейдер воды (Stylized Water Depth Fade) считает
+        //  поверхность террейна «пустой», из-за чего пропадает белая пена у берега.
+        //  Теги и прагмы — как в Lit.shader:362-393.
+        // ------------------------------------------------------------------
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+
+            ZWrite On
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma target 2.0
+
+            #pragma vertex DepthNormalsVertex
+            #pragma fragment DepthNormalsFragment
+
+            // Deferred/Forward+ пакуют нормали в октаэдральную кодировку (Lit.shader:385)
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+
+            #pragma multi_compile_instancing
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            // Layout обязан совпадать с остальными пассами — требование SRP Batcher.
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseMap_ST;
+                half4 _BaseColor;
+                half _Smoothness;
+                half _Cutoff;
+            CBUFFER_END
+
+            struct Attributes
+            {
+                float4 positionOS   : POSITION;
+                float3 normalOS     : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS   : SV_POSITION;
+                half3  normalWS     : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+
+            Varyings DepthNormalsVertex(Attributes input)
+            {
+                Varyings output = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
+
+                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                output.normalWS = NormalizeNormalPerVertex(GetVertexNormalInputs(input.normalOS).normalWS);
+                return output;
+            }
+
+            half4 DepthNormalsFragment(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+
+                float3 normalWS = NormalizeNormalPerPixel(input.normalWS);
+
+                #if defined(_GBUFFER_NORMALS_OCT)
+                float2 octNormalWS = PackNormalOctQuadEncode(normalWS);         // [-1, +1]
+                float2 remappedOctNormalWS = saturate(octNormalWS * 0.5 + 0.5); // [0, 1]
+                return half4(PackFloat2To888(remappedOctNormalWS), 0.0);
+                #else
+                return half4(normalWS, 0.0);
+                #endif
+            }
+            ENDHLSL
+        }
     }
 }

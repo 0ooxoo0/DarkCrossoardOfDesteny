@@ -173,7 +173,7 @@ namespace DarkCrossroad.World
         /// <summary>
         /// Вес префаба в точке с учётом правил склона для его категории.
         /// Пороги склона берутся у биома-владельца префаба, а для общих префабов —
-        /// у доминирующего биома точки, чтобы камни не появлялись на ровных полянах.
+        /// у доминирующего биома точки.
         /// </summary>
         private float Score(int prefabIndex, int weightBase, int biomeCount, int dominant, float slopeDegrees)
         {
@@ -186,7 +186,9 @@ namespace DarkCrossroad.World
 
             BiomeParams limits = _biomes[biome >= 0 ? biome : dominant];
             if (entry.Kind == VegetationKind.Tree && slopeDegrees > limits.MinSlopeForTrees) return 0f;
-            if (entry.Kind == VegetationKind.Rock && limits.MaxSlopeForRocks > 0f && slopeDegrees < limits.MaxSlopeForRocks) return 0f;
+            // Камни — только на пологом: на кручах они висят в воздухе и читаются как мусор.
+            // Порог 0 означает «без ограничения», иначе камень исчез бы со всего мира.
+            if (entry.Kind == VegetationKind.Rock && limits.MaxSlopeForRocks > 0f && slopeDegrees > limits.MaxSlopeForRocks) return 0f;
 
             return entry.Weight * biomeWeight;
         }

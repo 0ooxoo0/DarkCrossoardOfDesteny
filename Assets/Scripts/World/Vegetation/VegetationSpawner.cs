@@ -30,7 +30,9 @@ namespace DarkCrossroad.World
         private readonly List<ChunkCoord> _releaseBuffer = new List<ChunkCoord>();
         private readonly List<GameObject> _prefabObjects = new List<GameObject>();
         private readonly List<VegetationKind> _prefabKinds = new List<VegetationKind>();
-        private readonly List<PrefabRange> _rangeBuffer = new List<PrefabRange>();
+
+        /// <summary>Координаты чанков с включённым рендером; набор принадлежит ChunkManager.</summary>
+        private HashSet<ChunkCoord> _visibleChunks;
 
         private WorldConfig _cfg;
         private VegetationConfig _vcfg;
@@ -39,18 +41,32 @@ namespace DarkCrossroad.World
         private VegetationRegistry _registry;
         private VegetationColliders _colliders;
         private Transform _colliderFocus;
+        private Batch[] _batches;
+        private bool[] _hasBounds;
         private int[] _prefabCounts;
-        private int[] _prefabOffsets;
         private int[] _prefabCursor;
         private int _biomeCount;
         private int _gridSize;
 
-        /// <summary>Готовность системы растительности после Initialize.</summary>
-        public bool IsInitialized { get; private set; }
+        // Пики и счётчики «за всю работу» — обычные поля, а не авто-свойства: Unity сериализует
+        // авто-свойство как `<Имя>k__BackingField`, и после перезагрузки домена счётчик
+        // восстанавливался бы вместе с ним, отчитываясь о работе прошлого домена (§5).
+        private double _peakRebuildMs;
+        private int _rebuildCount;
+        private bool _batchesDirty = true;
+
+        /// <summary>
+        /// Готовность системы растительности. Выводится из наличия таблицы префабов, а не из флага:
+        /// флаг-автосвойство Unity сериализует, и при перезагрузке домена он вернётся как true,
+        /// тогда как NativeArray и реестр не сериализуются и станут пустыми.
+        /// </summary>
+        public bool IsInitialized => _prefabs.IsCreated;
         /// <summary>Число расставленных инстансов для HUD.</summary>
         public int InstanceCount => _instanceCount;
         /// <summary>Длительность последней расстановки в миллисекундах, для HUD.</summary>
         public double LastBuildMs { get; private set; }
+        /// <summary>Число чанков, инстансы которых сейчас в нативной памяти.</summary>
+        public int ResidentChunkCount => _instances.Count;
         /// <summary>Длительность последней отрисовки в миллисекундах, для HUD.</summary>
         public double LastRenderMs { get; private set; }
         /// <summary>Число вызовов RenderMeshInstanced в последнем кадре, для HUD.</summary>
@@ -59,6 +75,14 @@ namespace DarkCrossroad.World
         public int LastRejected { get; private set; }
         /// <summary>Число чанков, для которых сейчас хранятся инстансы.</summary>
         public int ChunkCount => _instances.Count;
+        /// <summary>Число чанков, инстансы которых попали в батчи отрисовки в этом кадре.</summary>
+        public int RenderedChunkCount { get; private set; }
+        /// <summary>Длительность последней пересборки батчей, миллисекунды, для HUD.</summary>
+        public double LastRebuildMs { get; private set; }
+        /// <summary>Пик длительности пересборки батчей за всю работу, миллисекунды.</summary>
+        public double PeakRebuildMs => _peakRebuildMs;
+        /// <summary>Сколько пересборок батчей произошло за всю работу.</summary>
+        public int RebuildCount => _rebuildCount;
         /// <summary>Число префабов в таблице расстановки.</summary>
         public int PrefabCount => _prefabs.IsCreated ? _prefabs.Length : 0;
         /// <summary>Число материалов, о которых написано предупреждение об отсутствии instancing.</summary>
@@ -102,6 +126,11 @@ namespace DarkCrossroad.World
                     parameters.WaterAvoidanceBand = biome.WaterAvoidanceBand;
                     parameters.PoiAvoidanceRadius = biome.PoiAvoidanceRadius;
                     parameters.RoadAvoidanceRadius = biome.RoadAvoidanceRadius;
+
+                    // Цвет земли переводится в blittable-структуру здесь: трава читает его из джобы,
+                    // а BiomeConfig — managed-объект, который в Burst передать нельзя.
+                    Color ground = biome.VertexColorGround;
+                    parameters.GroundColor = new float3(ground.r, ground.g, ground.b);
                 }
 
                 _biomeParams[i] = parameters;
@@ -123,22 +152,21 @@ namespace DarkCrossroad.World
 
             int prefabCount = _prefabs.Length;
             _prefabCounts = new int[prefabCount];
-            _prefabOffsets = new int[prefabCount];
             _prefabCursor = new int[prefabCount];
+            _batches = new Batch[prefabCount];
+            _hasBounds = new bool[prefabCount];
 
             if (_cfg.VegetationColliders) _colliders = new VegetationColliders(transform);
-
-            IsInitialized = true;
         }
 
         /// <summary>Освобождает нативные таблицы, инстансы всех чанков и коллайдеры.</summary>
         private void OnDestroy()
         {
             ReleaseAllInstances();
+            ReleaseBatches();
             if (_biomeParams.IsCreated) _biomeParams.Dispose();
             if (_prefabs.IsCreated) _prefabs.Dispose();
             _registry?.Dispose();
-            IsInitialized = false;
         }
 
         /// <summary>Задаёт цель, вокруг которой включаются коллайдеры растительности.</summary>
@@ -158,23 +186,29 @@ namespace DarkCrossroad.World
         }
 
         /// <summary>
-        /// Считает инстансы чанка Burst-джобом, собирает матрицы и хранит их до выгрузки чанка.
-        /// Матрицы собираются здесь один раз, а не в кадре отрисовки.
+        /// Задаёт набор координат видимых чанков; рендерятся только они.
+        /// Набор принадлежит ChunkManager и обновляется в его Update, здесь хранится ссылка.
         /// </summary>
-        public void BuildInstances(ChunkData data)
+        public void SetVisibleChunks(HashSet<ChunkCoord> visible) => _visibleChunks = visible;
+
+        /// <summary>
+        /// Считает инстансы чанка Burst-джобом в ФОНОВОМ потоке и кладёт заполненный буфер в ChunkData.
+        /// Здесь нельзя трогать Transform, GameObject, Material и Mesh: только нативные буферы и математика.
+        /// JobHandle.Complete() обязателен до возврата в main thread: результат читается в main,
+        /// а без Complete это гонка. В фоне Complete никого не блокирует.
+        /// </summary>
+        public void BuildInstancesInBackground(ChunkData data)
         {
             if (data == null) throw new ArgumentNullException(nameof(data));
             if (!IsInitialized || _prefabs.Length == 0)
             {
-                LastBuildMs = 0d;
+                data.Instances = default;
+                data.InstanceCount = 0;
+                data.VegetationBuildMs = 0f;
                 return;
             }
 
-            // Повторная генерация того же чанка перезаписывает прежние инстансы.
-            ReleaseInstances(data.Coord);
-
             long started = Stopwatch.GetTimestamp();
-
             int candidates = CandidateGrid(data, out int step, out int side, out int dryNodes);
 
             // Вода отсеивает кандидата ДО броска на выживание, поэтому знаменателем вероятности
@@ -228,12 +262,9 @@ namespace DarkCrossroad.World
                 }
 
                 int count = ApplyExclusion(data, output, candidates);
-                ChunkInstances stored = BuildMatrices(data, output, count);
-                stored.Instances = output;
-                stored.Count = count;
-                _instances[data.Coord] = stored;
-                _instanceCount += count;
-                LastRejected = eligible - count;
+                data.Instances = output;
+                data.InstanceCount = count;
+                data.RejectedInstances = eligible - count;
             }
             finally
             {
@@ -242,21 +273,56 @@ namespace DarkCrossroad.World
                 weights.Dispose();
             }
 
-            LastBuildMs = TicksToMs(Stopwatch.GetTimestamp() - started);
+            data.VegetationBuildMs = (float)TicksToMs(Stopwatch.GetTimestamp() - started);
+        }
+
+        /// <summary>
+        /// Регистрирует посчитанные в фоне инстансы в main thread: сложить буфер по координате.
+        /// Единственная операция на чанк, поэтому бюджета времени не требует; батчи помечаются грязными.
+        /// </summary>
+        public void RegisterInstances(ChunkData data)
+        {
+            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (!data.Instances.IsCreated) return;
+
+            // Повторная генерация того же чанка перезаписывает прежние инстансы.
+            ReleaseInstances(data.Coord);
+
+            ChunkInstances stored = default;
+            stored.Instances = data.Instances;
+            stored.Count = data.InstanceCount;
+            _instances[data.Coord] = stored;
+            _instanceCount += stored.Count;
+            LastRejected = data.RejectedInstances;
+            LastBuildMs = data.VegetationBuildMs;
+
+            // Пересборка батчей — самая дорогая операция здесь (матрицы всех видимых инстансов).
+            // Чанк за пределами renderRadius в батчи не попадает, поэтому и повода пересобирать их нет:
+            // его появление отметит ChunkManager, когда чанк войдёт в радиус отрисовки.
+            if (IsChunkVisible(data.Coord)) _batchesDirty = true;
+
+            // Владение нативным буфером перешло к словарю: ChunkData больше его не освобождает.
+            data.Instances = default;
+            data.InstanceCount = 0;
+            data.RejectedInstances = 0;
+
             OnInstancesBuilt?.Invoke(data.Coord);
         }
 
-        /// <summary>Убирает инстансы выгруженного чанка и освобождает все его нативные буферы.</summary>
+        /// <summary>Убирает инстансы выгруженного чанка и освобождает его нативный буфер.</summary>
         public void ReleaseInstances(ChunkCoord coord)
         {
             if (!_instances.TryGetValue(coord, out ChunkInstances stored)) return;
+
+            // Видимость снимается ДО удаления: матрицы выгруженного чанка уже скопированы в батчи,
+            // и без пересборки растительность осталась бы висеть в воздухе после выгрузки.
+            bool wasVisible = IsChunkVisible(coord);
 
             _instanceCount -= stored.Count;
             if (_instanceCount < 0) _instanceCount = 0;
             _instances.Remove(coord);
             if (stored.Instances.IsCreated) stored.Instances.Dispose();
-            if (stored.Matrices.IsCreated) stored.Matrices.Dispose();
-            if (stored.Ranges.IsCreated) stored.Ranges.Dispose();
+            if (wasVisible) _batchesDirty = true;
         }
 
         /// <summary>Освобождает инстансы всех чанков, например при пересборке мира.</summary>
@@ -285,13 +351,16 @@ namespace DarkCrossroad.World
             return false;
         }
 
-        /// <summary>Отдаёт матрицы чанка, сгруппированные по префабам, для тестов и отладки.</summary>
-        public bool TryGetMatrices(ChunkCoord coord, out NativeArray<Matrix4x4> matrices, out int count)
+        /// <summary>Число инстансов префаба в текущем наборе чанков, для тестов и отладки.</summary>
+        public int GetBatchCount(int prefabIndex) => _batches != null && prefabIndex >= 0 && prefabIndex < _batches.Length ? _batches[prefabIndex].Count : 0;
+
+        /// <summary>Матрицы батча префаба для тестов и отладки; заполнены первые GetBatchCount элементов.</summary>
+        public bool TryGetBatch(int prefabIndex, out NativeArray<Matrix4x4> matrices, out int count)
         {
-            if (_instances.TryGetValue(coord, out ChunkInstances stored))
+            if (_batches != null && prefabIndex >= 0 && prefabIndex < _batches.Length && _batches[prefabIndex].Matrices.IsCreated)
             {
-                matrices = stored.Matrices;
-                count = stored.Count;
+                matrices = _batches[prefabIndex].Matrices;
+                count = _batches[prefabIndex].Count;
                 return true;
             }
 
@@ -300,7 +369,16 @@ namespace DarkCrossroad.World
             return false;
         }
 
-        /// <summary>Рисует инстансы всех чанков через RenderMeshInstanced и обновляет коллайдеры.</summary>
+        /// <summary>Пересобирает батчи немедленно, минуя отложенную пересборку в кадре.</summary>
+        public void FlushBatches()
+        {
+            if (_batchesDirty) RebuildBatches();
+        }
+
+        /// <summary>
+        /// Рисует инстансы через RenderMeshInstanced: один вызов на префаб и подмеш.
+        /// Рисуются только видимые чанки: батчи собраны из них, дальние остаются в нативной памяти.
+        /// </summary>
         public void RenderAll(Camera cam)
         {
             if (!IsInitialized || _registry == null) return;
@@ -308,33 +386,31 @@ namespace DarkCrossroad.World
             long started = Stopwatch.GetTimestamp();
             using (RenderMarker.Auto())
             {
+                if (_batchesDirty) RebuildBatches();
+
                 int draws = 0;
-                foreach (KeyValuePair<ChunkCoord, ChunkInstances> pair in _instances)
+                for (int p = 0; p < _batches.Length; p++)
                 {
-                    ChunkInstances chunk = pair.Value;
-                    if (!chunk.Matrices.IsCreated || chunk.RangeCount == 0) continue;
+                    Batch batch = _batches[p];
+                    if (!batch.Matrices.IsCreated || batch.Count == 0) continue;
 
-                    for (int r = 0; r < chunk.RangeCount; r++)
+                    int firstDraw = _registry.GetFirstDraw(p);
+                    int drawCount = _registry.GetDrawCount(p);
+
+                    // Параметры кэшированы в реестре; копия структуры мусора не создаёт,
+                    // а worldBounds подменяется на границы батча, иначе Unity отсечёт всё.
+                    for (int d = 0; d < drawCount; d++)
                     {
-                        PrefabRange range = chunk.Ranges[r];
-                        int firstDraw = _registry.GetFirstDraw(range.PrefabIndex);
-                        int drawCount = _registry.GetDrawCount(range.PrefabIndex);
-
-                        // Параметры кэшированы в реестре; копия структуры мусора не создаёт,
-                        // а worldBounds подменяется на границы чанка, иначе Unity отсечёт всё.
-                        for (int d = 0; d < drawCount; d++)
-                        {
-                            RenderParams renderParams = _registry.GetParams(firstDraw + d);
-                            renderParams.worldBounds = chunk.WorldBounds;
-                            Graphics.RenderMeshInstanced(
-                                renderParams,
-                                _registry.GetMesh(firstDraw + d),
-                                _registry.GetSubmesh(firstDraw + d),
-                                chunk.Matrices,
-                                range.Count,
-                                range.Start);
-                            draws++;
-                        }
+                        RenderParams renderParams = _registry.GetParams(firstDraw + d);
+                        renderParams.worldBounds = batch.WorldBounds;
+                        Graphics.RenderMeshInstanced(
+                            renderParams,
+                            _registry.GetMesh(firstDraw + d),
+                            _registry.GetSubmesh(firstDraw + d),
+                            batch.Matrices,
+                            batch.Count,
+                            0);
+                        draws++;
                     }
                 }
 
@@ -345,8 +421,118 @@ namespace DarkCrossroad.World
             RefreshColliders();
         }
 
-        /// <summary>Рисует растительность в LateUpdate, после стриминга чанков и обновления камеры.</summary>
+        /// <summary>
+        /// Рисует растительность в LateUpdate, после стриминга чанков и обновления камеры.
+        /// Набор видимых координат к этому моменту уже обновлён ChunkManager.Update.
+        /// </summary>
         private void LateUpdate() => RenderAll(null);
+
+        /// <summary>
+        /// Пересобирает батчи: по одному массиву матриц на префаб, со своими границами.
+        /// Вызов на каждый чанк и префаб давал бы больше двух тысяч вызовов отрисовки за кадр;
+        /// батч на префаб сводит их к числу подмешей и укладывается в бюджет main thread.
+        /// Пересборка идёт только при изменении набора чанков, не каждый кадр.
+        /// В батчи попадают ТОЛЬКО видимые чанки: при targetRadius 12 резидентных чанков 452,
+        /// и собирать матрицы для всех — это работа на каждый подход игрока без единого пикселя на экране.
+        /// </summary>
+        private void RebuildBatches()
+        {
+            long rebuildStarted = Stopwatch.GetTimestamp();
+            int prefabCount = _prefabs.Length;
+            int renderedChunks = 0;
+            for (int i = 0; i < prefabCount; i++) _prefabCounts[i] = 0;
+
+            foreach (KeyValuePair<ChunkCoord, ChunkInstances> pair in _instances)
+            {
+                if (!IsChunkVisible(pair.Key)) continue;
+                renderedChunks++;
+                ChunkInstances chunk = pair.Value;
+                if (!chunk.Instances.IsCreated) continue;
+                for (int i = 0; i < chunk.Count; i++)
+                {
+                    int prefab = chunk.Instances[i].PrefabIndex;
+                    if (prefab >= 0 && prefab < prefabCount) _prefabCounts[prefab]++;
+                }
+            }
+
+            for (int i = 0; i < prefabCount; i++)
+            {
+                _prefabCursor[i] = 0;
+                EnsureCapacity(i, _prefabCounts[i]);
+            }
+
+            for (int i = 0; i < prefabCount; i++)
+            {
+                Batch batch = _batches[i];
+                batch.Count = 0;
+                batch.WorldBounds = new Bounds(Vector3.zero, Vector3.one);
+                _batches[i] = batch;
+                _hasBounds[i] = false;
+            }
+
+            foreach (KeyValuePair<ChunkCoord, ChunkInstances> pair in _instances)
+            {
+                if (!IsChunkVisible(pair.Key)) continue;
+                ChunkInstances chunk = pair.Value;
+                if (!chunk.Instances.IsCreated) continue;
+
+                // Позиция в InstanceData локальная внутри чанка (0..chunkSize): мировой origin
+                // добавляется здесь, иначе вся растительность мира собралась бы у нуля координат.
+                Vector3 origin = pair.Key.ToWorldOrigin(_cfg.ChunkSize);
+
+                for (int i = 0; i < chunk.Count; i++)
+                {
+                    InstanceData instance = chunk.Instances[i];
+                    int prefab = instance.PrefabIndex;
+                    if (prefab < 0 || prefab >= prefabCount) continue;
+
+                    Batch batch = _batches[prefab];
+
+                    // Буфер у каждого префаба свой, поэтому индекс — это счётчик этого префаба,
+                    // а не суммарное смещение: общий массив матриц не собирается.
+                    int slot = _prefabCursor[prefab];
+                    _prefabCursor[prefab]++;
+
+                    Matrix4x4 matrix = Matrix4x4.TRS(
+                        new Vector3(origin.x + instance.Position.x, instance.Position.y, origin.z + instance.Position.z),
+                        ToQuaternion(instance.Rotation),
+                        new Vector3(instance.Scale.x, instance.Scale.y, instance.Scale.z));
+                    batch.Matrices[slot] = matrix;
+
+                    Bounds bounds = batch.WorldBounds;
+                    Encapsulate(ref bounds, ref _hasBounds[prefab], matrix, _registry.GetLocalBounds(prefab));
+                    batch.WorldBounds = bounds;
+                    batch.Count++;
+                    _batches[prefab] = batch;
+                }
+            }
+
+            RenderedChunkCount = renderedChunks;
+            LastRebuildMs = TicksToMs(Stopwatch.GetTimestamp() - rebuildStarted);
+            _rebuildCount++;
+            if (LastRebuildMs > _peakRebuildMs) _peakRebuildMs = LastRebuildMs;
+            _batchesDirty = false;
+        }
+
+        /// <summary>Расширяет буфер батча, если прежней ёмкости не хватает; иначе переиспользует.</summary>
+        private void EnsureCapacity(int prefabIndex, int needed)
+        {
+            Batch batch = _batches[prefabIndex];
+            if (batch.Matrices.IsCreated)
+            {
+                if (batch.Matrices.Length >= needed) return;
+                batch.Matrices.Dispose();
+            }
+
+            // Ёмкость берётся с запасом и растёт вдвое: при стриминге число инстансов
+            // колеблется, и перевыделение на каждый чанк дало бы лишние нативные аллокации.
+            int capacity = needed > 16 ? 16 : needed;
+            while (capacity < needed) capacity *= 2;
+
+            batch.Matrices = new NativeArray<Matrix4x4>(capacity > 0 ? capacity : 1, Allocator.Persistent);
+            batch.Count = 0;
+            _batches[prefabIndex] = batch;
+        }
 
         /// <summary>Обновляет коллайдеры деревьев вокруг цели, если они включены в WorldConfig.</summary>
         private void RefreshColliders()
@@ -475,97 +661,30 @@ namespace DarkCrossroad.World
         }
 
         /// <summary>
-        /// Собирает матрицы чанка, сгруппированные по префабам, и границы всего набора инстансов.
-        /// Группировка — считающей сортировкой по индексу префаба: порядок внутри группы сохраняется,
-        /// поэтому результат детерминирован, а рендер получает по одному вызову на префаб и подмеш.
+        /// Расширяет границы батча локальными границами префаба под матрицей.
+        /// Восемь углов на инстанс — это 8 × 26 000 вызовов на пересборку (замерено 22.9 мс пика);
+        /// вместо этого центр переводится матрицей, а полуразмеры масштабируются модулем базиса.
+        /// Результат — AABB, охватывающий повёрнутую коробку: для worldBounds отсечения этого достаточно,
+        /// и он гарантированно не меньше настоящего.
         /// </summary>
-        private ChunkInstances BuildMatrices(ChunkData data, NativeArray<InstanceData> instances, int count)
-        {
-            ChunkInstances result = default;
-            if (count == 0) return result;
-
-            int prefabCount = _prefabs.Length;
-            for (int i = 0; i < prefabCount; i++)
-            {
-                _prefabCounts[i] = 0;
-                _prefabCursor[i] = 0;
-            }
-
-            for (int i = 0; i < count; i++)
-            {
-                int prefab = instances[i].PrefabIndex;
-                if (prefab >= 0 && prefab < prefabCount) _prefabCounts[prefab]++;
-            }
-
-            int offset = 0;
-            for (int i = 0; i < prefabCount; i++)
-            {
-                _prefabOffsets[i] = offset;
-                offset += _prefabCounts[i];
-            }
-
-            var matrices = new NativeArray<Matrix4x4>(count, Allocator.Persistent);
-            var bounds = new Bounds(Vector3.zero, Vector3.zero);
-            bool hasBounds = false;
-
-            for (int i = 0; i < count; i++)
-            {
-                InstanceData instance = instances[i];
-                int prefab = instance.PrefabIndex;
-                int slot = _prefabOffsets[prefab] + _prefabCursor[prefab];
-                _prefabCursor[prefab]++;
-
-                Matrix4x4 matrix = Matrix4x4.TRS(
-                    new Vector3(instance.Position.x, instance.Position.y, instance.Position.z),
-                    ToQuaternion(instance.Rotation),
-                    new Vector3(instance.Scale.x, instance.Scale.y, instance.Scale.z));
-                matrices[slot] = matrix;
-
-                Encapsulate(ref bounds, ref hasBounds, matrix, _registry.GetLocalBounds(prefab));
-            }
-
-            _rangeBuffer.Clear();
-            for (int i = 0; i < prefabCount; i++)
-            {
-                if (_prefabCounts[i] == 0) continue;
-                PrefabRange range = default;
-                range.PrefabIndex = i;
-                range.Start = _prefabOffsets[i];
-                range.Count = _prefabCounts[i];
-                _rangeBuffer.Add(range);
-            }
-
-            var ranges = new NativeArray<PrefabRange>(_rangeBuffer.Count, Allocator.Persistent);
-            for (int i = 0; i < _rangeBuffer.Count; i++) ranges[i] = _rangeBuffer[i];
-
-            result.Matrices = matrices;
-            result.Ranges = ranges;
-            result.RangeCount = _rangeBuffer.Count;
-            result.WorldBounds = hasBounds ? bounds : new Bounds(Vector3.zero, Vector3.one);
-            return result;
-        }
-
-        /// <summary>Расширяет границы чанка восемью углами локальных границ префаба под матрицей.</summary>
         private static void Encapsulate(ref Bounds bounds, ref bool hasBounds, Matrix4x4 matrix, Bounds local)
         {
-            Vector3 center = local.center;
-            Vector3 extents = local.extents;
-            for (int i = 0; i < 8; i++)
+            Vector3 worldCenter = matrix.MultiplyPoint3x4(local.center);
+            Vector3 e = local.extents;
+            Vector3 worldExtents = new Vector3(
+                Mathf.Abs(matrix.m00) * e.x + Mathf.Abs(matrix.m01) * e.y + Mathf.Abs(matrix.m02) * e.z,
+                Mathf.Abs(matrix.m10) * e.x + Mathf.Abs(matrix.m11) * e.y + Mathf.Abs(matrix.m12) * e.z,
+                Mathf.Abs(matrix.m20) * e.x + Mathf.Abs(matrix.m21) * e.y + Mathf.Abs(matrix.m22) * e.z);
+
+            var box = new Bounds(worldCenter, worldExtents * 2f);
+            if (!hasBounds)
             {
-                var corner = new Vector3(
-                    center.x + ((i & 1) == 0 ? -extents.x : extents.x),
-                    center.y + ((i & 2) == 0 ? -extents.y : extents.y),
-                    center.z + ((i & 4) == 0 ? -extents.z : extents.z));
-                Vector3 world = matrix.MultiplyPoint3x4(corner);
-                if (!hasBounds)
-                {
-                    bounds = new Bounds(world, Vector3.zero);
-                    hasBounds = true;
-                }
-                else
-                {
-                    bounds.Encapsulate(world);
-                }
+                bounds = box;
+                hasBounds = true;
+            }
+            else
+            {
+                bounds.Encapsulate(box);
             }
         }
 
@@ -622,35 +741,51 @@ namespace DarkCrossroad.World
             }
         }
 
+        /// <summary>Освобождает нативные буферы батчей.</summary>
+        private void ReleaseBatches()
+        {
+            if (_batches == null) return;
+
+            for (int i = 0; i < _batches.Length; i++)
+            {
+                if (_batches[i].Matrices.IsCreated) _batches[i].Matrices.Dispose();
+                _batches[i].Count = 0;
+            }
+
+            _batchesDirty = true;
+        }
+
+        /// <summary>Помечает батчи грязными: видимый набор чанков изменился, пересборка нужна в кадре.</summary>
+        public void MarkBatchesDirty() => _batchesDirty = true;
+
+        /// <summary>
+        /// true, если инстансы чанка сейчас должны рисоваться.
+        /// Пока набор видимых не передан (юнит-тесты, ручной вызов), рисуется всё: иначе
+        /// растительность молча исчезла бы у вызывающего, который про видимость не знает.
+        /// </summary>
+        public bool IsChunkVisible(ChunkCoord coord) => _visibleChunks == null || _visibleChunks.Contains(coord);
+
         /// <summary>Переводит тики Stopwatch в миллисекунды без аллокаций.</summary>
         private static double TicksToMs(long ticks) => ticks * 1000d / Stopwatch.Frequency;
 
-        /// <summary>Инстансы одного чанка: инстансы, матрицы по префабам, диапазоны и границы.</summary>
+        /// <summary>Инстансы одного чанка; матрицы не хранятся здесь, их собирает батч префаба.</summary>
         private struct ChunkInstances
         {
             /// <summary>Буфер кандидатов, первые Count элементов — принятые объекты.</summary>
             public NativeArray<InstanceData> Instances;
-            /// <summary>Матрицы принятых объектов, сгруппированные по префабам.</summary>
-            public NativeArray<Matrix4x4> Matrices;
-            /// <summary>Диапазоны матриц по префабам, по одному на префаб с ненулевым числом.</summary>
-            public NativeArray<PrefabRange> Ranges;
-            /// <summary>Число заполненных элементов в Ranges.</summary>
-            public int RangeCount;
             /// <summary>Число принятых объектов.</summary>
             public int Count;
-            /// <summary>Границы всего набора инстансов чанка для RenderParams.worldBounds.</summary>
-            public Bounds WorldBounds;
         }
 
-        /// <summary>Диапазон матриц одного префаба внутри буфера чанка.</summary>
-        private struct PrefabRange
+        /// <summary>Диапазон матриц одного префаба внутри общего батча.</summary>
+        private struct Batch
         {
-            /// <summary>Индекс префаба в таблице расстановки.</summary>
-            public int PrefabIndex;
-            /// <summary>Первый элемент диапазона, передаётся в RenderMeshInstanced как startInstance.</summary>
-            public int Start;
-            /// <summary>Число элементов диапазона, передаётся как instanceCount.</summary>
+            /// <summary>Матрицы всех инстансов префаба, ёмкость растёт с запасом.</summary>
+            public NativeArray<Matrix4x4> Matrices;
+            /// <summary>Число заполненных матриц.</summary>
             public int Count;
+            /// <summary>Границы всех инстансов префаба для RenderParams.worldBounds.</summary>
+            public Bounds WorldBounds;
         }
     }
 }

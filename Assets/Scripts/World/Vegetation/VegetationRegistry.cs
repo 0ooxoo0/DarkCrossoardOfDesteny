@@ -189,7 +189,10 @@ namespace DarkCrossroad.World
             return "<без префаба>";
         }
 
-        /// <summary>Собирает визуальные компоненты самого детального LOD префаба.</summary>
+        /// <summary>
+        /// Собирает визуальные компоненты самого детального LOD префаба.
+        /// Вызывается один раз при регистрации префаба, не в кадре, поэтому GetComponent* здесь допустим.
+        /// </summary>
         private void CollectRenderers(GameObject prefab)
         {
             _rendererBuffer.Clear();
