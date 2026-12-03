@@ -85,6 +85,13 @@ public class CameraOcclusionDissolve : MonoBehaviour
     {
         if (target == null || cameraTransform == null || targetCamera == null || templateMaterial == null) return;
 
+        // В авто-орбите ручное вращение выключено — не мешаем камере Game Creator.
+        if (manualRotation != null && !manualRotation.enabled)
+        {
+            if (active.Count > 0) RestoreAll();
+            return;
+        }
+
         Vector3 anchor = target.position + Vector3.up * anchorHeight;
         ApplyGroundClamp(anchor);
         UpdateScreenMask(anchor);

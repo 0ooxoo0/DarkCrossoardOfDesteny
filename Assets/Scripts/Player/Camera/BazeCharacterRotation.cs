@@ -61,7 +61,7 @@ public class BazeCharacterRotation : MonoBehaviour
         Vector3 idealCameraPosition = CalculateCameraPosition();
 
         // Проверка на препятствия
-        Vector3 finalCameraPosition = AvoidObstacles(idealCameraPosition);
+        Vector3 finalCameraPosition = idealCameraPosition;
 
         // Плавное перемещение камеры
         currentCameraPosition = Vector3.SmoothDamp(

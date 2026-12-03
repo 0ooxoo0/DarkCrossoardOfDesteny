@@ -382,6 +382,7 @@ GameObject:
   - component: {fileID: 3997412698111197248}
   - component: {fileID: 8673822198778024658}
   - component: {fileID: 2743870292916838230}
+  - component: {fileID: 245571740484699605}
   m_Layer: 0
   m_Name: CameraContainer
   m_TagString: Untagged
@@ -460,6 +461,39 @@ MonoBehaviour:
   autoOrbit: 0
   orbitCamera: {fileID: 126409656172234577}
   manualRotation: {fileID: 8673822198778024658}
+--- !u!114 &245571740484699605
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5807007246927998706}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 15e8f2ebedc7df0478f6e4c22e67ba94, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DarkCrossroad.Runtime::CameraOcclusionDissolve
+  target: {fileID: 0}
+  cameraTransform: {fileID: 6742107110190103205}
+  templateMaterial: {fileID: 2100000, guid: 28a69f0ee1b794747bc2b0759ca6b649, type: 2}
+  occluderMask:
+    serializedVersion: 2
+    m_Bits: 262144
+  anchorHeight: 1.5
+  sphereRadius: 0.25
+  maxOccluders: 8
+  groundMask:
+    serializedVersion: 2
+    m_Bits: 0
+  groundCheckRadius: 0.25
+  groundNormalThreshold: 0.7
+  groundClearance: 0.35
+  minGroundDistance: 1.2
+  fadeIn: 0.12
+  fadeOut: 0.25
+  holdTime: 0.1
+  maskRadius: 0.18
+  maskSoftness: 0.06
 --- !u!1 &6742107110190103210
 GameObject:
   m_ObjectHideFlags: 0
