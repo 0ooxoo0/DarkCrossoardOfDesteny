@@ -122,9 +122,9 @@
 - экранные UV через `ComputeScreenPos`;
 - `dx = (uv.x - hero.x) * aspect`, `dy = uv.y - hero.y`;
 - `dist = length((dx, dy)) + (noise - 0.5) * _NoiseStrength`;
-- `mask = 1 - smoothstep(radius, radius + softness, dist)`;
-- `depthMask = smoothstep(heroDepth + 0.05, heroDepth - 0.05, distToCamera)` —
-  растворяем только то, что ближе героя;
+- `mask = 1 - smoothstep(radius, radius + max(softness, 0.001), dist)`;
+- `depthMask = 1 - smoothstep(heroDepth - 0.05, heroDepth + 0.05,
+  distToCamera)` — растворяем только то, что ближе героя;
 - `hole = saturate(mask * amount * depthMask * heroInFront)`;
 - `alpha = 1 - hole`;
 - свечение по границе `hole` (кольцо `_EdgeColor`), существующее освещение,
@@ -201,6 +201,10 @@
 - Приближение для земли переезжает в `CameraOcclusionDissolve` (7.3.1), чтобы
   не трогать старый файл в Windows-1251 и держать всю новую логику в одном
   месте.
+- Для синхронизации состояния добавить в `BazeCharacterRotation` публичное
+  свойство `CurrentCameraPosition` (get/set) и после наземного сдвига записывать
+  в него фактическую позицию камеры. Иначе `SmoothDamp` продолжит считать
+  камеру под землёй и после ухода препятствия дёрнет её.
 - Метод `AvoidObstacles` и поля `obstacleCheckRadius`/`obstacleLayer` можно
   оставить неиспользуемыми (меньше diff, проще откатить) или удалить отдельным
   шагом. В рамках этой задачи — только отключить вызов.
