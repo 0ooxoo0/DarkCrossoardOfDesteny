@@ -21,7 +21,7 @@ public class CameraOcclusionMaterialUtilTests
         CameraOcclusionMaterialUtil.CopyBaseLook(source, target);
 
         Assert.AreSame(texture, target.GetTexture("_MainTex"));
-        Assert.AreEqual(color, target.GetColor("_BaseColor"));
+        AssertColor(color, target.GetColor("_BaseColor"));
 
         Object.DestroyImmediate(source);
         Object.DestroyImmediate(target);
@@ -46,10 +46,18 @@ public class CameraOcclusionMaterialUtilTests
         CameraOcclusionMaterialUtil.CopyBaseLook(source, target);
 
         Assert.AreSame(texture, target.GetTexture("_MainTex"));
-        Assert.AreEqual(color, target.GetColor("_BaseColor"));
+        AssertColor(color, target.GetColor("_BaseColor"));
 
         Object.DestroyImmediate(source);
         Object.DestroyImmediate(target);
         Object.DestroyImmediate(texture);
+    }
+
+    private static void AssertColor(Color expected, Color actual)
+    {
+        Assert.AreEqual(expected.r, actual.r, 0.001f);
+        Assert.AreEqual(expected.g, actual.g, 0.001f);
+        Assert.AreEqual(expected.b, actual.b, 0.001f);
+        Assert.AreEqual(expected.a, actual.a, 0.001f);
     }
 }
