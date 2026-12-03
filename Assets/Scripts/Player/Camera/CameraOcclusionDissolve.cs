@@ -18,7 +18,8 @@ public class CameraOcclusionDissolve : MonoBehaviour
 
     [Header("Occluders")]
     [SerializeField] private LayerMask occluderMask;
-    [SerializeField] private float anchorHeight = 1.5f;
+    [Tooltip("Дополнительный подъём точки маски над целью. У CameraTarget уже есть высота, поэтому 0.")]
+    [SerializeField] private float anchorHeight = 0f;
     [SerializeField] private float sphereRadius = 0.25f;
     [SerializeField] private int maxOccluders = 8;
 
@@ -312,7 +313,10 @@ public class CameraOcclusionDissolve : MonoBehaviour
     private bool IsChildOfTarget(Transform candidate)
     {
         if (candidate == null || target == null) return false;
-        return candidate == target || candidate.IsChildOf(target);
+
+        // Цель может быть дочерней точкой (CameraTarget), поэтому исключаем весь корень героя.
+        Transform root = target.root;
+        return candidate == root || candidate.IsChildOf(root);
     }
 
     private void RestoreAll()

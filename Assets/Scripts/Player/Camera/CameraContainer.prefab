@@ -479,7 +479,7 @@ MonoBehaviour:
   occluderMask:
     serializedVersion: 2
     m_Bits: 262144
-  anchorHeight: 1.5
+  anchorHeight: 0
   sphereRadius: 0.25
   maxOccluders: 8
   groundMask:
