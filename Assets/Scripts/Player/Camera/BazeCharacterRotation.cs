@@ -120,6 +120,13 @@ public class BazeCharacterRotation : MonoBehaviour
         return targetPosition;
     }
 
+    public Transform Target => target;
+
+    public Vector3 CurrentCameraPosition
+    {
+        get => currentCameraPosition;
+        set => currentCameraPosition = value;
+    }
     public void SetTarget(Transform newTarget)
     {
         target = newTarget;
