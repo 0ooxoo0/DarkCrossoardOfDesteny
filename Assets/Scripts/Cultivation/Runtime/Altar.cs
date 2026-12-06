@@ -1,3 +1,4 @@
+using DarkCrossroad.World;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -28,7 +29,13 @@ public class Altar : MonoBehaviour
     [SerializeField] private GameObject activateVfxPrefab;
     [SerializeField] private Light altarLight;
 
+    [Header("Препятствие")]
+    [Tooltip("Радиус, в который не пускает движение. 0 — алтарь не блокирует (не рекомендуется).")]
+    [SerializeField, Min(0f)] private float obstacleRadius = 1.1f;
+
     private bool playerInside;
+    private int obstacleOwner = -1;
+    private StaticObstacleMap obstacleMap;
 
     public bool PlayerInside => playerInside;
     public DaoSystem Dao => dao;
@@ -42,6 +49,19 @@ public class Altar : MonoBehaviour
             MeditationZone zone = gameObject.AddComponent<MeditationZone>();
             zone.SetMultiplier(meditationMultiplier);
         }
+    }
+
+    /// <summary>
+    /// Регистрирует алтарь как статическое препятствие. Start, а не Awake: WorldBootstrap
+    /// очищает общую карту в своём Awake, и регистрация из Awake была бы стёрта.
+    /// </summary>
+    private void Start()
+    {
+        if (obstacleRadius <= 0f) return;
+
+        obstacleMap = StaticObstacleMap.Shared;
+        obstacleOwner = obstacleMap.CreateOwner();
+        obstacleMap.AddCircle(obstacleOwner, transform.position.x, transform.position.z, obstacleRadius);
     }
 
     private void Update()
@@ -87,6 +107,13 @@ public class Altar : MonoBehaviour
     private void OnDestroy()
     {
         if (dao != null) dao.SetNearAltar(false);
+
+        if (obstacleMap != null && obstacleOwner >= 0)
+        {
+            obstacleMap.ReleaseOwner(obstacleOwner);
+            obstacleOwner = -1;
+            obstacleMap = null;
+        }
     }
 
     /// <summary>Внешние системы (телепорт, катсцена) могут включить/выключить близость вручную.</summary>

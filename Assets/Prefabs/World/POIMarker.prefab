@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 6989165473244523422}
   - component: {fileID: 1484396680230363995}
   - component: {fileID: 7641391719771082060}
+  - component: {fileID: -4424164163555274060}
   m_Layer: 0
   m_Name: POIMarker
   m_TagString: Untagged
@@ -89,3 +90,20 @@ MeshRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &-4424164163555274060
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5547498875493181028}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a77c63b0cff4f334aa8a5004f22241c0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: '::'
+  Castle:
+  - {fileID: 2269093874228568297, guid: 179c0ead8dcd796408976e7febd8771f, type: 3}
+  - {fileID: 6079811905602795915, guid: 272b12d25e2713643b5d39d3415145a0, type: 3}
+  - {fileID: 1988439878713917600, guid: 5291fb2e7302213449219d081fac3ba2, type: 3}
+  - {fileID: 6499378540100516336, guid: 67dc4911b1899224aac4e85f4d6c229d, type: 3}

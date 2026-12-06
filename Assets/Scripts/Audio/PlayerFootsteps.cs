@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.AI;
 
 /// <summary>
 /// Шаги, прыжок, приземление и кувырок. Состояния читаются у PlayerController,
@@ -14,7 +13,7 @@ public class PlayerFootsteps : MonoBehaviour
     [SerializeField, Min(0f)] private float runSpeedThreshold = 4f;
 
     private PlayerController controller;
-    private NavMeshAgent agent;
+    private Vector3 lastPosition;
     private float nextStep;
     private bool wasJumping;
     private bool wasDodging;
@@ -22,7 +21,7 @@ public class PlayerFootsteps : MonoBehaviour
     private void Awake()
     {
         controller = GetComponent<PlayerController>();
-        agent = GetComponent<NavMeshAgent>();
+        lastPosition = transform.position;
     }
 
     private void Update()
@@ -49,16 +48,22 @@ public class PlayerFootsteps : MonoBehaviour
 
     private void TickFootsteps(AudioService service)
     {
-        if (agent == null || !agent.enabled || !agent.isOnNavMesh) return;
-        if (controller.IsJumping || controller.IsDodging) return;
+        // Скорость по фактическому смещению: подходит и для BaseMove, и для подхода к луту,
+        // и не зависит от NavMeshAgent, которого у игрока больше нет.
+        Vector3 delta = transform.position - lastPosition;
+        lastPosition = transform.position;
 
-        float speed = agent.velocity.magnitude;
+        float dt = Mathf.Max(Time.deltaTime, 0.0001f);
+        float speed = delta.magnitude / dt;
+        if (speed > 40f) speed = 0f;
+
         if (speed < 0.6f)
         {
             nextStep = 0f;
             return;
         }
 
+        if (controller.IsJumping || controller.IsDodging) return;
         if (Time.unscaledTime < nextStep) return;
 
         nextStep = Time.unscaledTime + (speed > runSpeedThreshold ? runInterval : walkInterval);

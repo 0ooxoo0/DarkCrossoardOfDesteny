@@ -17,6 +17,12 @@ namespace DarkCrossroad.World
         private readonly List<Material> _ownedMaterials = new List<Material>();
         private readonly List<Renderer> _rendererBuffer = new List<Renderer>();
 
+        /// <summary>Шаблон шейдера, растворяющего растительность под камерой; null — выключено.</summary>
+        private Material _occluderTemplate;
+
+        /// <summary>Число вызовов отрисовки, переведённых на dissolve-шейдер.</summary>
+        public int OccluderDraws { get; private set; }
+
         /// <summary>Число зарегистрированных записей префабов.</summary>
         public int PrefabCount => _entries.Count;
         /// <summary>Суммарное число вызовов отрисовки по всем префабам.</summary>
@@ -27,10 +33,17 @@ namespace DarkCrossroad.World
         public int InstancingCopies => _ownedMaterials.Count;
 
         /// <summary>
+        /// Задаёт материал-шаблон для деревьев и камней. Их рисует RenderMeshInstanced:
+        /// GameObject и Renderer у инстансов нет, поэтому подменить материал по рейкасту
+        /// невозможно — dissolve зашит в сам шейдер и управляется глобальными _Occlusion*.
+        /// </summary>
+        public void SetOccluderTemplate(Material template) => _occluderTemplate = template;
+
+        /// <summary>
         /// Регистрирует префаб: берёт меши и материалы самого детального LOD
         /// и создаёт по одной записи отрисовки на каждый подмеш.
         /// </summary>
-        public void Register(GameObject prefab, bool castsShadows, bool receiveShadows)
+        public void Register(GameObject prefab, bool castsShadows, bool receiveShadows, bool isOccluder = false)
         {
             Entry entry = default;
             entry.Prefab = prefab;
@@ -65,7 +78,10 @@ namespace DarkCrossroad.World
                     draw.Mesh = mesh;
                     draw.Submesh = s;
                     draw.Source = material;
-                    draw.Material = ResolveInstancing(material, prefab);
+                    draw.Material = isOccluder && _occluderTemplate != null
+                        ? CreateOccluderMaterial(material, prefab)
+                        : ResolveInstancing(material, prefab);
+                    if (isOccluder && draw.Material != null && draw.Material.shader == _occluderTemplate.shader) OccluderDraws++;
                     draw.Params = new RenderParams(draw.Material)
                     {
                         worldBounds = new Bounds(Vector3.zero, Vector3.one),
@@ -126,6 +142,39 @@ namespace DarkCrossroad.World
         /// поэтому для такого материала создаётся рантайм-копия с включённым флагом.
         /// Оригинал остаётся нетронутым, копия уничтожается в Dispose.
         /// </summary>
+        /// <summary>
+        /// Создаёт материал растительности на dissolve-шейдере: переносит карту, цвет,
+        /// порог alpha-clip и режим отсечения граней, чтобы силуэт совпал с исходником.
+        /// Копия общая для всех инстансов префаба и живёт до Dispose.
+        /// </summary>
+        private Material CreateOccluderMaterial(Material source, GameObject prefab)
+        {
+            Texture map = source.HasProperty("_BaseMap") ? source.GetTexture("_BaseMap") : source.mainTexture;
+            Color color = source.HasProperty("_BaseColor") ? source.GetColor("_BaseColor") : source.color;
+
+            var copy = new Material(_occluderTemplate)
+            {
+                name = source.name + " (occluder)",
+                enableInstancing = true,
+            };
+
+            if (map != null) copy.SetTexture("_BaseMap", map);
+            copy.SetColor("_BaseColor", color);
+            if (source.HasProperty("_Cutoff")) copy.SetFloat("_Cutoff", source.GetFloat("_Cutoff"));
+            bool clip = source.IsKeywordEnabled("_ALPHATEST_ON") || (source.HasProperty("_AlphaClip") && source.GetFloat("_AlphaClip") > 0.5f);
+            copy.SetFloat("_AlphaClip", clip ? 1f : 0f);
+            if (clip) copy.EnableKeyword("_ALPHATEST_ON"); else copy.DisableKeyword("_ALPHATEST_ON");
+            if (source.HasProperty("_Cull")) copy.SetFloat("_Cull", source.GetFloat("_Cull"));
+
+            if (!copy.enableInstancing)
+            {
+                Debug.LogWarning("VegetationRegistry: шейдер " + copy.shader.name + " не поддерживает instancing (префаб " + prefab.name + ")");
+            }
+
+            _ownedMaterials.Add(copy);
+            return copy;
+        }
+
         private Material ResolveInstancing(Material material, GameObject prefab)
         {
             if (material.enableInstancing) return material;

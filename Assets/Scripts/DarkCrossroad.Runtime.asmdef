@@ -2,6 +2,7 @@
   "name": "DarkCrossroad.Runtime",
   "rootNamespace": "",
   "references": [
+    "DarkCrossroad.World",
     "Unity.InputSystem",
     "Unity.AI.Navigation",
     "Unity.TextMeshPro",

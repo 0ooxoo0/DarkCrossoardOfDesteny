@@ -30,6 +30,11 @@ namespace DarkCrossroad.World
         [Header("Коллайдеры")]
         [Tooltip("Радиус вокруг цели, внутри которого деревьям ставятся коллайдеры; 0 — ни одного")]
         [SerializeField] private float _colliderRadius = 40f;
+        [Header("Препятствия без коллайдеров")]
+        [Tooltip("Радиус ствола дерева по умолчанию, если у префаба ObstacleRadius = 0, метры до масштаба")]
+        [SerializeField, Min(0f)] private float _defaultTreeObstacleRadius = 0.35f;
+        [Tooltip("Радиус основания камня по умолчанию, если у префаба ObstacleRadius = 0, метры до масштаба")]
+        [SerializeField, Min(0f)] private float _defaultRockObstacleRadius = 0.7f;
 
         /// <summary>Префабы, доступные во всех биомах.</summary>
         public PrefabWithWeight[] Prefabs => _prefabs;
@@ -47,6 +52,10 @@ namespace DarkCrossroad.World
         public bool ReceiveShadows => _receiveShadows;
         /// <summary>Радиус вокруг цели, внутри которого деревьям ставятся коллайдеры.</summary>
         public float ColliderRadius => _colliderRadius;
+        /// <summary>Радиус ствола дерева по умолчанию для карты препятствий.</summary>
+        public float DefaultTreeObstacleRadius => _defaultTreeObstacleRadius;
+        /// <summary>Радиус основания камня по умолчанию для карты препятствий.</summary>
+        public float DefaultRockObstacleRadius => _defaultRockObstacleRadius;
 
         /// <summary>
         /// Приводит диапазоны масштаба и веса в порядок; дубли префабов не удаляются здесь,
@@ -57,6 +66,8 @@ namespace DarkCrossroad.World
             if (_candidateMultiplier < 1f) _candidateMultiplier = 1f;
             if (_globalDensityMultiplier < 0f) _globalDensityMultiplier = 0f;
             if (_colliderRadius < 0f) _colliderRadius = 0f;
+            if (_defaultTreeObstacleRadius < 0f) _defaultTreeObstacleRadius = 0f;
+            if (_defaultRockObstacleRadius < 0f) _defaultRockObstacleRadius = 0f;
             Sanitize(_prefabs);
         }
 

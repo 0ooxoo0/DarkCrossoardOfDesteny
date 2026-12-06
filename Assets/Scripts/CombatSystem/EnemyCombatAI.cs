@@ -1,3 +1,4 @@
+using DarkCrossroad.Movement;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -59,6 +60,7 @@ public class EnemyCombatAI : MonoBehaviour, ICombatAnimationReceiver, ICombatBlo
     private State state = State.Idle;
     private PlayerController targetController;
     private PlayerHealth targetHealth;
+    private BaseMove mover;
     private Vector3 homePosition;
     private float nextAttackTime;
     private float blockUntil;
@@ -106,13 +108,11 @@ public class EnemyCombatAI : MonoBehaviour, ICombatAnimationReceiver, ICombatBlo
         if (difficulty != null && difficulty.intelligence == intelligence) ApplyDifficulty(difficulty);
         else SetIntelligence(intelligence);
 
-        if (agent != null)
-        {
-            agent.acceleration = 30f;
-            agent.angularSpeed = 720f;
-            agent.stoppingDistance = Mathf.Max(1f, attackRange * 0.65f);
-            agent.updateRotation = false;
-        }
+        // Движение ведёт BaseMove: высота, склоны и статика — данные мира. Агент остаётся
+        // в префабе, но выключен, иначе он перетягивал бы трансформ на навмеш.
+        mover = GetComponent<BaseMove>();
+        if (mover == null) mover = gameObject.AddComponent<BaseMove>();
+        if (agent != null) agent.enabled = false;
     }
 
     private void Start()
@@ -190,7 +190,7 @@ public class EnemyCombatAI : MonoBehaviour, ICombatAnimationReceiver, ICombatBlo
         float dt = Time.deltaTime;
         if (animator != null)
         {
-            float planarSpeed = AgentReady ? agent.velocity.magnitude : manualSpeed;
+            float planarSpeed = manualSpeed;
             animator.SetFloat(speedParam, planarSpeed / Mathf.Max(0.1f, EffectiveMoveSpeed));
         }
 
@@ -307,7 +307,7 @@ public class EnemyCombatAI : MonoBehaviour, ICombatAnimationReceiver, ICombatBlo
         state = State.Chase;
         lostTimer = 0f;
         SetBlocking(false);
-        SetAgentStopped(false);
+        manualSpeed = 0f;
     }
 
     private void EnterBlock()
@@ -389,20 +389,12 @@ public class EnemyCombatAI : MonoBehaviour, ICombatAnimationReceiver, ICombatBlo
         state = State.Return;
         lostTimer = 0f;
         SetBlocking(false);
-        SetAgentStopped(false);
+        manualSpeed = 0f;
         MoveTo(homePosition);
     }
 
     private void MoveTo(Vector3 position)
     {
-        if (AgentReady)
-        {
-            manualSpeed = 0f;
-            agent.isStopped = false;
-            agent.SetDestination(position);
-            return;
-        }
-
         Vector3 direction = position - transform.position;
         direction.y = 0f;
         if (direction.sqrMagnitude < 0.0001f)
@@ -411,32 +403,28 @@ public class EnemyCombatAI : MonoBehaviour, ICombatAnimationReceiver, ICombatBlo
             return;
         }
 
-        transform.position += direction.normalized * (EffectiveMoveSpeed * Time.deltaTime);
-        transform.rotation = Quaternion.LookRotation(direction.normalized);
-        manualSpeed = EffectiveMoveSpeed;
+        direction.Normalize();
+        float speed = EffectiveMoveSpeed;
+        float step = speed * Time.deltaTime;
+        float moved;
+
+        if (mover != null)
+        {
+            moved = mover.Move(direction, step);
+        }
+        else
+        {
+            transform.position += direction * step;
+            moved = step;
+        }
+
+        transform.rotation = Quaternion.LookRotation(direction);
+        manualSpeed = Time.deltaTime > 1e-5f ? moved / Time.deltaTime : 0f;
     }
 
     private void StopMoving()
     {
         manualSpeed = 0f;
-        if (AgentReady)
-        {
-            agent.isStopped = true;
-            agent.ResetPath();
-        }
-    }
-
-    /// <summary>Агент реально стоит на навмеше; без запечённой сетки работаем напрямую.</summary>
-    private bool AgentReady
-    {
-        get { return agent != null && agent.enabled && agent.isOnNavMesh; }
-    }
-
-    private void SetAgentStopped(bool stopped)
-    {
-        if (!AgentReady) return;
-        agent.isStopped = stopped;
-        if (stopped) agent.ResetPath();
     }
 
     private void FaceTarget()
@@ -502,11 +490,7 @@ public class EnemyCombatAI : MonoBehaviour, ICombatAnimationReceiver, ICombatBlo
             animator.SetFloat(speedParam, 0f);
             animator.SetBool("IsDead", true);
         }
-        if (agent != null)
-        {
-            if (agent.enabled && agent.isOnNavMesh) agent.isStopped = true;
-            agent.enabled = false;
-        }
+        if (agent != null) agent.enabled = false;
     }
 
     public void OnAttackWindowOpen()

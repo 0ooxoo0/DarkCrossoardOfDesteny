@@ -1,8 +1,9 @@
+using DarkCrossroad.Movement;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.InputSystem;
 
-[RequireComponent(typeof(NavMeshAgent), typeof(Animator))]
+[RequireComponent(typeof(Animator))]
 public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 {
     [Header("Movement")]
@@ -66,7 +67,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     [Tooltip("Боевые звуки. Пусто — ищется на этом объекте.")]
     [SerializeField] private CombatAudio combatAudio;
 
-    private NavMeshAgent agent;
+    private BaseMove mover;
     private Animator animator;
     private PlayerControls controls;
     private PlayerInteraction playerInteraction;
@@ -106,6 +107,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     private float testTimeOffset;
     private bool initialized;
     private bool subscribed;
+    private bool movementLocked;
     private bool suppressArrowMove;
     private Vector2 frameInput;
 
@@ -127,20 +129,20 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         {
             initialized = true;
 
-            agent = GetComponent<NavMeshAgent>();
+            NavMeshAgent legacyAgent = GetComponent<NavMeshAgent>();
             animator = GetComponent<Animator>();
             mainCamera = Camera.main;
             controls = new PlayerControls();
             playerInteraction = GetComponent<PlayerInteraction>();
             if (combatAudio == null) combatAudio = GetComponent<CombatAudio>();
 
-            if (agent != null)
-            {
-                agent.updateRotation = false;
-                agent.speed = moveSpeed;
-                agent.autoBraking = false;
-                agent.acceleration = 20f;
-            }
+            // Движение игрока ведёт BaseMove: высота, склоны и статика — данные мира, без физики.
+            // Агент остаётся в префабе для совместимости, но выключен: иначе он перетягивал бы
+            // трансформ на навмеш и спорил с BaseMove.
+            mover = GetComponent<BaseMove>();
+            if (mover == null) mover = gameObject.AddComponent<BaseMove>();
+
+            if (legacyAgent != null) legacyAgent.enabled = false;
 
             if (weapon == null) weapon = GetComponentInChildren<Weapon>(true);
             if (weapon != null) weapon.SetHitboxActive(false);
@@ -254,6 +256,12 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     /// <summary>Текущая скорость как доля от максимума. Тесты проверяют остановку после смерти.</summary>
     internal float CurrentSpeedForTests => currentSpeed;
 
+    /// <summary>Текущая горизонтальная скорость, м/с: шаги и внешние наблюдатели.</summary>
+    public float PlanarSpeed => currentSpeed;
+
+    /// <summary>Базовая скорость ходьбы: подход к луту и внешние системы.</summary>
+    public float MoveSpeed => moveSpeed;
+
     /// <summary>Задаёт ввод движения. Тесты вызывают ту же логику, что и Input System.</summary>
     internal void SetMoveInputForTests(Vector2 input)
     {
@@ -334,7 +342,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         frameInput = suppressArrowMove ? WasdOnly() : moveInput;
 
         // Кувырок ведёт себя сам: WASD во время него не мешает.
-        if (isAttacking || isDead || isDodging || blockController.IsBlocking)
+        if (isAttacking || isDead || isDodging || movementLocked || blockController.IsBlocking)
         {
             StopVelocity();
             return;
@@ -350,30 +358,20 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         currentSpeed = moveSpeed * Mathf.Clamp01(frameInput.magnitude);
         lastMoveDirection = moveDirection;
 
-        if (AgentReady)
+        if (mover != null)
         {
-            // Ручная запись agent.velocity конфликтовала с внутренним состоянием
-            // NavMeshAgent: агент гасил скорость и персонаж залипал на месте.
-            agent.isStopped = false;
-            agent.Move(moveDirection * (moveSpeed * Time.deltaTime));
+            mover.Move(moveDirection, moveSpeed * Time.deltaTime);
         }
         else
         {
-            // Навмеш не запечён или агент вне сетки — двигаем трансформ напрямую.
+            // Страховка для сцен без BaseMove: горизонтальный шаг без привязки к земле.
             transform.position += moveDirection * (moveSpeed * Time.deltaTime);
         }
-    }
-
-    /// <summary>Агент реально стоит на навмеше и может принимать velocity/isStopped.</summary>
-    private bool AgentReady
-    {
-        get { return agent != null && agent.enabled && agent.isOnNavMesh; }
     }
 
     private void StopVelocity()
     {
         currentSpeed = 0f;
-        if (AgentReady) agent.isStopped = true;
     }
 
     private void HandleRotation()
@@ -523,7 +521,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     }
 
     /// <summary>
-    /// Прыжок по дуге: NavMeshAgent.baseOffset поднимает агента над сеткой,
+    /// Прыжок по дуге: BaseMove поднимает трансформ над рельефом вертикальным смещением,
     /// горизонтальное движение при этом остаётся обычным.
     /// </summary>
     public bool TryJump()
@@ -531,7 +529,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         if (isDead || isJumping || isDodging) return false;
         if (isAttacking && !CanCancelAttack) return false;
         if (blockController.IsBlocking) return false;
-        if (!AgentReady) return false;
+        if (mover == null) return false;
 
         if (isAttacking) EndAttack();
 
@@ -557,7 +555,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
             jumpElapsed += Time.deltaTime;
 
             float t = Mathf.Clamp01(jumpElapsed / duration);
-            if (agent != null) agent.baseOffset = Mathf.Sin(t * Mathf.PI) * Mathf.Max(0.1f, jumpHeight);
+            if (mover != null) mover.VerticalOffset = Mathf.Sin(t * Mathf.PI) * Mathf.Max(0.1f, jumpHeight);
 
             if (t >= 0.85f) SetJumpPhase(3);
             else if (t >= 0.45f) SetJumpPhase(2);
@@ -566,7 +564,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
             {
                 isLanding = true;
                 landElapsed = 0f;
-                if (agent != null) agent.baseOffset = 0f;
+                if (mover != null) mover.VerticalOffset = 0f;
             }
 
             return;
@@ -611,6 +609,12 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         CancelJump();
     }
 
+    /// <summary>Сброс кувырка для тестов: в EditMode Update не тикает.</summary>
+    internal void CancelDodgeForTests()
+    {
+        CancelDodge();
+    }
+
     private void CancelJump()
     {
         isJumping = false;
@@ -618,7 +622,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         jumpElapsed = 0f;
         landElapsed = 0f;
 
-        if (agent != null) agent.baseOffset = 0f;
+        if (mover != null) mover.VerticalOffset = 0f;
         SetJumpPhase(0);
     }
 
@@ -629,7 +633,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     {
         if (isDead || isDodging || isJumping) return false;
         if (blockController.IsBlocking) return false;
-        if (!AgentReady) return false;
+        if (mover == null) return false;
         if (Time.time < nextDodgeTime) return false;
         if (isAttacking && !CanCancelAttack) return false;
 
@@ -687,7 +691,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
         if (step > 0f)
         {
-            if (AgentReady) agent.Move(dodgeDirection * step);
+            if (mover != null) mover.Move(dodgeDirection, step);
             else transform.position += dodgeDirection * step;
         }
 
@@ -862,14 +866,15 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
     public void StopMovement()
     {
-        if (AgentReady) agent.isStopped = true;
+        movementLocked = true;
+        currentSpeed = 0f;
     }
 
     public void ResumeMovement()
     {
         if (isDead) return;
         if (blockController.IsBlocking) return;
-        if (AgentReady) agent.isStopped = false;
+        movementLocked = false;
     }
 
     public void OnAttackWindowOpen()

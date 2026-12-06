@@ -18,6 +18,9 @@ namespace DarkCrossroad.World
         /// <summary>Соль PRNG расстановки, отделяет её от прочих потребителей хеша координат.</summary>
         private const int PlacementSalt = 7;
 
+        /// <summary>Имя материала-шаблона dissolve в Resources (без расширения).</summary>
+        private const string OccluderTemplateResource = "CameraOcclusionVegetation";
+
         [Header("Настройки")]
         [Tooltip("Конфиг растительности")]
         [SerializeField] private VegetationConfig _vegetationConfig;
@@ -41,6 +44,8 @@ namespace DarkCrossroad.World
         private VegetationRegistry _registry;
         private VegetationColliders _colliders;
         private Transform _colliderFocus;
+        private StaticObstacleMap _obstacles;
+        private readonly Dictionary<ChunkCoord, int> _obstacleOwners = new Dictionary<ChunkCoord, int>();
         private Batch[] _batches;
         private bool[] _hasBounds;
         private int[] _prefabCounts;
@@ -113,6 +118,10 @@ namespace DarkCrossroad.World
             _gridSize = cfg.ChunkSize + 1;
             _registry = new VegetationRegistry();
 
+            // Материал-шаблон dissolve лежит в Resources: сцена не обязана знать о нём,
+            // а растительность рисуется инстансингом и без этого шейдера не растворится.
+            _registry.SetOccluderTemplate(Resources.Load<Material>(OccluderTemplateResource));
+
             _biomeParams = new NativeArray<BiomeParams>(_biomeCount, Allocator.Persistent);
             for (int i = 0; i < _biomeCount; i++)
             {
@@ -145,7 +154,9 @@ namespace DarkCrossroad.World
                 bool castsShadows = _prefabKinds[i] != VegetationKind.Plant
                     ? (_vcfg == null || _vcfg.CastsShadows)
                     : (_vcfg != null && _vcfg.SmallCastsShadows);
-                _registry.Register(_prefabObjects[i], castsShadows, _vcfg == null || _vcfg.ReceiveShadows);
+                // Деревья и камни обязаны растворяться под камерой, трава — нет: она не закрывает героя.
+                bool isOccluder = _prefabKinds[i] != VegetationKind.Plant;
+                _registry.Register(_prefabObjects[i], castsShadows, _vcfg == null || _vcfg.ReceiveShadows, isOccluder);
             }
 
             InstancingSupported = _registry.ValidateInstancing();
@@ -171,6 +182,30 @@ namespace DarkCrossroad.World
 
         /// <summary>Задаёт цель, вокруг которой включаются коллайдеры растительности.</summary>
         public void SetColliderFocus(Transform focus) => _colliderFocus = focus;
+
+        /// <summary>
+        /// Подключает карту статических препятствий: стволы деревьев и камни блокируют движение
+        /// без коллайдеров. Уже зарегистрированные чанки пересобираются в новую карту.
+        /// </summary>
+        public void SetObstacleMap(StaticObstacleMap obstacles)
+        {
+            if (_obstacles == obstacles) return;
+
+            if (_obstacles != null)
+            {
+                foreach (KeyValuePair<ChunkCoord, int> pair in _obstacleOwners) _obstacles.ReleaseOwner(pair.Value);
+            }
+
+            _obstacleOwners.Clear();
+            _obstacles = obstacles;
+
+            if (_obstacles == null) return;
+
+            foreach (KeyValuePair<ChunkCoord, ChunkInstances> pair in _instances)
+            {
+                RegisterChunkObstacles(pair.Key, pair.Value);
+            }
+        }
 
         /// <summary>Включает или выключает коллайдеры растительности.</summary>
         public void SetCollidersEnabled(bool enabled)
@@ -295,6 +330,7 @@ namespace DarkCrossroad.World
             _instanceCount += stored.Count;
             LastRejected = data.RejectedInstances;
             LastBuildMs = data.VegetationBuildMs;
+            RegisterChunkObstacles(data.Coord, stored);
 
             // Пересборка батчей — самая дорогая операция здесь (матрицы всех видимых инстансов).
             // Чанк за пределами renderRadius в батчи не попадает, поэтому и повода пересобирать их нет:
@@ -312,6 +348,9 @@ namespace DarkCrossroad.World
         /// <summary>Убирает инстансы выгруженного чанка и освобождает его нативный буфер.</summary>
         public void ReleaseInstances(ChunkCoord coord)
         {
+            // Препятствия снимаются даже если инстансов нет: владелец мог остаться от прошлой карты.
+            ReleaseChunkObstacles(coord);
+
             if (!_instances.TryGetValue(coord, out ChunkInstances stored)) return;
 
             // Видимость снимается ДО удаления: матрицы выгруженного чанка уже скопированы в батчи,
@@ -325,6 +364,50 @@ namespace DarkCrossroad.World
             if (wasVisible) _batchesDirty = true;
         }
 
+        /// <summary>
+        /// Регистрирует препятствия чанка в карте: стволы деревьев и основания камней.
+        /// Радиус берётся из таблицы префабов, умножается на масштаб конкретного экземпляра.
+        /// Трава (Plant) в карту не попадает и движение не блокирует.
+        /// </summary>
+        private void RegisterChunkObstacles(ChunkCoord coord, in ChunkInstances chunk)
+        {
+            if (_obstacles == null || !chunk.Instances.IsCreated || chunk.Count <= 0) return;
+
+            int owner = _obstacles.CreateOwner();
+            Vector3 origin = coord.ToWorldOrigin(_cfg.ChunkSize);
+
+            for (int i = 0; i < chunk.Count; i++)
+            {
+                InstanceData instance = chunk.Instances[i];
+                int prefab = instance.PrefabIndex;
+                if (prefab < 0 || prefab >= _prefabs.Length) continue;
+
+                float radius = _prefabs[prefab].ObstacleRadius;
+                if (radius <= 0f) continue;
+
+                float scale = Mathf.Max(instance.Scale.x, instance.Scale.z);
+                if (scale <= 0f) continue;
+
+                float worldX = origin.x + instance.Position.x;
+                float worldZ = origin.z + instance.Position.z;
+                float worldRadius = radius * scale;
+                float worldHeight = _prefabs[prefab].ObstacleHeight * scale;
+
+                _obstacles.AddCircle(owner, worldX, worldZ, worldRadius, worldHeight);
+            }
+
+            _obstacleOwners[coord] = owner;
+        }
+
+        /// <summary>Снимает препятствия выгруженного чанка.</summary>
+        private void ReleaseChunkObstacles(ChunkCoord coord)
+        {
+            if (!_obstacleOwners.TryGetValue(coord, out int owner)) return;
+
+            _obstacleOwners.Remove(coord);
+            _obstacles?.ReleaseOwner(owner);
+        }
+
         /// <summary>Освобождает инстансы всех чанков, например при пересборке мира.</summary>
         public void ReleaseAllInstances()
         {
@@ -334,6 +417,17 @@ namespace DarkCrossroad.World
             _releaseBuffer.Clear();
             _instanceCount = 0;
             _colliders?.ReleaseAll();
+
+            // Владельцы препятствий могли остаться без инстансов (пустой чанк): снимаем всех.
+            if (_obstacleOwners.Count > 0)
+            {
+                if (_obstacles != null)
+                {
+                    foreach (KeyValuePair<ChunkCoord, int> pair in _obstacleOwners) _obstacles.ReleaseOwner(pair.Value);
+                }
+
+                _obstacleOwners.Clear();
+            }
         }
 
         /// <summary>Отдаёт буфер инстансов чанка для тестов; первые Count элементов — принятые объекты.</summary>
@@ -732,12 +826,33 @@ namespace DarkCrossroad.World
                 entry.MinScale = prefab.MinScale;
                 entry.MaxScale = prefab.MaxScale > prefab.MinScale ? prefab.MaxScale : prefab.MinScale;
                 entry.Kind = prefab.Kind;
+                entry.ObstacleRadius = ResolveObstacleRadius(prefab);
+                entry.ObstacleHeight = prefab.ObstacleHeight;
                 entries.Add(entry);
 
                 // Ссылки на префабы держатся отдельными списками, а не полем PrefabEntry:
                 // структура уходит в NativeArray, и ссылочное поле сделало бы её не blittable.
                 _prefabObjects.Add(prefab.Prefab);
                 _prefabKinds.Add(prefab.Kind);
+            }
+        }
+
+        /// <summary>
+        /// Радиус препятствия префаба: явное значение из ассета, иначе значение по категории.
+        /// Трава и кусты не блокируют движение, поэтому для Plant всегда 0.
+        /// </summary>
+        private float ResolveObstacleRadius(in PrefabWithWeight prefab)
+        {
+            if (prefab.ObstacleRadius > 0f) return prefab.ObstacleRadius;
+
+            switch (prefab.Kind)
+            {
+                case VegetationKind.Tree:
+                    return _vcfg != null ? _vcfg.DefaultTreeObstacleRadius : 0.35f;
+                case VegetationKind.Rock:
+                    return _vcfg != null ? _vcfg.DefaultRockObstacleRadius : 0.7f;
+                default:
+                    return 0f;
             }
         }
 

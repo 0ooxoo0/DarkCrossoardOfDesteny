@@ -35,6 +35,10 @@ namespace DarkCrossroad.World
         private RoadPathPlanner _pathPlanner;
         private HeightField _heightField;
         private BiomeConfig[] _biomes;
+        private StaticObstacleMap _obstacles;
+
+        /// <summary>Последний собранный мир: через него движение находит HeightField и карту препятствий.</summary>
+        public static WorldBootstrap Active { get; private set; }
 
         /// <summary>
         /// Готовность всех подсистем мира. Выводится из фактического состояния подсистем, а не из флага:
@@ -60,10 +64,14 @@ namespace DarkCrossroad.World
         public POIManager PoiManager => _poiManager;
         /// <summary>Конфиг дорог: полотну нужен материал и параметры UV; null, если он не задан.</summary>
         public RoadConfig RoadConfig => _roadConfig;
+        /// <summary>Единая карта статических препятствий без коллайдеров.</summary>
+        public StaticObstacleMap Obstacles => _obstacles;
 
         /// <summary>Порядок инициализации: HeightField, POIManager, RoadNetwork, VegetationSpawner, ChunkManager, AnimalSpawner.</summary>
         private void Awake()
         {
+            Active = this;
+
             if (_worldConfig == null)
             {
                 Debug.LogError("WorldBootstrap: не задан WorldConfig, мир не будет сгенерирован", this);
@@ -79,6 +87,11 @@ namespace DarkCrossroad.World
 
             // Биомы сохраняются в поле: их читают трава (веса и цвета земли) и отладочные панели.
             _biomes = biomes;
+
+            // Карта препятствий общая и очищается на старте мира: статика прошлой сцены не должна
+            // блокировать новую. Алтари и POI регистрируются позже, в Start, уже после очистки.
+            _obstacles = StaticObstacleMap.Shared;
+            _obstacles.Clear();
 
             _heightField = new HeightField();
             _heightField.Initialize(_worldConfig, biomes);
@@ -141,6 +154,7 @@ namespace DarkCrossroad.World
             {
                 _vegetationSpawner.Initialize(_worldConfig, _vegetationConfig, biomes, _heightField);
                 _vegetationSpawner.SetColliderFocus(_target);
+                _vegetationSpawner.SetObstacleMap(_obstacles);
 
                 // На площадках POI растений нет: без этого предиката деревья стояли бы
                 // посреди выровненной площадки и после flattening повисли бы в воздухе.
@@ -239,6 +253,8 @@ namespace DarkCrossroad.World
         {
             _pathPlanner?.Dispose();
             _pathPlanner = null;
+
+            if (Active == this) Active = null;
         }
     }
 }

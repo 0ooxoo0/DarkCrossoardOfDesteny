@@ -17,5 +17,12 @@ namespace DarkCrossroad.World
         public float MaxScale;
         /// <summary>Категория растительности, задающая правило отсева по склону.</summary>
         public VegetationKind Kind;
+        /// <summary>
+        /// Радиус препятствия без коллайдера: ствол дерева или основание камня, метры ДО масштаба.
+        /// 0 — взять значение по категории из <see cref="VegetationConfig"/>.
+        /// </summary>
+        [Min(0f)] public float ObstacleRadius;
+        /// <summary>Высота препятствия, метры ДО масштаба. 0 — не задана.</summary>
+        [Min(0f)] public float ObstacleHeight;
     }
 }

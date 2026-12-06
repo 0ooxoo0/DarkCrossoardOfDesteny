@@ -1,4 +1,5 @@
 using System.Collections;
+using DarkCrossroad.Movement;
 using UnityEngine;
 
 /// <summary>
@@ -22,13 +23,13 @@ public class EnemyHitReaction : MonoBehaviour
     private static readonly int ColorId = Shader.PropertyToID("_Color");
 
     private Transform root;
-    private UnityEngine.AI.NavMeshAgent agent;
+    private BaseMove mover;
     private Coroutine flashRoutine;
 
     private void Awake()
     {
         root = transform;
-        agent = GetComponent<UnityEngine.AI.NavMeshAgent>();
+        mover = GetComponent<BaseMove>();
         if (flashRenderers == null || flashRenderers.Length == 0)
             flashRenderers = GetComponentsInChildren<Renderer>(true);
     }
@@ -105,8 +106,10 @@ public class EnemyHitReaction : MonoBehaviour
             elapsed += Time.deltaTime;
             float step = knockbackDistance * (Time.deltaTime / knockbackDuration);
 
-            // Через агент: прямая запись transform.position под NavMeshAgent даёт рывки.
-            if (agent != null && agent.enabled && agent.isOnNavMesh) agent.Move(direction * step);
+            // Через BaseMove: прямая запись transform.position под NavMeshAgent давала рывки,
+            // а карта статики не даёт отбросить врага сквозь ствол.
+            if (mover == null) mover = GetComponent<BaseMove>();
+            if (mover != null) mover.Move(direction, step);
             else root.position += direction * step;
 
             yield return null;

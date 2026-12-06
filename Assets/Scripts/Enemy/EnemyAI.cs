@@ -1,3 +1,4 @@
+using DarkCrossroad.Movement;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -44,6 +45,7 @@ public class EnemyAI : MonoBehaviour
     private State state = State.Idle;
     private Transform target;
     private PlayerHealth targetHealth;
+    private BaseMove mover;
     private Vector3 homePosition;
     private float attackTimer;
     private float lostTimer;
@@ -63,6 +65,11 @@ public class EnemyAI : MonoBehaviour
         if (animator == null) animator = GetComponentInChildren<Animator>();
 
         if (agent != null) agent.speed = moveSpeed;
+
+        // Движение ведёт BaseMove: агент выключен, иначе он перетягивал бы трансформ на навмеш.
+        mover = GetComponent<BaseMove>();
+        if (mover == null) mover = gameObject.AddComponent<BaseMove>();
+        if (agent != null) agent.enabled = false;
     }
 
     private void OnEnable()
@@ -175,7 +182,6 @@ public class EnemyAI : MonoBehaviour
     {
         state = State.Chase;
         lostTimer = 0f;
-        SetAgentStopped(false);
     }
 
     private void EnterAttack()
@@ -189,7 +195,6 @@ public class EnemyAI : MonoBehaviour
     {
         state = State.Return;
         lostTimer = 0f;
-        SetAgentStopped(false);
         MoveTo(homePosition);
     }
 
@@ -214,34 +219,21 @@ public class EnemyAI : MonoBehaviour
 
     private void MoveTo(Vector3 position)
     {
-        if (agent != null && agent.enabled && agent.isOnNavMesh)
-        {
-            agent.isStopped = false;
-            agent.SetDestination(position);
-            return;
-        }
-
-        // Без NavMesh враг всё равно двигается — иначе на кривой сцене он замирает.
         Vector3 direction = position - transform.position;
         direction.y = 0f;
         if (direction.sqrMagnitude < 0.0001f) return;
 
-        Vector3 step = direction.normalized * (moveSpeed * Time.deltaTime);
-        transform.position += step;
-        transform.rotation = Quaternion.LookRotation(direction.normalized);
+        direction.Normalize();
+        float step = moveSpeed * Time.deltaTime;
+
+        if (mover != null) mover.Move(direction, step);
+        else transform.position += direction * step;
+
+        transform.rotation = Quaternion.LookRotation(direction);
     }
 
     private void StopMoving()
     {
-        SetAgentStopped(true);
-    }
-
-    private void SetAgentStopped(bool stopped)
-    {
-        if (agent == null || !agent.enabled || !agent.isOnNavMesh) return;
-
-        agent.isStopped = stopped;
-        if (stopped) agent.ResetPath();
     }
 
     private void FaceTarget()

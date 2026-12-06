@@ -1,6 +1,6 @@
 using System;
+using DarkCrossroad.Movement;
 using UnityEngine;
-using UnityEngine.AI;
 using UnityEngine.InputSystem;
 
 /// <summary>
@@ -16,7 +16,7 @@ public class LootPickupController : MonoBehaviour
 
     [Header("Ссылки")]
     [SerializeField] private Inventory inventory;
-    [SerializeField] private NavMeshAgent agent;
+    [SerializeField] private BaseMove mover;
     [SerializeField] private Animator animator;
 
     [Header("Анимация")]
@@ -62,7 +62,8 @@ public class LootPickupController : MonoBehaviour
 
     private void Awake()
     {
-        if (agent == null) agent = GetComponent<NavMeshAgent>();
+        if (mover == null) mover = GetComponent<BaseMove>();
+        if (mover == null) mover = gameObject.AddComponent<BaseMove>();
         if (animator == null) animator = GetComponent<Animator>();
         if (animator == null) animator = GetComponentInChildren<Animator>();
 
@@ -217,14 +218,15 @@ public class LootPickupController : MonoBehaviour
         if (hasSpeedParameter) animator.SetFloat(speedParameter, 1f);
 
         Vector3 direction = to.sqrMagnitude > 0.0001f ? to.normalized : transform.forward;
+        float speed = playerController != null ? playerController.MoveSpeed : 3.5f;
 
-        if (agent != null && agent.isOnNavMesh)
+        if (mover != null)
         {
-            agent.velocity = direction * agent.speed;
+            mover.Move(direction, speed * Time.deltaTime);
         }
         else
         {
-            transform.position += direction * (agent != null ? agent.speed : 0f) * Time.deltaTime;
+            transform.position += direction * (speed * Time.deltaTime);
         }
 
         Quaternion look = Quaternion.LookRotation(direction);
@@ -290,7 +292,6 @@ public class LootPickupController : MonoBehaviour
 
     private void StopMovement()
     {
-        if (agent != null && agent.isOnNavMesh) agent.velocity = Vector3.zero;
         if (hasSpeedParameter) animator.SetFloat(speedParameter, 0f);
     }
 

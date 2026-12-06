@@ -63,6 +63,13 @@ namespace DarkCrossroad.World
         public float MaxScale;
         /// <summary>Категория, задающая правило отсева по склону.</summary>
         public VegetationKind Kind;
+        /// <summary>
+        /// Радиус статического препятствия в метрах ДО масштаба экземпляра: ствол дерева,
+        /// основание камня. 0 — растение не блокирует движение.
+        /// </summary>
+        public float ObstacleRadius;
+        /// <summary>Высота препятствия в метрах ДО масштаба; 0 — не задана.</summary>
+        public float ObstacleHeight;
     }
 
     /// <summary>Неизменяемые параметры расстановки одного чанка, передаются в джобу по значению.</summary>

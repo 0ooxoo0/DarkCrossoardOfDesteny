@@ -1,3 +1,4 @@
+using DarkCrossroad.Movement;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -189,7 +190,10 @@ public class PlayerRespawnService : MonoBehaviour
         bool agentWasEnabled = agent != null && agent.enabled;
         if (agentWasEnabled) agent.enabled = false;
 
-        target.SetPositionAndRotation(position, rotation);
+        // BaseMove ставит точку и сам прижимает к рельефу; без него — обычная запись трансформа.
+        var mover = target.GetComponent<BaseMove>();
+        if (mover != null) mover.Teleport(position, rotation);
+        else target.SetPositionAndRotation(position, rotation);
 
         if (agentWasEnabled) agent.enabled = true;
         if (controllerWasEnabled) controller.enabled = true;
