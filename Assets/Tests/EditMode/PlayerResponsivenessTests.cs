@@ -38,6 +38,13 @@ public class PlayerResponsivenessTests
 
         health.RestorePercent(1f);
         block.SetBlockingForTests(false);
+
+        // Каждый тест стартует из покоя: предыдущий мог оставить прыжок/кувырок/атаку,
+        // а в EditMode Update не тикает и сам их не завершит.
+        controller.CancelJumpForTests();
+        controller.CancelDodgeForTests();
+        controller.EndAttackForTests();
+        controller.ResumeMovement();
     }
 
     [TearDown]
@@ -49,6 +56,16 @@ public class PlayerResponsivenessTests
         health.RestorePercent(1f);
 
         if (block != null) block.SetBlockingForTests(false);
+
+        // В EditMode Update не тикает: начатые атака и кувырок иначе переживут тест
+        // и сломают следующий (movementLocked останется true, IsDodging — тоже).
+        if (controller != null)
+        {
+            controller.CancelJumpForTests();
+            controller.CancelDodgeForTests();
+            controller.EndAttackForTests();
+            controller.ResumeMovement();
+        }
     }
 
     [Test]
