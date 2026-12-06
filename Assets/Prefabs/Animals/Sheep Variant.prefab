@@ -52,9 +52,85 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -8584575455457278659, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: -8098687954737349605, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: -7980325327574932914, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: -7698439195887993959, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: -7358975577898938215, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: -7206695316800942503, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: -7172976359486262928, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: -4667103542765031614, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: -3098720238857226301, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: -921750419319970753, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: 48772746400434442, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
       propertyPath: m_Name
       value: Sheep Variant
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: 2019170687990872885, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: 2531231194620433818, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: 3049371095965024673, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: 3323690902639366551, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: 4685421663207939517, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: 8002088949188820275, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: 8049887665784303924, guid: e9a1525ae1c001a48bbde0232272a1c9, type: 3}
+      propertyPath: m_Layer
+      value: 18
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
