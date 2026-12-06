@@ -36,8 +36,8 @@ public class CameraOcclusionDissolve : MonoBehaviour
     [SerializeField] private float holdTime = 0.10f;
 
     [Header("Screen Mask")]
-    [SerializeField] private float maskRadius = 0.18f;
-    [SerializeField] private float maskSoftness = 0.06f;
+    [SerializeField] private float maskRadius = 0.35f;
+    [SerializeField] private float maskSoftness = 0.12f;
 
     private readonly RaycastHit[] groundHits = new RaycastHit[16];
     private readonly RaycastHit[] occluderHits = new RaycastHit[32];
