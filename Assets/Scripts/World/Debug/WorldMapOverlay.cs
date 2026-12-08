@@ -110,6 +110,7 @@ namespace DarkCrossroad.World
         private const float ArrowSize = 14f;
 
         private static Texture2D _arrow;
+        private Camera _viewCamera;
 
         private readonly Layer _mini = new Layer();
         private readonly Layer _full = new Layer();
@@ -164,7 +165,7 @@ namespace DarkCrossroad.World
         {
             if (!IsReady) return;
 
-            Transform target = _target != null ? _target : transform;
+            Transform target = ResolveTarget();
 
             if (_fullOpen)
             {
@@ -250,13 +251,7 @@ namespace DarkCrossroad.World
             if (u < 0f || u > 1f || v < 0f || v > 1f) return;
 
             var center = new Vector2(rect.x + u * rect.width, rect.y + (1f - v) * rect.height);
-
-            // Север вверху карты — это +Z, значит поворот считается от +Z. В GUI-пространстве ось Y
-            // смотрит вниз, поэтому RotateAroundPivot с положительным углом крутит по часовой:
-            // взгляд на восток (+X) даёт 90° и стрелку вправо, как и должно быть.
-            Vector3 forward = target.forward;
-            float angle = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
-            if (forward.x * forward.x + forward.z * forward.z < 1e-6f) return;
+            float angle = ResolveHeadingAngle(target);
 
             Color previous = GUI.color;
             Matrix4x4 previousMatrix = GUI.matrix;
@@ -266,6 +261,44 @@ namespace DarkCrossroad.World
                 ArrowTexture());
             GUI.matrix = previousMatrix;
             GUI.color = previous;
+        }
+
+        /// <summary>Heading angle in degrees: 0 = north (+Z), 90 = east (+X).</summary>
+        private float ResolveHeadingAngle(Transform target)
+        {
+            // North-up map: the marker follows the view camera, so orbiting the camera turns the arrow.
+            if (_viewCamera == null || !_viewCamera.isActiveAndEnabled || _viewCamera.targetTexture != null)
+            {
+                _viewCamera = ResolveViewCamera();
+            }
+
+            Transform facing = _viewCamera != null ? _viewCamera.transform : target;
+            Vector3 forward = facing.forward;
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 1e-6f)
+            {
+                forward = target.forward;
+                forward.y = 0f;
+            }
+            if (forward.sqrMagnitude < 1e-6f) return 0f;
+            return Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+        }
+
+        /// <summary>Find an active scene camera that renders to the screen.</summary>
+        private static Camera ResolveViewCamera()
+        {
+            Camera main = Camera.main;
+            if (main != null && main.isActiveAndEnabled && main.targetTexture == null) return main;
+
+            Camera[] cameras = FindObjectsByType<Camera>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < cameras.Length; i++)
+            {
+                Camera candidate = cameras[i];
+                if (candidate == null || !candidate.isActiveAndEnabled) continue;
+                if (candidate.targetTexture != null || candidate.cullingMask == 0) continue;
+                return candidate;
+            }
+            return null;
         }
 
         /// <summary>
@@ -289,7 +322,7 @@ namespace DarkCrossroad.World
             for (int y = 0; y < side; y++)
             {
                 // Ширина строки растёт от острия к основанию: треугольник с остриём вверху.
-                float half = (y + 1) * 0.5f;
+                float half = (side - y) * 0.5f;
                 for (int x = 0; x < side; x++)
                 {
                     bool inside = Mathf.Abs(x - (side - 1) * 0.5f) <= half;
@@ -371,7 +404,17 @@ namespace DarkCrossroad.World
         }
 
         /// <summary>Позиция цели, за которой следит карта.</summary>
-        private Vector3 Position => (_target != null ? _target : transform).position;
+        private Vector3 Position => ResolveTarget().position;
+
+        /// <summary>Map target: bootstrap streaming target (the player) first, then explicit reference, then self.</summary>
+        private Transform ResolveTarget()
+        {
+            // The streaming target is the real player; the overlay's own reference may still point at
+            // the disabled debug FlyCamera from an older scene setup.
+            if (_bootstrap != null && _bootstrap.Target != null) return _bootstrap.Target;
+            if (_target != null) return _target;
+            return transform;
+        }
 
         /// <summary>Число тайлов по стороне текстуры.</summary>
         private static int TilesPerSide(int resolution) =>
