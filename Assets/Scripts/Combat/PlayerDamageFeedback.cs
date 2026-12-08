@@ -37,6 +37,7 @@ public class PlayerDamageFeedback : MonoBehaviour
 
     private Canvas createdCanvas;
     private Renderer[] cachedRenderers;
+    private bool[] cachedEnabled;
     private bool initialized;
     private bool subscribed;
     private float flashRemaining;
@@ -46,6 +47,9 @@ public class PlayerDamageFeedback : MonoBehaviour
 
     /// <summary>Идёт ли вспышка прямо сейчас.</summary>
     internal bool IsFlashActiveForTests => flashRemaining > 0f;
+
+    /// <summary>Идёт ли мигание модели прямо сейчас.</summary>
+    internal bool IsBlinkActiveForTests => blinkRemaining > 0f;
 
     /// <summary>Текущая альфа вспышки.</summary>
     internal float FlashAlphaForTests => flashImage != null ? flashImage.color.a : 0f;
@@ -88,7 +92,13 @@ public class PlayerDamageFeedback : MonoBehaviour
 
             if (playerHealth == null) playerHealth = GetComponent<PlayerHealth>();
             if (animator == null) animator = GetComponentInChildren<Animator>();
-            cachedRenderers = GetComponentsInChildren<Renderer>(true);
+
+            Renderer[] all = GetComponentsInChildren<Renderer>(true);
+            cachedRenderers = all;
+            cachedEnabled = new bool[all.Length];
+            for (int i = 0; i < all.Length; i++)
+                cachedEnabled[i] = all[i] != null && all[i].enabled;
+
             BuildFlashUI();
         }
 
@@ -172,8 +182,6 @@ public class PlayerDamageFeedback : MonoBehaviour
             RefreshFlashAlpha();
         }
 
-        UpdateBlinkFromInvulnerability();
-
         if (blinkRemaining <= 0f) return;
 
         blinkRemaining = Mathf.Max(0f, blinkRemaining - unscaledDeltaSeconds);
@@ -213,22 +221,6 @@ public class PlayerDamageFeedback : MonoBehaviour
             StartBlink(invulnerabilityBlinkDuration);
     }
 
-    /// <summary>
-    /// Мигание в i-frames: пока PlayerHealth неуязвим (кувырок или респавн),
-    /// модель мигает — игрок видит, что урон в этот момент не проходит.
-    /// </summary>
-    private void UpdateBlinkFromInvulnerability()
-    {
-        if (playerHealth == null) return;
-
-        if (playerHealth.IsInvulnerable)
-        {
-            if (blinkRemaining <= 0f) StartBlink(0.2f);
-            return;
-        }
-
-        if (blinkRemaining > 0f) StopBlink();
-    }
 
     /// <summary>Включает мигание модели на указанное время. Повторный вызов продлевает его.</summary>
     public void StartBlink(float duration)
@@ -247,7 +239,7 @@ public class PlayerDamageFeedback : MonoBehaviour
         ApplyRenderersVisible();
     }
 
-    /// <summary>Снимает мигание и обязательно возвращает все рендереры включёнными.</summary>
+    /// <summary>Снимает мигание и возвращает рендереры в исходное состояние видимости.</summary>
     public void StopBlink()
     {
         blinkRemaining = 0f;
@@ -262,8 +254,10 @@ public class PlayerDamageFeedback : MonoBehaviour
 
         for (int i = 0; i < cachedRenderers.Length; i++)
         {
-            if (cachedRenderers[i] != null)
-                cachedRenderers[i].enabled = renderersVisible;
+            if (cachedRenderers[i] == null) continue;
+
+            bool baseEnabled = cachedEnabled != null && i < cachedEnabled.Length && cachedEnabled[i];
+            cachedRenderers[i].enabled = baseEnabled && renderersVisible;
         }
     }
 }
