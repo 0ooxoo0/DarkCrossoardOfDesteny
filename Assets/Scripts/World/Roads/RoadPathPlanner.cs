@@ -129,6 +129,9 @@ namespace DarkCrossroad.World
         /// <summary>Число воркеров, заданное конфигом.</summary>
         public int WorkerCount => _workers != null ? _workers.Length : 0;
 
+        /// <summary>Increments when new paths are stored into cache (main thread only).</summary>
+        internal int CacheVersion { get; private set; }
+
         /// <summary>Сколько задач запущено в последнем вызове <see cref="Plan"/>: проверка бюджета.</summary>
         public int StartedLastPump { get; private set; }
 
@@ -505,6 +508,9 @@ namespace DarkCrossroad.World
                 _distances[pair.Key] = _readyDistance.TryGetValue(pair.Key, out float distance) ? distance : 0f;
                 _builtCount++;
             }
+
+            if (_ready.Count > 0)
+                CacheVersion++;
 
             _ready.Clear();
             _readyDistance.Clear();

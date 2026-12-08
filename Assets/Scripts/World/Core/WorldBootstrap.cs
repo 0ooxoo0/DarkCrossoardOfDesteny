@@ -147,18 +147,26 @@ namespace DarkCrossroad.World
 
             if (_roadNetwork != null) _chunkManager.SetRoadNetwork(_roadNetwork, _roadConfig);
             if (_pathPlanner != null) _chunkManager.SetPathPlanner(_pathPlanner);
+            if (_roadNetwork != null && _pathPlanner != null)
+            {
+                float roadRadius = _roadConfig != null ? _roadConfig.Width * 0.5f : 0f;
+                float avoidRadius = GetMaxRoadAvoidanceRadius(biomes);
+                // +margin for obstacle footprint overhang beyond instance position.
+                _chunkManager.SetRoadCorridorRadius(Mathf.Max(roadRadius, avoidRadius) + 1.5f);
+            }
 
-            // Растительность подключается к готовому менеджеру: чанки, применённые до этого,
-            // останутся без инстансов до ближайшей перезагрузки, поэтому порядок обязателен.
+            // Вегетация инициализируется до первого прохода чанков, чтобы уже на старте
+            // отметить броски РОС для ближайших клеток и позже без дрожания дискарда.
             if (_vegetationSpawner != null && _vegetationConfig != null)
             {
                 _vegetationSpawner.Initialize(_worldConfig, _vegetationConfig, biomes, _heightField);
                 _vegetationSpawner.SetColliderFocus(_target);
                 _vegetationSpawner.SetObstacleMap(_obstacles);
 
-                // На площадках POI растений нет: без этого предиката деревья стояли бы
-                // посреди выровненной площадки и после flattening повисли бы в воздухе.
-                if (_poiManager != null) _vegetationSpawner.Exclusion = IsPoiExcluded;
+                // Исключение: площадки POI и дорожный коридор. Читается из фонового потока
+                // сборки вегетации, поэтому использует только immutable/atomic снапшоты.
+                if (_poiManager != null || _roadNetwork != null)
+                    _vegetationSpawner.Exclusion = IsExcludedByPoiOrRoad;
 
                 _chunkManager.SetVegetationSpawner(_vegetationSpawner);
             }
@@ -167,8 +175,8 @@ namespace DarkCrossroad.World
                 Debug.LogError("WorldBootstrap: у VegetationSpawner не задан VegetationConfig", this);
             }
 
-            // Животные подключаются после растительности: их спавн идёт по событию применения чанка,
-            // а высота берётся билинейно из кэша чанка, который к этому моменту уже построен.
+            // Животные подключаются после растительности: их спавн ждёт до событий чанков,
+            // и после активации быстро заполнит область вокруг уже созданных чанков.
             if (_animalSpawner != null && _animalConfig != null)
             {
                 _animalSpawner.Initialize(_worldConfig, _animalConfig, biomes, _heightField, _poiManager);
@@ -237,6 +245,28 @@ namespace DarkCrossroad.World
         /// Предикат запрета растительности: точка ближе своего радиуса запрета к площадке POI запрещена.
         /// Радиус берётся у биома площадки, поэтому предикат корректен и на стыке двух биомов.
         /// </summary>
+        private bool IsExcludedByPoiOrRoad(float worldX, float worldZ)
+        {
+            if (IsPoiExcluded(worldX, worldZ))
+                return true;
+
+            ChunkManager cm = _chunkManager;
+            return cm != null && cm.IsRoadExcluded(worldX, worldZ);
+        }
+
+        private static float GetMaxRoadAvoidanceRadius(BiomeConfig[] biomes)
+        {
+            float max = 0f;
+            if (biomes == null) return 0f;
+            for (int i = 0; i < biomes.Length; i++)
+            {
+                BiomeConfig biome = biomes[i];
+                if (biome == null) continue;
+                if (biome.RoadAvoidanceRadius > max)
+                    max = biome.RoadAvoidanceRadius;
+            }
+            return max;
+        }
         private bool IsPoiExcluded(float worldX, float worldZ)
         {
             POIManager poi = _poiManager;

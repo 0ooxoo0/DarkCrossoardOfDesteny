@@ -24,12 +24,24 @@ namespace DarkCrossroad.Movement
         [SerializeField] private bool snapToGround = true;
         [Tooltip("Максимальный проходимый склон. Круче — шаг отклоняется.")]
         [SerializeField, Range(1f, 89f)] private float maxSlopeDegrees = 45f;
+        [Tooltip("Дополнительно опираться на коллайдеры сценовых лестниц/платформ. MeshCollider не обязателен, достаточно дешёвых BoxCollider.")]
+        [SerializeField] private bool sampleColliderGround = true;
+        [Tooltip("Высота начала луча для поиска опоры под ногами, метры.")]
+        [SerializeField, Min(1f)] private float groundProbeHeight = 20f;
+        [Tooltip("Слои коллайдеров, по которым можно стоять/подниматься.")]
+        [SerializeField] private LayerMask groundMask = ~0;
 
         [Header("Статика")]
         [Tooltip("Шаг swept-проверки, метры. Меньше самого тонкого препятствия — иначе туннелирование.")]
         [SerializeField, Min(0.05f)] private float sweepStep = 0.25f;
+        [Tooltip("Максимальная высота уступа, на который тело поднимается без прыжка, метры.")]
+        [SerializeField, Min(0.05f)] private float stepUpHeight = 0.6f;
+
+        /// <summary>Запас на погрешность при сравнении верха препятствия с порогом шага.</summary>
+        private const float StepEpsilon = 0.01f;
 
         private HeightField _heightField;
+        private ITerrainSampler _terrainSampler;
         private StaticObstacleMap _obstacles;
         private Terrain _terrain;
         private bool _servicesConfigured;
@@ -38,6 +50,9 @@ namespace DarkCrossroad.Movement
         // чтобы можно было выпутаться; все остальные препятствия продолжают блокировать.
         private readonly System.Collections.Generic.List<int> _startOverlaps =
             new System.Collections.Generic.List<int>(8);
+
+        private static readonly RaycastHit[] GroundHits = new RaycastHit[8];
+        private Collider[] _selfColliders;
         private float _groundY;
         private float _verticalOffset;
         private bool _initialized;
@@ -54,6 +69,14 @@ namespace DarkCrossroad.Movement
         public float Radius => bodyRadius;
         /// <summary>Высота тела.</summary>
         public float Height => bodyHeight;
+        /// <summary>Мировой Y ступней с учётом прыжка: от него считается порог шага и верх тела.</summary>
+        private float FeetY => _groundY + _verticalOffset;
+
+        /// <summary>
+        /// Подъём, разрешённый шагом. В прыжке ступеней нет: тело уже оторвано от земли,
+        /// иначе «шаг» добавлял бы к высоте прыжка ещё 0.6 м и позволял взбираться на стены.
+        /// </summary>
+        private float StepAllowance => _verticalOffset > 0.0001f ? 0f : stepUpHeight;
         /// <summary>Стоит ли объект на земле (без учёта прыжка).</summary>
         public bool IsGrounded => _verticalOffset <= 0.0001f;
         /// <summary>Есть ли источник высоты: HeightField процедурного мира или Unity Terrain.</summary>
@@ -62,7 +85,7 @@ namespace DarkCrossroad.Movement
             get
             {
                 ResolveServices();
-                return _heightField != null || _terrain != null;
+                return _heightField != null || _terrain != null || _terrainSampler != null;
             }
         }
         /// <summary>Последняя горизонтальная скорость, м/с. Для анимации и шагов.</summary>
@@ -94,6 +117,7 @@ namespace DarkCrossroad.Movement
             _initialized = true;
 
             if (fitBodyToCollider) FitFromCollider();
+            _selfColliders = GetComponentsInChildren<Collider>(true);
 
             _groundY = transform.position.y;
             ResolveServices();
@@ -109,8 +133,31 @@ namespace DarkCrossroad.Movement
             Initialize();
             _servicesConfigured = true;
             _heightField = heightField;
+            _terrainSampler = heightField;
             _obstacles = obstacles;
             _terrain = null;
+
+            // Источник высоты сменился: старый кэш склона и высота земли относятся к прошлому миру.
+            _slopeCellValid = false;
+            _groundY = transform.position.y;
+            _verticalDirty = true;
+        }
+
+        /// <summary>
+        /// Тестовый вход: подставляет произвольный сэмплер рельефа, не обязательно HeightField.
+        /// Нужен, чтобы проверить уклон и опору коллайдера без процедурного мира.
+        /// </summary>
+        internal void ConfigureTerrainForTests(ITerrainSampler terrain, StaticObstacleMap obstacles)
+        {
+            Initialize();
+            _servicesConfigured = true;
+            _terrainSampler = terrain;
+            _heightField = terrain as HeightField;
+            _terrain = null;
+            _obstacles = obstacles;
+
+            _slopeCellValid = false;
+            _groundY = transform.position.y;
             _verticalDirty = true;
         }
 
@@ -150,7 +197,12 @@ namespace DarkCrossroad.Movement
             // начинается из занятой точки. Пропускаем только те препятствия, внутри которых
             // тело стоит сейчас: остальные (деревья, камни, стены) продолжают блокировать.
             _startOverlaps.Clear();
-            if (_obstacles != null) _obstacles.CollectOverlaps(start.x, start.z, bodyRadius, _startOverlaps);
+            if (_obstacles != null)
+            {
+                float feet = FeetY;
+                _obstacles.CollectOverlaps(start.x, start.z, bodyRadius,
+                    feet + StepAllowance + StepEpsilon, feet + bodyHeight, _startOverlaps);
+            }
 
             while (remaining > 1e-4f && guard++ < 512)
             {
@@ -218,7 +270,8 @@ namespace DarkCrossroad.Movement
             transform.SetPositionAndRotation(position, rotation);
 
             _groundY = position.y;
-            if (_heightField != null || _terrain != null) _groundY = SampleGround(position.x, position.z);
+            if (_heightField != null || _terrain != null || _terrainSampler != null)
+                _groundY = SampleGround(position.x, position.z);
             transform.position = new Vector3(position.x, _groundY, position.z);
         }
 
@@ -236,7 +289,8 @@ namespace DarkCrossroad.Movement
             ResolveServices();
 
             Vector3 position = transform.position;
-            if (_heightField != null || _terrain != null) _groundY = SampleGround(position.x, position.z);
+            if (_heightField != null || _terrain != null || _terrainSampler != null)
+                _groundY = SampleGround(position.x, position.z);
 
             float y = _groundY + _verticalOffset;
             transform.position = new Vector3(position.x, y, position.z);
@@ -245,13 +299,32 @@ namespace DarkCrossroad.Movement
 
         private bool Passable(Vector3 position)
         {
-            if (_obstacles != null &&
-                _obstacles.Overlaps(position.x, position.z, bodyRadius, _startOverlaps)) return false;
+            float feet = FeetY;
 
-            if (_heightField != null && maxSlopeDegrees < 89.9f && !SlopePasses(position.x, position.z))
+            // Блокирует только то, что попадает в тело: подземное (верх ниже ступней)
+            // и перекрытие над головой проход не запрещают.
+            if (_obstacles != null &&
+                _obstacles.Overlaps(position.x, position.z, bodyRadius, _startOverlaps,
+                    feet + StepAllowance + StepEpsilon, feet + bodyHeight)) return false;
+
+            if ((_heightField != null || _terrainSampler != null) && maxSlopeDegrees < 89.9f &&
+                !SlopePasses(position.x, position.z) && !ColliderSupportPasses(position.x, position.z))
                 return false;
 
             return true;
+        }
+
+        /// <summary>
+        /// Есть ли под точкой проходимая поверхность (лестница, платформа): тогда крутизна
+        /// рельефа не мешает идти — тело опирается на коллайдер, а не на HeightField.
+        /// Опора обязана лежать в пределах шага, иначе подвал или платформа в десятках метров
+        /// под ногами сделали бы проходимым любой крутой склон.
+        /// </summary>
+        private bool ColliderSupportPasses(float x, float z)
+        {
+            float baseGround = SampleBaseGround(x, z, out bool hasBase);
+            float minY = FeetY - stepUpHeight - StepEpsilon;
+            return !float.IsNaN(SampleColliderGround(x, z, baseGround, hasBase, minY));
         }
 
         /// <summary>Проверка склона с кэшем на метровую клетку: без лишних выборок шума на каждом подшаге.</summary>
@@ -264,15 +337,128 @@ namespace DarkCrossroad.Movement
             _slopeCellX = cellX;
             _slopeCellZ = cellZ;
             _slopeCellValid = true;
-            _slopePasses = _heightField.SampleSlopeDegrees(x, z) <= maxSlopeDegrees;
+
+            float slope;
+            if (_heightField != null) slope = _heightField.SampleSlopeDegrees(x, z);
+            else if (_terrainSampler != null) slope = _terrainSampler.SampleSlopeDegrees(x, z);
+            else slope = 0f;
+
+            _slopePasses = slope <= maxSlopeDegrees;
             return _slopePasses;
         }
 
         private float SampleGround(float x, float z)
         {
-            if (_heightField != null) return _heightField.SampleHeightBilinear(x, z);
-            if (_terrain != null) return _terrain.SampleHeight(new Vector3(x, 0f, z)) + _terrain.transform.position.y;
+            float baseGround = SampleBaseGround(x, z, out bool hasBase);
+            float feet = FeetY;
+
+            // Верх статики в пределах шага — тоже пол: так надгробья и низкие плиты
+            // становятся ступенями. Уже лежащее ниже ступней (подземное) полом не считается.
+            if (_obstacles != null &&
+                _obstacles.TryGetSupportTop(x, z, feet + StepAllowance + StepEpsilon, out float support) &&
+                support > baseGround && support > feet - StepEpsilon)
+            {
+                baseGround = support;
+                hasBase = true;
+            }
+
+            float colliderGround = SampleColliderGround(x, z, baseGround, hasBase);
+            if (!float.IsNaN(colliderGround))
+            {
+                return hasBase ? Mathf.Max(baseGround, colliderGround) : colliderGround;
+            }
+
+            return baseGround;
+        }
+
+        /// <summary>Рельеф без учёта статики и коллайдеров: HeightField, затем сэмплер, затем Terrain.</summary>
+        private float SampleBaseGround(float x, float z, out bool hasBase)
+        {
+            if (_heightField != null)
+            {
+                hasBase = true;
+                return _heightField.SampleHeightBilinear(x, z);
+            }
+
+            if (_terrainSampler != null)
+            {
+                hasBase = true;
+                return _terrainSampler.SampleHeight(x, z);
+            }
+
+            if (_terrain != null)
+            {
+                hasBase = true;
+                return _terrain.SampleHeight(new Vector3(x, 0f, z)) + _terrain.transform.position.y;
+            }
+
+            hasBase = false;
             return _groundY;
+        }
+
+        /// <summary>
+        /// Ищет опору под точкой по физическим коллайдерам. Нужно для лестниц/платформ
+        /// внутри префабов, которых нет в HeightField. Возвращает NaN, если опоры нет.
+        /// <paramref name="minY"/> ограничивает поиск снизу: опора для проверки склона должна
+        /// быть в пределах шага, а не подвалом в десятках метров.
+        /// </summary>
+        private float SampleColliderGround(float x, float z, float baseGround, bool hasBaseGround,
+            float minY = float.NegativeInfinity)
+        {
+            if (!sampleColliderGround) return float.NaN;
+
+            float originY = (hasBaseGround ? baseGround : transform.position.y) + groundProbeHeight;
+            Vector3 origin = new Vector3(x, originY, z);
+            float distance = groundProbeHeight + 40f;
+            int hitCount = Physics.RaycastNonAlloc(origin, Vector3.down, GroundHits, distance, groundMask,
+                QueryTriggerInteraction.Ignore);
+            if (hitCount <= 0) return float.NaN;
+
+            float best = float.NaN;
+            for (int i = 0; i < hitCount; i++)
+            {
+                RaycastHit hit = GroundHits[i];
+                Collider collider = hit.collider;
+                if (collider == null) continue;
+                if (IsSelfCollider(collider)) continue;
+                if (IsIgnoredGroundCollider(collider)) continue;
+                if (hit.point.y < minY) continue;
+
+                // Слишком крутая поверхность (стена/бок лестницы) не считается полом.
+                float slope = Vector3.Angle(hit.normal, Vector3.up);
+                if (slope > maxSlopeDegrees + 0.5f) continue;
+
+                // Не даём "встать" на слишком высокий уступ за один шаг, но позволяем
+                // постепенно подниматься по лестнице (опираемся на текущую опору, не на HeightField).
+                float maxStepUp = FeetY + StepAllowance + StepEpsilon;
+                if (hit.point.y > maxStepUp) continue;
+
+                if (float.IsNaN(best) || hit.point.y > best) best = hit.point.y;
+            }
+
+            return best;
+        }
+
+        private bool IsSelfCollider(Collider collider)
+        {
+            if (_selfColliders == null) return false;
+            for (int i = 0; i < _selfColliders.Length; i++)
+            {
+                if (_selfColliders[i] == collider) return true;
+            }
+
+            return false;
+        }
+
+        private static bool IsIgnoredGroundCollider(Collider collider)
+        {
+            int layer = collider.gameObject.layer;
+            string name = LayerMask.LayerToName(layer);
+            if (name == "Player" || name == "Enemy" || name == "CameraOccluder") return true;
+
+            // Существа/контроллеры с коллайдерами не должны становиться "землёй".
+            if (collider.GetComponentInParent<BaseMove>() != null) return true;
+            return false;
         }
 
         private void ResolveServices()
@@ -294,6 +480,10 @@ namespace DarkCrossroad.Movement
             }
 
             if (_obstacles == null) _obstacles = StaticObstacleMap.Shared;
+
+            // HeightField сам реализует ITerrainSampler; держим ссылку, чтобы уклон читался
+            // и через интерфейс (тесты, альтернативные миры).
+            if (_heightField != null) _terrainSampler = _heightField;
         }
 
         private void FitFromCollider()

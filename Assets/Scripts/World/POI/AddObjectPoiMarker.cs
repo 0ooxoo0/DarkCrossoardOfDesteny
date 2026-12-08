@@ -8,17 +8,17 @@ namespace DarkCrossroad.World
         public List<GameObject> Castle;
         private int i = 0;
 
-        [Header("Препятствие постройки")]
-        [Tooltip("Доля габаритов постройки, которая блокирует движение. 1 — весь AABB.")]
+        [Header("РџСЂРµРїСЏС‚СЃС‚РІРёРµ РїРѕСЃС‚СЂРѕР№РєРё")]
+        [Tooltip("Р”РѕР»СЏ РіР°Р±Р°СЂРёС‚РѕРІ РїРѕСЃС‚СЂРѕР№РєРё, РєРѕС‚РѕСЂР°СЏ Р±Р»РѕРєРёСЂСѓРµС‚ РґРІРёР¶РµРЅРёРµ. 1 вЂ” РІРµСЃСЊ AABB.")]
         [SerializeField, Range(0.1f, 1f)] private float obstacleFill = 0.9f;
-        [Tooltip("Запас вокруг габаритов, метры.")]
+        [Tooltip("Р—Р°РїР°СЃ РІРѕРєСЂСѓРі РіР°Р±Р°СЂРёС‚РѕРІ, РјРµС‚СЂС‹.")]
         [SerializeField, Min(0f)] private float obstaclePadding = 0.3f;
-        [Tooltip("Максимальный горизонтальный размер одной коробки, метры. Крупная группа дробится на части.")]
+        [Tooltip("РњР°РєСЃРёРјР°Р»СЊРЅС‹Р№ РіРѕСЂРёР·РѕРЅС‚Р°Р»СЊРЅС‹Р№ СЂР°Р·РјРµСЂ РѕРґРЅРѕР№ РєРѕСЂРѕР±РєРё, РјРµС‚СЂС‹. РљСЂСѓРїРЅР°СЏ РіСЂСѓРїРїР° РґСЂРѕР±РёС‚СЃСЏ РЅР° С‡Р°СЃС‚Рё.")]
         [SerializeField, Min(1f)] private float maxObstacleExtent = 30f;
-        [Tooltip("Минимальная высота препятствия, метры. Плоские ковры, земля и декали не блокируют.")]
-        [SerializeField, Min(0f)] private float minObstacleHeight = 0.5f;
+        [Tooltip("РњРёРЅРёРјР°Р»СЊРЅР°СЏ РІС‹СЃРѕС‚Р° РїСЂРµРїСЏС‚СЃС‚РІРёСЏ, РјРµС‚СЂС‹. РџР»РѕСЃРєРёРµ РєРѕРІСЂС‹, Р·РµРјР»СЏ Рё РґРµРєР°Р»Рё РЅРµ Р±Р»РѕРєРёСЂСѓСЋС‚.")]
+        [SerializeField, Min(0f)] private float minObstacleHeight = 0.2f;
 
-        /// <summary>Ограничение глубины дробления: защита от патологических иерархий.</summary>
+        /// <summary>РћРіСЂР°РЅРёС‡РµРЅРёРµ РіР»СѓР±РёРЅС‹ РґСЂРѕР±Р»РµРЅРёСЏ: Р·Р°С‰РёС‚Р° РѕС‚ РїР°С‚РѕР»РѕРіРёС‡РµСЃРєРёС… РёРµСЂР°СЂС…РёР№.</summary>
         private const int MaxDecompositionDepth = 12;
 
         void Start()
@@ -53,14 +53,22 @@ namespace DarkCrossroad.World
         }
 
         /// <summary>
-        /// Регистрирует габариты постройки как статическое препятствие. Коллайдеры не нужны:
-        /// карта получает повёрнутые коробки, а движение проверяет их аналитически.
+        /// Р РµРіРёСЃС‚СЂРёСЂСѓРµС‚ РіР°Р±Р°СЂРёС‚С‹ РїРѕСЃС‚СЂРѕР№РєРё РєР°Рє СЃС‚Р°С‚РёС‡РµСЃРєРѕРµ РїСЂРµРїСЏС‚СЃС‚РІРёРµ. РљРѕР»Р»Р°Р№РґРµСЂС‹ РЅРµ РЅСѓР¶РЅС‹:
+        /// РєР°СЂС‚Р° РїРѕР»СѓС‡Р°РµС‚ РїРѕРІС‘СЂРЅСѓС‚С‹Рµ РєРѕСЂРѕР±РєРё, Р° РґРІРёР¶РµРЅРёРµ РїСЂРѕРІРµСЂСЏРµС‚ РёС… Р°РЅР°Р»РёС‚РёС‡РµСЃРєРё.
         /// </summary>
         private void RegisterObstacle(GameObject building)
         {
             StaticObstacleMap map = StaticObstacleMap.Shared;
+            System.Func<float, float, float> sampleHeight = null;
+            WorldBootstrap bootstrap = WorldBootstrap.Active;
+            if (bootstrap != null && bootstrap.HeightField != null)
+            {
+                HeightField hf = bootstrap.HeightField;
+                sampleHeight = (x, z) => hf.SampleHeightBilinear(x, z);
+            }
+
             int owner = RegisterBuildingObstacles(map, building, obstacleFill, obstaclePadding,
-                maxObstacleExtent, minObstacleHeight);
+                maxObstacleExtent, minObstacleHeight, sampleHeight);
             if (owner <= 0) return;
 
             StaticObstacleLifetime lifetime = building.AddComponent<StaticObstacleLifetime>();
@@ -68,19 +76,21 @@ namespace DarkCrossroad.World
         }
 
         /// <summary>
-        /// Раскладывает габариты постройки в препятствия. Если группа целиком больше
-        /// <paramref name="maxExtent"/> (деревня с десятками домов), она дробится по детям:
-        /// иначе одна коробка в сотни метров накрыла бы игрока, и статика перестала бы работать.
-        /// Возвращает владельца препятствий или 0, если блокировать нечего.
+        /// Р Р°СЃРєР»Р°РґС‹РІР°РµС‚ РіР°Р±Р°СЂРёС‚С‹ РїРѕСЃС‚СЂРѕР№РєРё РІ РїСЂРµРїСЏС‚СЃС‚РІРёСЏ. Р•СЃР»Рё РіСЂСѓРїРїР° С†РµР»РёРєРѕРј Р±РѕР»СЊС€Рµ
+        /// <paramref name="maxExtent"/> (РґРµСЂРµРІРЅСЏ СЃ РґРµСЃСЏС‚РєР°РјРё РґРѕРјРѕРІ), РѕРЅР° РґСЂРѕР±РёС‚СЃСЏ РїРѕ РґРµС‚СЏРј:
+        /// РёРЅР°С‡Рµ РѕРґРЅР° РєРѕСЂРѕР±РєР° РІ СЃРѕС‚РЅРё РјРµС‚СЂРѕРІ РЅР°РєСЂС‹Р»Р° Р±С‹ РёРіСЂРѕРєР°, Рё СЃС‚Р°С‚РёРєР° РїРµСЂРµСЃС‚Р°Р»Р° Р±С‹ СЂР°Р±РѕС‚Р°С‚СЊ.
+        /// Р’РѕР·РІСЂР°С‰Р°РµС‚ РІР»Р°РґРµР»СЊС†Р° РїСЂРµРїСЏС‚СЃС‚РІРёР№ РёР»Рё 0, РµСЃР»Рё Р±Р»РѕРєРёСЂРѕРІР°С‚СЊ РЅРµС‡РµРіРѕ.
         /// </summary>
         internal static int RegisterBuildingObstacles(StaticObstacleMap map, GameObject building,
-            float fill, float padding, float maxExtent, float minHeight)
+            float fill, float padding, float maxExtent, float minHeight,
+            System.Func<float, float, float> sampleHeight = null)
         {
             if (map == null || building == null) return 0;
 
             int owner = map.CreateOwner();
             int boxes = 0;
-            RegisterNode(map, owner, building.transform, fill, padding, maxExtent, minHeight, 0, ref boxes);
+            float groundY = building.transform.position.y;
+            RegisterNode(map, owner, building.transform, fill, padding, maxExtent, minHeight, groundY, sampleHeight, 0, ref boxes);
 
             if (boxes == 0)
             {
@@ -92,57 +102,87 @@ namespace DarkCrossroad.World
         }
 
         private static void RegisterNode(StaticObstacleMap map, int owner, Transform node,
-            float fill, float padding, float maxExtent, float minHeight, int depth, ref int boxes)
+            float fill, float padding, float maxExtent, float minHeight, float groundY,
+            System.Func<float, float, float> sampleHeight, int depth, ref int boxes)
         {
             if (node == null) return;
-            if (!TryGetBounds(node, out Bounds bounds)) return;
 
-            bool fits = bounds.size.x <= maxExtent && bounds.size.z <= maxExtent;
-            if (fits)
+            // РРјСЏ РѕРїРёСЃС‹РІР°РµС‚ С‚РѕР»СЊРєРѕ СЃР°РјСѓ РЅРѕРґСѓ, Р° РЅРµ РµС‘ РїРѕРґРґРµСЂРµРІРѕ: РєРѕРЅС‚РµР№РЅРµСЂ Ground/Background
+            // РјРѕР¶РµС‚ СЃРѕРґРµСЂР¶Р°С‚СЊ РґРѕРјР°. РџРѕСЌС‚РѕРјСѓ РїСЂРѕРїСѓСЃРєР°РµРј Р»РёС€СЊ СЃРѕР±СЃС‚РІРµРЅРЅСѓСЋ РєРѕСЂРѕР±РєСѓ, РґРµС‚РµР№ РѕР±С…РѕРґРёРј РІСЃРµРіРґР°.
+            bool skipOwnBox = IsWalkableSurface(node.name) || IsNonBlockingDecor(node.name);
+
+            // Р РµРіРёСЃС‚СЂРёСЂСѓРµРј СЃРѕР±СЃС‚РІРµРЅРЅС‹Р№ СЂРµРЅРґРµСЂРµСЂ СѓР·Р»Р° (Р° РЅРµ Р°РіСЂРµРіР°С‚ РґРµС‚РµР№), С‡С‚РѕР±С‹ РЅРµ РїРѕР»СѓС‡РёС‚СЊ
+            // РѕРґРЅСѓ РѕРіСЂРѕРјРЅСѓСЋ РєРѕСЂРѕР±РєСѓ РЅР° РІСЃСЋ Р°РєС‚РёРІРЅРѕСЃС‚СЊ Рё РЅРµ Р·Р°РєСЂС‹С‚СЊ РїСЂРѕС…РѕРґС‹ РјРµР¶РґСѓ РѕР±СЉРµРєС‚Р°РјРё.
+            Renderer ownRenderer = node.GetComponent<Renderer>();
+            if (!skipOwnBox && ownRenderer != null && ownRenderer.bounds.size.sqrMagnitude > 1e-6f)
             {
-                if (bounds.size.y < minHeight) return;
+                Bounds bounds = ownRenderer.bounds;
+                bool tooLarge = bounds.size.x > maxExtent || bounds.size.z > maxExtent;
 
-                float halfX = bounds.extents.x * fill + padding;
-                float halfZ = bounds.extents.z * fill + padding;
-                if (halfX < 0.1f || halfZ < 0.1f) return;
+                // Р“РµРѕРјРµС‚СЂРёСЏ РЅРёР¶Рµ СѓСЂРѕРІРЅСЏ РїР»РѕС‰Р°РґРєРё (СѓС‚РѕРїР»РµРЅРЅР°СЏ РіРѕСЂР°, РґРѕРј РІ СЃРєР»РѕРЅРµ) РЅРµ РґРѕР»Р¶РЅР°
+                // СЃС‚Р°РЅРѕРІРёС‚СЊСЃСЏ СЃС‚РµРЅРѕР№: С‚РµР»Рѕ СЃРЅР°СЂСѓР¶Рё РµС‘ РЅРµ РІРёРґРёС‚, Р° РєР°СЂС‚Р° СЃС‡РёС‚Р°Р»Р° Р±С‹ РµС‘ РѕРїРѕСЂРѕР№.
+                // Геометрия ниже уровня площадки/рельефа (утопленная гора, камень под террейном)
+                // не должна становиться стеной: визуально её нет, а карта считала бы её преградой.
+                float localGround = groundY;
+                if (sampleHeight != null)
+                {
+                    float terrainY = sampleHeight(bounds.center.x, bounds.center.z);
+                    if (terrainY > localGround) localGround = terrainY;
+                }
 
-                map.AddBox(owner, bounds.center, new Vector2(halfX, halfZ), 0f, bounds.size.y);
-                boxes++;
-                return;
+                bool buried = bounds.max.y <= localGround + 0.05f;
+
+                if (!buried && !tooLarge && bounds.size.y >= minHeight)
+                {
+                    float halfX = bounds.extents.x * fill + padding;
+                    float halfZ = bounds.extents.z * fill + padding;
+                    if (halfX >= 0.1f && halfZ >= 0.1f)
+                    {
+                        map.AddBox(owner, bounds.center, new Vector2(halfX, halfZ), 0f, bounds.size.y);
+                        boxes++;
+                    }
+                }
             }
 
             if (depth >= MaxDecompositionDepth) return;
 
             for (int i = 0; i < node.childCount; i++)
             {
-                RegisterNode(map, owner, node.GetChild(i), fill, padding, maxExtent, minHeight, depth + 1, ref boxes);
+                RegisterNode(map, owner, node.GetChild(i), fill, padding, maxExtent, minHeight, groundY, sampleHeight, depth + 1, ref boxes);
             }
         }
 
-        /// <summary>Мировые габариты всех видимых рендереров узла; пустые рендереры пропускаются.</summary>
-        private static bool TryGetBounds(Transform node, out Bounds bounds)
+        /// <summary>
+        /// РҐРѕРґРёРјС‹Рµ РїРѕРІРµСЂС…РЅРѕСЃС‚Рё (Р»РµСЃС‚РЅРёС†С‹, СЃС‚СѓРїРµРЅРё, РїР°РЅРґСѓСЃС‹) РЅРµ СЂРµРіРёСЃС‚СЂРёСЂСѓСЋС‚СЃСЏ РєР°Рє СЃС‚РµРЅС‹:
+        /// РїРѕ РЅРёРј РЅСѓР¶РЅРѕ РїРѕРґРЅРёРјР°С‚СЊСЃСЏ. РћРїРѕСЂСѓ РёРј РґР°С‘С‚ raycast РІ BaseMove, Р° РЅРµ РєР°СЂС‚Р° РїСЂРµРїСЏС‚СЃС‚РІРёР№.
+        /// </summary>
+        private static bool IsWalkableSurface(string name)
         {
-            bounds = default;
-            bool hasBounds = false;
+            if (string.IsNullOrEmpty(name)) return false;
+            string lower = name.ToLowerInvariant();
+            return lower.Contains("stair") || lower.Contains("step") || lower.Contains("ladder") ||
+                   lower.Contains("ramp") || lower.Contains("gate") || lower.Contains("door");
+        }
 
-            Renderer[] renderers = node.GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                Renderer renderer = renderers[i];
-                if (renderer == null || renderer.bounds.size.sqrMagnitude <= 1e-6f) continue;
-
-                if (!hasBounds)
-                {
-                    bounds = renderer.bounds;
-                    hasBounds = true;
-                }
-                else
-                {
-                    bounds.Encapsulate(renderer.bounds);
-                }
-            }
-
-            return hasBounds;
+        /// <summary>
+        /// Р”РµРєРѕСЂ/Р·РµРјР»СЏ/С„РѕРЅ РЅРµ РґРѕР»Р¶РЅС‹ СЃС‚Р°РЅРѕРІРёС‚СЊСЃСЏ СЃС‚РµРЅР°РјРё: РёРЅР°С‡Рµ РЅРµР»СЊР·СЏ РїРѕРґРѕР№С‚Рё Рє Р°РєС‚РёРІРЅРѕСЃС‚СЏРј.
+        /// </summary>
+        private static bool IsNonBlockingDecor(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            string lower = name.ToLowerInvariant();
+            return lower.Contains("ground") || lower.Contains("floor") || lower.Contains("dirt") ||
+                   lower.Contains("grass") || lower.Contains("terrain") || lower.Contains("sea") ||
+                   lower.Contains("ocean") || lower.Contains("water") || lower.Contains("hill") ||
+                   lower.Contains("background") || lower.Contains("sky") || lower.Contains("cloud") ||
+                   lower.Contains("moon") || lower.Contains("sun") || lower.Contains("stars") ||
+                   lower.Contains("light") || lower.Contains("particle") || lower.Contains("fx") ||
+                   lower.Contains("decal") || lower.Contains("foliage") || lower.Contains("ivy") ||
+                   lower.Contains("flower") || lower.Contains("bush") || lower.Contains("plant") ||
+                   lower.Contains("road") || lower.Contains("path") || lower.Contains("pebble") ||
+                   lower.Contains("rubble") || lower.Contains("skull") || lower.Contains("bone") ||
+                   lower.Contains("debris") || lower.Contains("corpse") || lower.Contains("body") ||
+                   lower.Contains("pyre") || lower.Contains("stake");
         }
     }
 }

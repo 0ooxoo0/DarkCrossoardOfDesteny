@@ -122,4 +122,143 @@ public class BaseMoveTests
         Assert.That(_go.transform.position.x, Is.GreaterThan(-5f),
             "Упёршись в препятствие, персонаж обязан скользить вдоль него, а не замирать.");
     }
+
+    [Test]
+    public void Move_StepsOntoLowObstacle_AndStandsOnIt()
+    {
+        int owner = _map.CreateOwner();
+        _map.AddBox(owner, new Vector3(0f, 0.3f, 0f), new Vector2(2f, 2f), 0f, 0.6f);
+
+        _mover.Move(Vector3.right, 5.5f);
+
+        Assert.That(_go.transform.position.x, Is.EqualTo(0.5f).Within(0.1f),
+            "Низкое препятствие не должно останавливать шаг.");
+        Assert.That(_go.transform.position.y, Is.EqualTo(0.6f).Within(0.05f),
+            "Тело должно стоять на верхе препятствия.");
+    }
+
+    [Test]
+    public void Move_StopsAtObstacleTallerThanStep()
+    {
+        int owner = _map.CreateOwner();
+        // Ящик высотой 1.3 м: верх много выше порога шага.
+        _map.AddBox(owner, new Vector3(0f, 0.65f, 0f), new Vector2(2f, 2f), 0f, 1.3f);
+
+        _mover.Move(Vector3.right, 5.5f);
+
+        Assert.That(_go.transform.position.x, Is.LessThan(-2.3f),
+            "Препятствие выше порога шага обязано остановить тело.");
+        Assert.That(_go.transform.position.x, Is.GreaterThan(-3f),
+            "Тело должно дойти до препятствия, а не замереть на старте.");
+    }
+
+    [Test]
+    public void Move_Airborne_CrossesLowFence()
+    {
+        int owner = _map.CreateOwner();
+        // Забор высотой 1.0 м стоит на пути.
+        _map.AddBox(owner, new Vector3(2f, 0.5f, 0f), new Vector2(0.25f, 2f), 0f, 1f);
+
+        _mover.VerticalOffset = 1.2f;
+        _mover.ApplyVerticalNow();
+        _mover.Move(Vector3.right, 7.5f);
+
+        Assert.That(_go.transform.position.x, Is.GreaterThan(2.3f),
+            "В прыжке низкий забор можно перелететь.");
+    }
+
+    [Test]
+    public void Move_DoesNotSinkIntoBuriedObstacle()
+    {
+        int owner = _map.CreateOwner();
+        // Верх подземного ящика на -1.5 м: он не должен становиться полом.
+        _map.AddBox(owner, new Vector3(0f, -3f, 0f), new Vector2(5f, 5f), 0f, 3f);
+
+        _mover.Move(Vector3.right, 2f);
+
+        Assert.That(_go.transform.position.y, Is.EqualTo(0f).Within(0.001f),
+            "Подземный объект не должен утягивать персонажа.");
+    }
+
+    [Test]
+    public void Move_OnSteepTerrainWithoutSupport_IsBlocked()
+    {
+        _mover.ConfigureTerrainForTests(new SteepTerrain(), _map);
+
+        float moved = _mover.Move(Vector3.right, 2f);
+
+        Assert.That(moved, Is.EqualTo(0f).Within(0.01f),
+            "Крутой склон без опоры не должен пропускать шаг.");
+    }
+
+    [Test]
+    public void Move_OnSteepTerrainWithWalkableCollider_IsAllowed()
+    {
+        _mover.ConfigureTerrainForTests(new SteepTerrain(), _map);
+        GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        floor.transform.position = new Vector3(-5f, -0.5f, 0f);
+        floor.transform.localScale = new Vector3(20f, 1f, 5f);
+        Physics.SyncTransforms();
+
+        float moved = _mover.Move(Vector3.right, 2f);
+        Object.DestroyImmediate(floor);
+
+        Assert.That(moved, Is.EqualTo(2f).Within(0.05f),
+            "Проходимая поверхность под ногами перекрывает уклон рельефа.");
+    }
+
+    [Test]
+    public void Move_OnSteepTerrainWithColliderFarBelow_IsBlocked()
+    {
+        _mover.ConfigureTerrainForTests(new SteepTerrain(), _map);
+        GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        floor.transform.position = new Vector3(-5f, -10.5f, 0f); // верх на -10
+        floor.transform.localScale = new Vector3(20f, 1f, 5f);
+        Physics.SyncTransforms();
+
+        float moved = _mover.Move(Vector3.right, 2f);
+        Object.DestroyImmediate(floor);
+
+        Assert.That(moved, Is.EqualTo(0f).Within(0.01f),
+            "Пол в десяти метрах под ногами не делает крутой склон проходимым.");
+    }
+
+    [Test]
+    public void Move_StopsAtStepAboveThreshold()
+    {
+        int owner = _map.CreateOwner();
+        // Верх 0.65 м: на 5 см выше порога шага 0.6.
+        _map.AddBox(owner, new Vector3(0f, 0.325f, 0f), new Vector2(2f, 2f), 0f, 0.65f);
+
+        _mover.Move(Vector3.right, 5.5f);
+
+        Assert.That(_go.transform.position.x, Is.LessThan(-2.35f),
+            "Уступ выше порога шага — стена, а не ступень.");
+    }
+
+    [Test]
+    public void Move_Airborne_DoesNotStepOntoTallWall()
+    {
+        int owner = _map.CreateOwner();
+        // Стена 1.7 м: выше прыжка 1.2, но ниже «прыжок + шаг» = 1.8.
+        _map.AddBox(owner, new Vector3(0f, 0.85f, 0f), new Vector2(0.25f, 2f), 0f, 1.7f);
+
+        _mover.VerticalOffset = 1.2f;
+        _mover.ApplyVerticalNow();
+        _mover.Move(Vector3.right, 5.5f);
+
+        Assert.That(_go.transform.position.x, Is.LessThan(-0.6f),
+            "В прыжке нельзя «шагнуть» на стену выше высоты прыжка.");
+        Assert.That(_go.transform.position.y, Is.EqualTo(1.2f).Within(0.02f),
+            "Тело не должно вспрыгивать на верх стены.");
+    }
+
+    private sealed class SteepTerrain : ITerrainSampler
+    {
+        public float SampleHeight(float worldX, float worldZ) => 0f;
+        public float SampleBaseHeight(float worldX, float worldZ) => 0f;
+        public float SampleSlopeDegrees(float worldX, float worldZ) => 80f;
+        public int SampleDominantBiome(float worldX, float worldZ) => 0;
+        public float WaterLevel => -100f;
+    }
 }

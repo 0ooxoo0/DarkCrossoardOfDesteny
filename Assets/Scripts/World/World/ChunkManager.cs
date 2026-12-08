@@ -83,6 +83,11 @@ namespace DarkCrossroad.World
         private RoadPathPlanner _pathPlanner;
         private bool _roadsDirty;
         private int _roadPoiCount;
+        private RoadCorridorIndex _roadCorridor = RoadCorridorIndex.Empty;
+        private int _lastRoadPathCacheVersion = -1;
+        private float _roadCorridorRadius;
+        private readonly List<ChunkCoord> _roadCorridorCleanupCoords = new List<ChunkCoord>(64);
+        private int _roadCorridorCleanupCursor;
 
         /// <summary>Число загруженных чанков для HUD.</summary>
         public int LoadedCount => _loadedCount;
@@ -242,6 +247,17 @@ namespace DarkCrossroad.World
         /// </summary>
         public void SetPathPlanner(RoadPathPlanner planner) => _pathPlanner = planner;
 
+        internal void SetRoadCorridorRadius(float radius)
+        {
+            _roadCorridorRadius = Mathf.Max(0f, radius);
+        }
+
+        internal bool IsRoadExcluded(float worldX, float worldZ)
+        {
+            RoadCorridorIndex corridor = _roadCorridor;
+            return corridor != null && corridor.IsNearRoad(worldX, worldZ);
+        }
+
         /// <summary>
         /// Порядок шагов важен: сначала видимость (игрок видит мир), потом применение (наполняем задел),
         /// потом выгрузка (освобождаем память). Обратный порядок дал бы кадр, где дальнее уже выгружено,
@@ -294,6 +310,7 @@ namespace DarkCrossroad.World
                 //    в фоновых воркерах, здесь только постановка задач и перенос готовых результатов.
                 stepStart = Stopwatch.GetTimestamp();
                 PlanPathsIfNeeded();
+                RefreshRoadCorridorIfNeeded();
                 PathPlanMsLastFrame = StepMs(stepStart);
 
                 // 8. Животные: деспавн по дистанции. Спавн идёт по событию применения чанка,
@@ -703,6 +720,57 @@ namespace DarkCrossroad.World
         /// дешёвая: планировщик пропускает пары, чей путь уже в кэше, и запускает задачи порциями
         /// по бюджету <c>RoadConfig.pathBudgetMs</c>. Сам A* идёт в фоновых воркерах.
         /// </summary>
+        private void RefreshRoadCorridorIfNeeded()
+        {
+            if (_pathPlanner == null || _roadNetwork == null || _roadCorridorRadius <= 0f)
+            {
+                ProcessRoadCorridorCleanupQueue();
+                return;
+            }
+
+            int version = _pathPlanner.CacheVersion;
+            if (version != _lastRoadPathCacheVersion)
+            {
+                _lastRoadPathCacheVersion = version;
+                _roadCorridor = RoadCorridorIndex.Build(_roadNetwork, _pathPlanner, _roadCorridorRadius);
+                if (_roadCorridor.SegmentCount > 0)
+                    ScheduleRoadCorridorCleanup();
+            }
+
+            ProcessRoadCorridorCleanupQueue();
+        }
+
+        private void ScheduleRoadCorridorCleanup()
+        {
+            _roadCorridorCleanupCoords.Clear();
+            _roadCorridorCleanupCursor = 0;
+            if (_vegetation == null) return;
+
+            foreach (KeyValuePair<ChunkCoord, Chunk> pair in _activeChunks)
+                _roadCorridorCleanupCoords.Add(pair.Key);
+        }
+
+        private void ProcessRoadCorridorCleanupQueue()
+        {
+            if (_vegetation == null) return;
+            if (_roadCorridorCleanupCursor >= _roadCorridorCleanupCoords.Count) return;
+            if (_roadCorridor == null || _roadCorridor.SegmentCount == 0)
+            {
+                _roadCorridorCleanupCoords.Clear();
+                _roadCorridorCleanupCursor = 0;
+                return;
+            }
+
+            int budget = 8;
+            int processed = 0;
+            while (_roadCorridorCleanupCursor < _roadCorridorCleanupCoords.Count && processed < budget)
+            {
+                ChunkCoord coord = _roadCorridorCleanupCoords[_roadCorridorCleanupCursor++];
+                processed++;
+                _vegetation.RemoveInstancesNearRoad(coord, _roadCorridor);
+            }
+        }
+
         private void PlanPathsIfNeeded()
         {
             if (_pathPlanner == null || _roadNetwork == null) return;

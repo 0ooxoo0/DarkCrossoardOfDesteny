@@ -31,7 +31,13 @@ namespace DarkCrossroad.World
             public float HalfZ;
             public float Cos;
             public float Sin;
-            public float Height;
+
+            /// <summary>Нижняя граница по мировому Y. -inf — препятствие уходит в землю.</summary>
+            public float Bottom;
+
+            /// <summary>Верхняя граница по мировому Y. +inf — «стена без верха» (старый API).</summary>
+            public float Top;
+
             public byte Shape;
             public int Owner;
             public int Id;
@@ -70,7 +76,10 @@ namespace DarkCrossroad.World
             return id;
         }
 
-        /// <summary>Добавляет круглое препятствие: ствол, камень, алтарь.</summary>
+        /// <summary>
+        /// Добавляет круглое препятствие: ствол, камень, алтарь.
+        /// Перегрузка без подошвы означает «бесконечное по высоте» — так вёл себя старый API.
+        /// </summary>
         public void AddCircle(int owner, float x, float z, float radius, float height = 0f)
         {
             if (radius <= 0f) return;
@@ -85,7 +94,8 @@ namespace DarkCrossroad.World
                 HalfZ = radius,
                 Cos = 1f,
                 Sin = 0f,
-                Height = height,
+                Bottom = float.NegativeInfinity,
+                Top = float.PositiveInfinity,
                 Shape = ShapeCircle,
                 Owner = owner,
                 Id = _nextId++,
@@ -94,7 +104,39 @@ namespace DarkCrossroad.World
             Insert(obstacle, data, radius, radius, x, z);
         }
 
-        /// <summary>Добавляет повёрнутую коробку: стены постройки, склеп, кладбищенская ограда.</summary>
+        /// <summary>
+        /// Круг с явной подошвой: <paramref name="baseY"/> — низ модели, <paramref name="height"/> —
+        /// её высота. <paramref name="height"/> ≤ 0 означает «вверх бесконечно».
+        /// </summary>
+        public void AddCircle(int owner, float x, float z, float radius, float baseY, float height)
+        {
+            if (radius <= 0f) return;
+
+            OwnerData data = EnsureOwner(owner);
+            var obstacle = new Obstacle
+            {
+                X = x,
+                Z = z,
+                Radius = radius,
+                HalfX = radius,
+                HalfZ = radius,
+                Cos = 1f,
+                Sin = 0f,
+                Bottom = baseY,
+                Top = height > 0f ? baseY + height : float.PositiveInfinity,
+                Shape = ShapeCircle,
+                Owner = owner,
+                Id = _nextId++,
+            };
+
+            Insert(obstacle, data, radius, radius, x, z);
+        }
+
+        /// <summary>
+        /// Добавляет повёрнутую коробку: стены постройки, склеп, кладбищенская ограда.
+        /// <paramref name="height"/> &gt; 0 — коробка занимает [center.y - h/2, center.y + h/2],
+        /// иначе считается бесконечной по высоте (старый API).
+        /// </summary>
         public void AddBox(int owner, Vector3 center, Vector2 halfSize, float rotationY = 0f, float height = 0f)
         {
             float halfX = Mathf.Abs(halfSize.x);
@@ -109,6 +151,8 @@ namespace DarkCrossroad.World
             float extentX = Mathf.Abs(cos) * halfX + Mathf.Abs(sin) * halfZ;
             float extentZ = Mathf.Abs(sin) * halfX + Mathf.Abs(cos) * halfZ;
 
+            bool hasHeight = height > 0f;
+
             OwnerData data = EnsureOwner(owner);
             var obstacle = new Obstacle
             {
@@ -119,7 +163,8 @@ namespace DarkCrossroad.World
                 HalfZ = halfZ,
                 Cos = cos,
                 Sin = sin,
-                Height = height,
+                Bottom = hasHeight ? center.y - height * 0.5f : float.NegativeInfinity,
+                Top = hasHeight ? center.y + height * 0.5f : float.PositiveInfinity,
                 Shape = ShapeBox,
                 Owner = owner,
                 Id = _nextId++,
@@ -162,21 +207,81 @@ namespace DarkCrossroad.World
             _owners.Clear();
         }
 
-        /// <summary>Пересекается ли круг тела (x, z, radius) с каким-либо препятствием.</summary>
-        public bool Overlaps(float x, float z, float radius) => Query(x, z, radius, null, null);
+        /// <summary>Пересекается ли круг тела (x, z, radius) с каким-либо препятствием на любой высоте.</summary>
+        public bool Overlaps(float x, float z, float radius) =>
+            Query(x, z, radius, float.NegativeInfinity, float.PositiveInfinity, null, null);
 
         /// <summary>
         /// То же, но препятствия с перечисленными id игнорируются. Нужно, чтобы выпутать тело,
         /// которое уже стоит внутри статики, не отключая проверку всех остальных препятствий.
         /// </summary>
         public bool Overlaps(float x, float z, float radius, List<int> ignoreIds) =>
-            Query(x, z, radius, ignoreIds, null);
+            Query(x, z, radius, float.NegativeInfinity, float.PositiveInfinity, ignoreIds, null);
 
-        /// <summary>Собирает id препятствий, пересекающих круг тела. Список пополняется без дублей.</summary>
+        /// <summary>
+        /// Пересекается ли круг тела с препятствием, если тело занимает по Y отрезок
+        /// [<paramref name="minY"/>, <paramref name="maxY"/>]. Подземное и то, что выше макушки,
+        /// не блокирует.
+        /// </summary>
+        public bool Overlaps(float x, float z, float radius, float minY, float maxY) =>
+            Query(x, z, radius, minY, maxY, null, null);
+
+        /// <summary>То же, что <see cref="Overlaps(float,float,float,List{int},float,float)"/>, с игнором по id.</summary>
+        public bool Overlaps(float x, float z, float radius, List<int> ignoreIds, float minY, float maxY) =>
+            Query(x, z, radius, minY, maxY, ignoreIds, null);
+
+        /// <summary>Собирает id препятствий, пересекающих круг тела на любой высоте. Список пополняется без дублей.</summary>
         public void CollectOverlaps(float x, float z, float radius, List<int> into) =>
-            Query(x, z, radius, null, into);
+            Query(x, z, radius, float.NegativeInfinity, float.PositiveInfinity, null, into);
 
-        private bool Query(float x, float z, float radius, List<int> ignoreIds, List<int> collectInto)
+        /// <summary>Собирает id препятствий, пересекающих круг тела в вертикальном диапазоне [minY, maxY].</summary>
+        public void CollectOverlaps(float x, float z, float radius, float minY, float maxY, List<int> into) =>
+            Query(x, z, radius, minY, maxY, null, into);
+
+        /// <summary>
+        /// Ищет верх препятствия под точкой (x, z), на который можно встать: не выше
+        /// <paramref name="maxTopY"/> и не «бесконечная стена». Возвращает самый высокий подходящий верх.
+        /// </summary>
+        public bool TryGetSupportTop(float x, float z, float maxTopY, out float top)
+        {
+            top = float.NegativeInfinity;
+            bool found = false;
+
+            int cellX = CellIndex(x);
+            int cellZ = CellIndex(z);
+
+            if (_cells.TryGetValue(Key(cellX, cellZ), out List<Obstacle> list))
+            {
+                for (int i = 0; i < list.Count; i++)
+                {
+                    Obstacle obstacle = list[i];
+                    ConsiderSupport(in obstacle, x, z, maxTopY, ref top, ref found);
+                }
+            }
+
+            for (int i = 0; i < _large.Count; i++)
+            {
+                Obstacle obstacle = _large[i];
+                ConsiderSupport(in obstacle, x, z, maxTopY, ref top, ref found);
+            }
+
+            return found;
+        }
+
+        private static void ConsiderSupport(in Obstacle obstacle, float x, float z, float maxTopY, ref float top, ref bool found)
+        {
+            // Записано отрицанием, чтобы NaN и +inf («стена без верха») тоже отсекались.
+            if (!(obstacle.Top <= maxTopY)) return;
+            if (!Overlaps(in obstacle, x, z, 0f, float.NegativeInfinity, maxTopY)) return;
+
+            if (obstacle.Top > top)
+            {
+                top = obstacle.Top;
+                found = true;
+            }
+        }
+
+        private bool Query(float x, float z, float radius, float minY, float maxY, List<int> ignoreIds, List<int> collectInto)
         {
             if (radius < 0f) radius = 0f;
 
@@ -194,7 +299,7 @@ namespace DarkCrossroad.World
                     for (int i = 0; i < list.Count; i++)
                     {
                         Obstacle obstacle = list[i];
-                        if (!Overlaps(in obstacle, x, z, radius)) continue;
+                        if (!Overlaps(in obstacle, x, z, radius, minY, maxY)) continue;
 
                         if (collectInto != null)
                         {
@@ -210,7 +315,7 @@ namespace DarkCrossroad.World
             for (int i = 0; i < _large.Count; i++)
             {
                 Obstacle obstacle = _large[i];
-                if (!Overlaps(in obstacle, x, z, radius)) continue;
+                if (!Overlaps(in obstacle, x, z, radius, minY, maxY)) continue;
 
                 if (collectInto != null)
                 {
@@ -264,8 +369,12 @@ namespace DarkCrossroad.World
             }
         }
 
-        private static bool Overlaps(in Obstacle obstacle, float x, float z, float radius)
+        private static bool Overlaps(in Obstacle obstacle, float x, float z, float radius, float minY, float maxY)
         {
+            // Вертикальный фильтр до геометрии: подземное не мешает, потолок над головой тоже.
+            // Отрицанием отсекаем и NaN: иначе он вёл бы себя как «блокирует везде».
+            if (!(obstacle.Top > minY) || !(obstacle.Bottom < maxY)) return false;
+
             float dx = x - obstacle.X;
             float dz = z - obstacle.Z;
 

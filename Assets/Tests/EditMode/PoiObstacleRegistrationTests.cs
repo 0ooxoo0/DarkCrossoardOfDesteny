@@ -56,4 +56,52 @@ public class PoiObstacleRegistrationTests
         block.transform.position = position;
         block.transform.localScale = scale;
     }
+
+    [Test]
+    public void RegisterBuilding_SkipsGeometryBelowPlatformGround()
+    {
+        _root = new GameObject("Village");
+        _root.transform.position = new Vector3(0f, 10f, 0f);
+        // Первый дом утоплен в землю площадки: его верх на 9.5, ниже уровня площадки 10.
+        AddBlock(_root.transform, new Vector3(0f, 8f, 0f), new Vector3(4f, 3f, 4f));
+        AddBlock(_root.transform, new Vector3(20f, 11.5f, 0f), new Vector3(4f, 3f, 4f));
+
+        var map = new StaticObstacleMap();
+        int owner = AddObjectPoiMarker.RegisterBuildingObstacles(map, _root, 0.9f, 0.3f, 30f, 0.2f);
+
+        Assert.That(owner, Is.GreaterThan(0));
+        Assert.That(map.Overlaps(0f, 0f, 0.1f), Is.False, "Подземный дом не блокирует.");
+        Assert.That(map.Overlaps(20f, 0f, 0.1f), Is.True, "Наземный дом блокирует.");
+    }
+
+    [Test]
+    public void RegisterBuilding_SkipsSkyObjects()
+    {
+        _root = new GameObject("Village");
+        GameObject moon = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        moon.name = "Moon";
+        moon.transform.SetParent(_root.transform, false);
+        moon.transform.position = new Vector3(0f, 50f, 0f);
+        moon.transform.localScale = new Vector3(20f, 20f, 20f);
+
+        var map = new StaticObstacleMap();
+        AddObjectPoiMarker.RegisterBuildingObstacles(map, _root, 0.9f, 0.3f, 30f, 0.2f);
+
+        Assert.That(map.Overlaps(0f, 0f, 0.1f), Is.False, "Луна не должна быть препятствием.");
+    }
+
+    [Test]
+    public void RegisterBuilding_WalksChildrenOfDecorNamedContainer()
+    {
+        _root = new GameObject("Village");
+        GameObject ground = new GameObject("Ground");
+        ground.transform.SetParent(_root.transform, false);
+        AddBlock(ground.transform, new Vector3(0f, 1.5f, 0f), new Vector3(4f, 3f, 4f));
+
+        var map = new StaticObstacleMap();
+        AddObjectPoiMarker.RegisterBuildingObstacles(map, _root, 0.9f, 0.3f, 30f, 0.2f);
+
+        Assert.That(map.Overlaps(0f, 0f, 0.1f), Is.True,
+            "Дом под контейнером с «земляным» именем обязан блокировать.");
+    }
 }

@@ -44,6 +44,7 @@ namespace DarkCrossroad.World
         private VegetationRegistry _registry;
         private VegetationColliders _colliders;
         private Transform _colliderFocus;
+        private HeightField _heightField;
         private StaticObstacleMap _obstacles;
         private readonly Dictionary<ChunkCoord, int> _obstacleOwners = new Dictionary<ChunkCoord, int>();
         private Batch[] _batches;
@@ -116,6 +117,7 @@ namespace DarkCrossroad.World
             _vcfg = vcfg;
             _biomeCount = biomes.Length;
             _gridSize = cfg.ChunkSize + 1;
+            _heightField = height;
             _registry = new VegetationRegistry();
 
             // Материал-шаблон dissolve лежит в Resources: сцена не обязана знать о нём,
@@ -393,12 +395,92 @@ namespace DarkCrossroad.World
                 float worldRadius = radius * scale;
                 float worldHeight = _prefabs[prefab].ObstacleHeight * scale;
 
-                _obstacles.AddCircle(owner, worldX, worldZ, worldRadius, worldHeight);
+                // Подошва — рельеф под стволом: без неё верх препятствия оказывался бы
+                // на уровне нуля, и склон с деревьями везде считался бы «непроходимым» или наоборот.
+                if (_heightField != null)
+                {
+                    float baseY = _heightField.SampleHeight(worldX, worldZ);
+                    _obstacles.AddCircle(owner, worldX, worldZ, worldRadius, baseY, worldHeight);
+                }
+                else
+                {
+                    _obstacles.AddCircle(owner, worldX, worldZ, worldRadius);
+                }
             }
 
             _obstacleOwners[coord] = owner;
         }
 
+        /// <summary>
+        /// Удаляет из уже собранного чанка инстансы, попавшие в дорожный коридор.
+        /// Вызывается на main thread после появления нового пути. Возвращает число удалённых.
+        /// </summary>
+        internal int RemoveInstancesNearRoad(ChunkCoord coord, RoadCorridorIndex corridor)
+        {
+            if (corridor == null || corridor.SegmentCount == 0) return 0;
+            if (!_instances.TryGetValue(coord, out ChunkInstances stored)) return 0;
+            if (!stored.Instances.IsCreated || stored.Count <= 0) return 0;
+
+            int chunkSize = _cfg.ChunkSize;
+            Vector3 origin = coord.ToWorldOrigin(chunkSize);
+            int removed = 0;
+
+            // Первый проход: считаем оставшиеся.
+            for (int i = 0; i < stored.Count; i++)
+            {
+                InstanceData inst = stored.Instances[i];
+                float wx = origin.x + inst.Position.x;
+                float wz = origin.z + inst.Position.z;
+                if (corridor.IsNearRoad(wx, wz))
+                    removed++;
+            }
+
+            if (removed == 0) return 0;
+
+            int newCount = stored.Count - removed;
+            NativeArray<InstanceData> newArray = default;
+            if (newCount > 0)
+            {
+                newArray = new NativeArray<InstanceData>(newCount, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                int dst = 0;
+                for (int i = 0; i < stored.Count; i++)
+                {
+                    InstanceData inst = stored.Instances[i];
+                    float wx = origin.x + inst.Position.x;
+                    float wz = origin.z + inst.Position.z;
+                    if (corridor.IsNearRoad(wx, wz))
+                        continue;
+                    newArray[dst++] = inst;
+                }
+            }
+
+            bool wasVisible = IsChunkVisible(coord);
+            ReleaseChunkObstacles(coord);
+
+            if (stored.Instances.IsCreated)
+                stored.Instances.Dispose();
+
+            _instanceCount -= removed;
+            if (_instanceCount < 0) _instanceCount = 0;
+
+            if (newCount > 0)
+            {
+                ChunkInstances compacted;
+                compacted.Instances = newArray;
+                compacted.Count = newCount;
+                _instances[coord] = compacted;
+                RegisterChunkObstacles(coord, in compacted);
+            }
+            else
+            {
+                _instances.Remove(coord);
+            }
+
+            if (wasVisible)
+                _batchesDirty = true;
+
+            return removed;
+        }
         /// <summary>Снимает препятствия выгруженного чанка.</summary>
         private void ReleaseChunkObstacles(ChunkCoord coord)
         {
@@ -827,7 +909,9 @@ namespace DarkCrossroad.World
                 entry.MaxScale = prefab.MaxScale > prefab.MinScale ? prefab.MaxScale : prefab.MinScale;
                 entry.Kind = prefab.Kind;
                 entry.ObstacleRadius = ResolveObstacleRadius(prefab);
-                entry.ObstacleHeight = prefab.ObstacleHeight;
+                entry.ObstacleHeight = prefab.ObstacleHeight > 0f
+                    ? prefab.ObstacleHeight
+                    : MeasurePrefabHeight(prefab.Prefab, prefab.Kind);
                 entries.Add(entry);
 
                 // Ссылки на префабы держатся отдельными списками, а не полем PrefabEntry:
@@ -854,6 +938,45 @@ namespace DarkCrossroad.World
                 default:
                     return 0f;
             }
+        }
+
+        /// <summary>
+        /// Высота препятствия по габаритам самой модели, если в ассете она не задана.
+        /// Без этого поле оставалось нулевым, и ствол превращался в стену до неба:
+        /// у регистрации пропадал верх, а «реальная высота» не выполнялась.
+        /// </summary>
+        internal static float MeasurePrefabHeight(GameObject prefab, VegetationKind kind)
+        {
+            if (prefab == null || kind == VegetationKind.Plant) return 0f;
+
+            Renderer[] renderers = prefab.GetComponentsInChildren<Renderer>(true);
+            bool hasBounds = false;
+            float bottom = 0f;
+            float top = 0f;
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null) continue;
+
+                Bounds bounds = renderer.bounds;
+                if (bounds.size.sqrMagnitude <= 1e-6f) continue;
+
+                if (!hasBounds)
+                {
+                    bottom = bounds.min.y;
+                    top = bounds.max.y;
+                    hasBounds = true;
+                }
+                else
+                {
+                    bottom = Mathf.Min(bottom, bounds.min.y);
+                    top = Mathf.Max(top, bounds.max.y);
+                }
+            }
+
+            // Ноль означает «высота не определена»: вызывающий решает, оставить старое поведение.
+            return hasBounds ? Mathf.Max(0f, top - bottom) : 0f;
         }
 
         /// <summary>Освобождает нативные буферы батчей.</summary>

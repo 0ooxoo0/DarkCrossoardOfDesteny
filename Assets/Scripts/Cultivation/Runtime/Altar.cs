@@ -61,7 +61,8 @@ public class Altar : MonoBehaviour
 
         obstacleMap = StaticObstacleMap.Shared;
         obstacleOwner = obstacleMap.CreateOwner();
-        obstacleMap.AddCircle(obstacleOwner, transform.position.x, transform.position.z, obstacleRadius);
+        obstacleMap.AddCircle(obstacleOwner, transform.position.x, transform.position.z, obstacleRadius,
+            transform.position.y, 2f);
     }
 
     private void Update()
