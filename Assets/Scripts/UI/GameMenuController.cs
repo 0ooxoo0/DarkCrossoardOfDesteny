@@ -86,6 +86,7 @@ public class GameMenuController : MonoBehaviour
 
         RegisterPanel(panel);
         if (!panel.activeSelf) panel.SetActive(true);
+        UnlockCursorForUi();
 
         if (!openPanels.Contains(panel))
         {
@@ -105,6 +106,7 @@ public class GameMenuController : MonoBehaviour
 
         AudioService.EnsureExists().Play("ui.close");
         if (openPanels.Count == 0 && MusicDirector.Instance != null) MusicDirector.Instance.SetDucked(false);
+        RestoreCursorIfIdle();
     }
 
     /// <summary>Закрывает верхнюю панель стека.</summary>
@@ -121,6 +123,7 @@ public class GameMenuController : MonoBehaviour
         // У панелей разный Close (инвентарь, культивация, скиллы, алхимия).
         panel.SendMessage("Close", SendMessageOptions.DontRequireReceiver);
         if (panel != null && panel.activeSelf) panel.SetActive(false);
+        RestoreCursorIfIdle();
     }
 
     /// <summary>Esc: закрыть верхнюю панель или переключить меню паузы.</summary>
@@ -201,6 +204,30 @@ public class GameMenuController : MonoBehaviour
     {
         if (uiManager != null) return;
         uiManager = FindFirstObjectByType<UiManager>();
+    }
+
+    /// <summary>
+    /// Игра держит курсор захваченным, а любой панели нужен свободный указатель:
+    /// иначе мышью нельзя нажать ни одну кнопку (Time.timeScale = 0 только останавливает мир).
+    /// </summary>
+    private static void UnlockCursorForUi()
+    {
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+
+    /// <summary>
+    /// Возвращает захват курсора, когда стек панелей опустел и меню паузы закрыто.
+    /// </summary>
+    private void RestoreCursorIfIdle()
+    {
+        if (openPanels.Count > 0) return;
+
+        ResolveUiManager();
+        if (uiManager != null && uiManager.IsOpen) return;
+
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
     }
 
     private void WirePauseButtons()
