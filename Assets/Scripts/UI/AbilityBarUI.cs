@@ -27,6 +27,7 @@ public class AbilityBarUI : MonoBehaviour
     private TMP_Text tooltipLabel;
     private RectTransform tooltipRoot;
     private float toastTimer;
+    private int persistentBlockedSlot = -1;
 
     private void Start()
     {
@@ -44,6 +45,8 @@ public class AbilityBarUI : MonoBehaviour
 
         EnsureCultivationRefs();
         BuildPanel();
+        Debug.Log("[AbilityBarUI] Start done abilitySystem=" + (abilitySystem != null) + " canvas=" + (targetCanvas != null));
+        ShowFirstRunHint();
 
         if (abilitySystem != null)
         {
@@ -97,7 +100,7 @@ public class AbilityBarUI : MonoBehaviour
         if (slot == null) return;
 
         AbilityData ability = abilitySystem.GetAbility(i);
-        float total = ability != null ? ability.cooldown : 0f;
+        float total = ability != null ? ability.EffectiveCooldown : 0f;
 
         slot.SetCooldown(abilitySystem.GetCooldownRemaining(i), total);
 
@@ -189,25 +192,65 @@ public class AbilityBarUI : MonoBehaviour
 
     private void HandleStageChanged(CultivationRealm realm, int stage) => RefreshSlotStates();
 
-    /// <summary>Причина блокировки каста — тостом на 2.5 с, а не только в консоль.</summary>
+    /// <summary>Причина блокировки каста — держится на экране, пока условие не выполнено.</summary>
     private void HandleActivationBlocked(int slot, AbilityData ability, string reason)
     {
         string name = ability != null ? ability.displayName : "Слот " + (slot + 1);
-        ShowToast(name + ": " + reason);
+        persistentBlockedSlot = slot;
+        ShowToast(name + ": " + reason, true);
     }
 
-    private void ShowToast(string message)
+    private void ShowToast(string message, bool persistent = false, float duration = 2.5f)
     {
         EnsureToast();
         if (toastLabel == null) return;
 
         toastLabel.text = message;
         toastLabel.gameObject.SetActive(true);
-        toastTimer = 2.5f;
+        toastTimer = persistent ? 0f : Mathf.Max(0.5f, duration);
+    }
+
+    /// <summary>Один раз за установку: игрок узнаёт про клавиши 1–5 и тултипы.</summary>
+    private void ShowFirstRunHint()
+    {
+        const string hintKey = "dcod.abilityHotkeyHint";
+
+        if (PlayerPrefs.GetInt(hintKey, 0) != 0) return;
+        PlayerPrefs.SetInt(hintKey, 1);
+        PlayerPrefs.Save();
+
+        ShowToast("Способности — клавиши 1–5. Наведите курсор на слот: требования, Ци и механика.", false, 6f);
     }
 
     private void UpdateToast()
     {
+        // Причина блокировки видна, пока способность снова не станет доступной:
+        // игрок успевает прочитать, чего не хватает, вместо 2.5-секундной вспышки.
+        if (persistentBlockedSlot >= 0)
+        {
+            if (abilitySystem == null)
+            {
+                HideToast();
+                return;
+            }
+
+            AbilityData blocked = abilitySystem.GetAbility(persistentBlockedSlot);
+            if (abilitySystem.CanActivateAbility(persistentBlockedSlot, out string reason))
+            {
+                HideToast();
+                return;
+            }
+
+            if (toastLabel != null && !toastLabel.gameObject.activeSelf)
+                toastLabel.gameObject.SetActive(true);
+            if (toastLabel != null)
+            {
+                string name = blocked != null ? blocked.displayName : "Слот " + (persistentBlockedSlot + 1);
+                toastLabel.text = name + ": " + reason;
+            }
+            return;
+        }
+
         if (toastTimer <= 0f) return;
 
         toastTimer -= Time.unscaledDeltaTime;
@@ -215,9 +258,18 @@ public class AbilityBarUI : MonoBehaviour
             toastLabel.gameObject.SetActive(false);
     }
 
+    private void HideToast()
+    {
+        persistentBlockedSlot = -1;
+        toastTimer = 0f;
+        if (toastLabel != null)
+            toastLabel.gameObject.SetActive(false);
+    }
+
     /// <summary>Подсказка слота под курсором: tooltip с требованиями и причиной блокировки.</summary>
     private void HandleSlotHover(AbilitySlotUI slot, bool entered)
     {
+        Debug.Log("[AbilityBarUI] HandleSlotHover entered=" + entered + " slot=" + (slot != null ? slot.name : "null"));
         if (!entered)
         {
             if (tooltipRoot != null) tooltipRoot.gameObject.SetActive(false);
@@ -225,9 +277,14 @@ public class AbilityBarUI : MonoBehaviour
         }
 
         EnsureTooltip();
-        if (tooltipRoot == null || tooltipLabel == null) return;
+        if (tooltipRoot == null || tooltipLabel == null)
+        {
+            Debug.Log("[AbilityBarUI] tooltip refs missing");
+            return;
+        }
 
         tooltipLabel.text = slot != null ? slot.Tooltip : string.Empty;
+        Debug.Log("[AbilityBarUI] tooltip text len=" + tooltipLabel.text.Length + " text=" + tooltipLabel.text);
         tooltipRoot.gameObject.SetActive(!string.IsNullOrEmpty(tooltipLabel.text));
     }
 
@@ -337,6 +394,8 @@ public class AbilityBarUI : MonoBehaviour
         {
             if (slots[i] != null) slots[i].HoverChanged += HandleSlotHover;
         }
+
+        Debug.Log("[AbilityBarUI] BuildPanel done slots=" + slots.Length + " first=" + (slots[0] != null));
     }
 
     private AbilitySlotUI CreateSlot(int index, Transform parent)

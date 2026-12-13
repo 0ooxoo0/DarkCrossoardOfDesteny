@@ -28,8 +28,17 @@ public class AbilitySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnterH
     /// <summary>Наведение на слот: AbilityBarUI показывает подсказку.</summary>
     public event Action<AbilitySlotUI, bool> HoverChanged;
 
-    public void OnPointerEnter(PointerEventData eventData) => HoverChanged?.Invoke(this, true);
-    public void OnPointerExit(PointerEventData eventData) => HoverChanged?.Invoke(this, false);
+    public void OnPointerEnter(PointerEventData eventData)
+    {
+        Debug.Log("[AbilitySlotUI] OnPointerEnter slot=" + slotIndex + " go=" + gameObject.name);
+        HoverChanged?.Invoke(this, true);
+    }
+
+    public void OnPointerExit(PointerEventData eventData)
+    {
+        Debug.Log("[AbilitySlotUI] OnPointerExit slot=" + slotIndex + " go=" + gameObject.name);
+        HoverChanged?.Invoke(this, false);
+    }
 
     // Используется и setup-скриптом (prefab), и рантайм-fallback в AbilityBarUI.
     public void SetVisualReferences(Image iconImage, Image overlayImage, TMP_Text keyText, TMP_Text cooldownText)
@@ -44,6 +53,7 @@ public class AbilitySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnterH
     {
         this.slotIndex = slotIndex;
         currentAbility = ability;
+        Debug.Log("[AbilitySlotUI] SetAbility slot=" + slotIndex + " ability=" + (ability != null ? ability.displayName : "null"));
 
         if (icon != null)
         {
@@ -72,7 +82,13 @@ public class AbilitySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnterH
         SetShortName(ability);
 
         if (keyLabel != null)
+        {
             keyLabel.text = GetKeyLabel(hotkey, slotIndex);
+            // Подсказка «какая клавиша» должна читаться с первого взгляда.
+            keyLabel.fontSize = Mathf.Max(20f, keyLabel.fontSize);
+            keyLabel.fontStyle = FontStyles.Bold;
+            keyLabel.color = new Color(1f, 0.95f, 0.78f, 1f);
+        }
 
         if (cooldownOverlay != null)
             cooldownOverlay.fillAmount = 0f;
@@ -169,13 +185,63 @@ public class AbilitySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnterH
         builder.Append("\nРеалм: ").Append(Mathf.Max(0, ability.requiredRealmIndex) + 1);
         if (ability.requiredDaoLevel > 0) builder.Append("   ·   Дао ").Append(ability.requiredDaoLevel).Append(" ур.");
         builder.Append("\nЦи: ").Append(Mathf.Max(0, ability.qiCost));
-        builder.Append("   ·   КД: ").Append(ability.cooldown.ToString("0.#")).Append(" с");
+
+        // КД показываем парой «база → факт», чтобы игрок видел цену силы.
+        float effectiveCd = ability.EffectiveCooldown;
+        builder.Append("   ·   КД: ").Append(effectiveCd.ToString("0.#")).Append(" с");
+        if (Mathf.Abs(effectiveCd - ability.cooldown) > 0.05f)
+            builder.Append(" (база ").Append(ability.cooldown.ToString("0.#")).Append(")");
+
         if (ability.power > 0) builder.Append("   ·   сила: ").Append(ability.power);
+
+        string perTick = DescribePerTick(ability);
+        if (!string.IsNullOrEmpty(perTick)) builder.Append(" (").Append(perTick).Append(" за тик)");
+
+        string mechanic = DescribeMechanic(ability);
+        if (!string.IsNullOrEmpty(mechanic))
+            builder.Append("\nМеханика: ").Append(mechanic);
 
         if (!string.IsNullOrEmpty(blockedReason))
             builder.Append("\nНе сработает: ").Append(blockedReason);
 
         tooltip = builder.ToString();
+    }
+
+    /// <summary>Beam/Aura тикают: сила за каст делится на число тиков — показываем это в тултипе.</summary>
+    private static string DescribePerTick(AbilityData ability)
+    {
+        float interval;
+        if (ability.delivery == AbilityDelivery.Beam) interval = MagicBeam.TickInterval;
+        else if (ability.delivery == AbilityDelivery.Aura) interval = MagicAura.TickInterval;
+        else return null;
+
+        float ticks = Mathf.Max(1f, ability.lifetime / interval);
+        return (ability.power / ticks).ToString("0.#");
+    }
+
+    /// <summary>Коротко о механиках доставки: Impact/Aura/Beam/Self влияют на экономику боя.</summary>
+    private static string DescribeMechanic(AbilityData ability)
+    {
+        switch (ability.delivery)
+        {
+            case AbilityDelivery.Impact when ability.qiOnImpact > 0:
+                int perVictim = Mathf.Min(ability.qiOnImpact, Mathf.CeilToInt(0.2f * ability.qiCost));
+                int perCast = Mathf.Min(perVictim * 3, Mathf.CeilToInt(0.5f * ability.qiCost));
+                return "попадание возвращает " + perVictim + " Ци (до " + perCast + " за каст)";
+
+            case AbilityDelivery.Aura when ability.qiRegenPerSecond > 0f:
+                return "рядом с врагом восстанавливает " + ability.qiRegenPerSecond.ToString("0.#") + "% Ци/с";
+
+            case AbilityDelivery.Beam when ability.beamDamagePerQi > 0f:
+                return "+" + Mathf.RoundToInt(Mathf.Min(ability.beamDamagePerQi, 0.6f) * 100f)
+                       + "% урона при полной шкале Ци";
+
+            case AbilityDelivery.Self when ability.power > 0:
+                return "щит " + ability.power + " ед.: поглощает урон до " + ability.lifetime.ToString("0.#") + " с";
+
+            default:
+                return null;
+        }
     }
 
     public void SetCooldown(float remaining, float total)
@@ -295,6 +361,7 @@ public class AbilitySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnterH
 
     public void OnPointerClick(PointerEventData eventData)
     {
+        Debug.Log("[AbilitySlotUI] OnPointerClick slot=" + slotIndex + " button=" + eventData.button);
         if (eventData.button != PointerEventData.InputButton.Left) return;
 
         AbilitySystem system = FindFirstObjectByType<AbilitySystem>();
