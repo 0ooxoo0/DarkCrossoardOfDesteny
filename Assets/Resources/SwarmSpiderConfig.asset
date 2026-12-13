@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: abb4a0855b3e9f949bb17d18f652fea2, type: 3}
+  m_Name: SwarmSpiderConfig
+  m_EditorClassIdentifier: DarkCrossroad.Runtime::SwarmSpiderConfig
+  _spiderPrefabs:
+  - {fileID: 6505657876421194844, guid: 76f16d8839e8a3145bf5e6e68b2afd66, type: 3}
+  - {fileID: 8989016291271429692, guid: ad654e405fda34e4c9a1e3aaeae5d143, type: 3}
+  - {fileID: 2472323657994800055, guid: 25b345ecec6bf30459f7ce54effbb1d5, type: 3}
+  - {fileID: 2499964408626582870, guid: e6632097084103f4cb8addafe0e783c4, type: 3}
+  _squashDecalPrefab: {fileID: 4200417377590052450, guid: f58342b173556ee42a649d2b6280a0bc, type: 3}
