@@ -52,6 +52,6 @@ MonoBehaviour:
   _streamingBudgetMs: 2
   _maxChunksAppliedPerFrame: 8
   _maxVisibilityChangesPerFrame: 64
-  _vegetationColliders: 0
+  _vegetationColliders: 1
   _terrainMaterial: {fileID: 2100000, guid: 68794ac9f18b90a4fb225a901a4dab4d, type: 2}
   _terrainUvScale: 8

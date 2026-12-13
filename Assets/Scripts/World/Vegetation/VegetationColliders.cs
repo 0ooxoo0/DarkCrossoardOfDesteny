@@ -4,9 +4,11 @@ using UnityEngine;
 namespace DarkCrossroad.World
 {
     /// <summary>
-    /// Пул коллайдеров растительности: боксы только для деревьев и только рядом с игроком.
-    /// Фича выключена по умолчанию (`WorldConfig.vegetationColliders`), потому что коллайдер
-    /// на каждый экземпляр — это дорого: физика получает сотни тел на каждый шаг.
+    /// Пул коллайдеров растительности: стволы деревьев (квадратная призма radius × height)
+    /// и только рядом с игроком. Габарит всего меша не используется: крона дала бы
+    /// невидимую стену шириной в несколько метров.
+    /// Фича включается в WorldConfig (`vegetationColliders`): коллайдер на каждый
+    /// экземпляр дорог, поэтому пул живёт в радиусе вокруг игрока.
     /// </summary>
     public class VegetationColliders
     {
@@ -30,8 +32,12 @@ namespace DarkCrossroad.World
         /// <summary>Начинает новый проход: места в пуле раздаются с нуля, лишние выключаются в EndRefresh.</summary>
         public void BeginRefresh() => _active = 0;
 
-        /// <summary>Ставит коллайдер по экземпляру дерева; пул расширяется по мере надобности.</summary>
-        public void Place(Vector3 position, Quaternion rotation, Vector3 scale, Bounds localBounds)
+        /// <summary>
+        /// Ставит коллайдер по стволу дерева; пул расширяется по мере надобности.
+        /// <paramref name="basePosition"/> — точка на земле под стволом, размеры уже
+        /// умножены на масштаб экземпляра.
+        /// </summary>
+        public void Place(Vector3 basePosition, float radius, float height)
         {
             BoxCollider collider;
             if (_active < _pool.Count)
@@ -46,12 +52,12 @@ namespace DarkCrossroad.World
                 _pool.Add(collider);
             }
 
-            // Локальные границы меша умножаются на масштаб экземпляра: префабы подгоняются
-            // диапазоном MinScale..MaxScale, а BoxCollider в пуле один и тот же, поэтому
-            // размер задаётся явно, а не берётся из префаба.
-            collider.transform.SetPositionAndRotation(position, rotation);
-            collider.center = Vector3.Scale(localBounds.center, scale);
-            collider.size = Vector3.Scale(localBounds.size, scale);
+            // Низ призмы — на земле, поэтому центр поднимается на половину высоты.
+            // Поворот ствола не важен: квадрат в плане одинаков со всех сторон.
+            collider.transform.SetPositionAndRotation(
+                basePosition + Vector3.up * (height * 0.5f), Quaternion.identity);
+            collider.center = Vector3.zero;
+            collider.size = new Vector3(radius * 2f, height, radius * 2f);
             if (!collider.gameObject.activeSelf) collider.gameObject.SetActive(true);
             _active++;
         }

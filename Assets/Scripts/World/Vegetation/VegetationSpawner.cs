@@ -731,14 +731,21 @@ namespace DarkCrossroad.World
                     for (int i = 0; i < chunk.Count; i++)
                     {
                         InstanceData instance = chunk.Instances[i];
-                        if (_prefabKinds[instance.PrefabIndex] != VegetationKind.Tree) continue;
+                        int prefabIndex = instance.PrefabIndex;
+                        if (prefabIndex < 0 || prefabIndex >= _prefabs.Length) continue;
+                        if (_prefabKinds[prefabIndex] != VegetationKind.Tree) continue;
+
+                        // Радиус ствола, а не габарит кроны: иначе вокруг дерева появляется
+                        // невидимая стена шириной в несколько метров.
+                        float trunkRadius = _prefabs[prefabIndex].ObstacleRadius;
+                        float trunkHeight = _prefabs[prefabIndex].ObstacleHeight;
+                        if (trunkRadius <= 0f || trunkHeight <= 0.1f) continue;
 
                         var position = new Vector3(origin.x + instance.Position.x, instance.Position.y, origin.z + instance.Position.z);
                         if ((position - focus).sqrMagnitude > sqrRadius) continue;
 
-                        Bounds local = _registry.GetLocalBounds(instance.PrefabIndex);
-                        var scale = new Vector3(instance.Scale.x, instance.Scale.y, instance.Scale.z);
-                        _colliders.Place(position, ToQuaternion(instance.Rotation), scale, local);
+                        float horizontalScale = Mathf.Max(instance.Scale.x, instance.Scale.z);
+                        _colliders.Place(position, trunkRadius * horizontalScale, trunkHeight * instance.Scale.y);
                     }
                 }
             }

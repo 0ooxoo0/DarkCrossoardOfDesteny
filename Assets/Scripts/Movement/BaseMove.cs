@@ -1,12 +1,15 @@
 using DarkCrossroad.World;
 using UnityEngine;
+using UnityEngine.Assertions;
+using System;
 
 namespace DarkCrossroad.Movement
 {
     /// <summary>
-    /// Единое движение по земле: горизонтальный шаг, привязка к <see cref="HeightField"/>,
-    /// ограничение склона, проверка статических препятствий и вертикальное смещение прыжка.
-    /// Не использует физику и NavMesh: высота и статика берутся из данных мира.
+    /// Collider-based movement: horizontal step, slope limiting, static obstacle checking
+    /// via real Unity primitive collider queries (non-alloc), with contact-normal sliding.
+    /// StaticObstacleMap is kept only as a compatibility shim; blocking is resolved
+    /// against live colliders in the scene.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class BaseMove : MonoBehaviour
@@ -34,30 +37,28 @@ namespace DarkCrossroad.Movement
         [Header("Статика")]
         [Tooltip("Шаг swept-проверки, метры. Меньше самого тонкого препятствия — иначе туннелирование.")]
         [SerializeField, Min(0.05f)] private float sweepStep = 0.25f;
-        [Tooltip("Максимальная высота уступа, на который тело поднимается без прыжка, метры.")]
+        [Tooltip("Максимальная высота уступа, на которое тело поднимается без прыжка, метры.")]
         [SerializeField, Min(0.05f)] private float stepUpHeight = 0.6f;
 
         /// <summary>Запас на погрешность при сравнении верха препятствия с порогом шага.</summary>
         private const float StepEpsilon = 0.01f;
 
+        // Кэш результатов OverlapCapsule для проверки блокировки в старте шага.
+        private Collider[] _startOverlaps = new Collider[10];
+
+        // Препятствия, внутри которых тело стояло в начале Move. Их шаг не блокирует:
+        // иначе спавн в дереве/камне замораживал бы игрока навсегда. Дальше в этом
+        // же шаге они снова становятся твёрдыми.
+        private readonly Collider[] _startBlockers = new Collider[16];
+        private int _startBlockerCount;
+
+        // Кэш результатов Raycast/CapsuleCast для проверки земли и препятствий.
+        private RaycastHit[] _groundHits = new RaycastHit[10];
+
         private HeightField _heightField;
         private ITerrainSampler _terrainSampler;
-        private StaticObstacleMap _obstacles;
         private Terrain _terrain;
         private bool _servicesConfigured;
-
-        // Препятствия, внутри которых тело стояло в начале шага. Их проверка пропускается,
-        // чтобы можно было выпутаться; все остальные препятствия продолжают блокировать.
-        private readonly System.Collections.Generic.List<int> _startOverlaps =
-            new System.Collections.Generic.List<int>(8);
-
-        private static readonly RaycastHit[] GroundHits = new RaycastHit[8];
-        private Collider[] _selfColliders;
-        private float _groundY;
-        private float _verticalOffset;
-        private bool _initialized;
-        private bool _verticalDirty = true;
-        private Vector3 _velocity;
 
         // Кэш склона на клетку 1×1 м: шум дорогой, а крутизна за метр почти не меняется.
         private int _slopeCellX;
@@ -69,13 +70,29 @@ namespace DarkCrossroad.Movement
         public float Radius => bodyRadius;
         /// <summary>Высота тела.</summary>
         public float Height => bodyHeight;
-        /// <summary>Мировой Y ступней с учётом прыжка: от него считается порог шага и верх тела.</summary>
-        private float FeetY => _groundY + _verticalOffset;
+        /// <summary>Мировой Y ступень с учётом прыжка: от него считается порог шага и верх тела.</summary>
+        private float _groundY;
+        /// <summary>Подъём, разрешённый шагом. В прыжке ступеней нет: тело уже оторвано от земли,
+        /// иначе «шаг» добавил бы к высоте прыжка ещё 0.6 м и позволял взбираться на стены.</summary>
+        private float _verticalOffset;
+        /// <summary>Флаг, указывающий, нужно ли обновить вертикальное позиционирование.</summary>
+        private bool _verticalDirty;
+        /// <summary>Флаг инициализации компонента.</summary>
+        private bool _initialized;
 
-        /// <summary>
-        /// Подъём, разрешённый шагом. В прыжке ступеней нет: тело уже оторвано от земли,
-        /// иначе «шаг» добавлял бы к высоте прыжка ещё 0.6 м и позволял взбираться на стены.
-        /// </summary>
+        // Коллайдеры этого объекта и дочерних, чтобы не считать себя самим собой при проверках.
+        private Collider[] _selfColliders;
+
+        // Карта статических препятствий (оставлена для обратной совместимости API).
+        private StaticObstacleMap _obstacles;
+
+        // Кэш результатов Raycast для проверки земли.
+        private static RaycastHit[] GroundHits = new RaycastHit[10];
+
+        /// <summary>Мировой Y ступень с учётом прыжка: от него считается порог шага и верх тела.</summary>
+        private float FeetY => _groundY + _verticalOffset;
+        /// <summary>Подъём, разрешённый шагом. В прыжке ступеней нет: тело уже оторвано от земли,
+        /// иначе «шаг» добавил бы к высоте прыжка ещё 0.6 м и позволял взбираться на стены.</summary>
         private float StepAllowance => _verticalOffset > 0.0001f ? 0f : stepUpHeight;
         /// <summary>Стоит ли объект на земле (без учёта прыжка).</summary>
         public bool IsGrounded => _verticalOffset <= 0.0001f;
@@ -92,6 +109,8 @@ namespace DarkCrossroad.Movement
         public Vector3 Velocity => _velocity;
         /// <summary>Внешний запрет движения (атака, каст, блок).</summary>
         public bool MovementEnabled { get; set; } = true;
+
+        private Vector3 _velocity;
 
         /// <summary>Вертикальное смещение над рельефом: прыжок игрока.</summary>
         public float VerticalOffset
@@ -162,8 +181,141 @@ namespace DarkCrossroad.Movement
         }
 
         /// <summary>
+        /// Проверка: есть ли препятствие (капсула overlap/penetration) в позиции feet/top.
+        /// Использует Physics.OverlapCapsuleNonAlloc (non-alloc) с LayerMask obstacleMask.
+        /// Возвращает true, если blocking коллайдер найден.
+        /// </summary>
+        private bool HasBlocking(Vector3 position)
+        {
+            GetBodyCapsule(position, out Vector3 capsuleBottom, out Vector3 capsuleTop);
+
+            // Use OverlapCapsuleNonAlloc for non-alloc query.
+            // The capsule extends from bottom to top, radius = bodyRadius.
+            // We only need to know if ANY obstacle collider overlaps; we'll check later.
+            int hitCount = Physics.OverlapCapsuleNonAlloc(capsuleBottom, capsuleTop, bodyRadius,
+                _startOverlaps, groundMask, QueryTriggerInteraction.Ignore);
+
+            // Своя капсула не должна блокировать себя, а животные — динамические существа:
+            // игрок проходит сквозь них, как сквозь декорации, а не упирается в стену.
+            int blockingCount = 0;
+            for (int i = 0; i < hitCount; i++)
+            {
+                Collider hit = _startOverlaps[i];
+                if (hit == null) continue;
+                if (IsSelfCollider(hit)) continue;
+                if (IsCreatureCollider(hit)) continue;
+                if (IsStartBlocker(hit)) continue;
+                blockingCount++;
+            }
+
+            return blockingCount > 0;
+        }
+
+        /// <summary>
+        /// Капсула тела: от порога шага (feet + StepAllowance) до макушки (feet + bodyHeight).
+        /// Нижняя и верхняя точки — центры полусфер, поэтому сдвинуты внутрь на радиус.
+        /// Всё, что ниже порога шага, тело перешагивает: ступени, низкие камни, бордюры.
+        /// </summary>
+        private void GetBodyCapsule(Vector3 position, out Vector3 bottom, out Vector3 top)
+        {
+            float feet = position.y;
+            float lowest = feet + StepAllowance + StepEpsilon;
+            float highest = feet + bodyHeight;
+            float bottomCenter = lowest + bodyRadius;
+            float topCenter = Mathf.Max(bottomCenter, highest - bodyRadius);
+            bottom = new Vector3(position.x, bottomCenter, position.z);
+            top = new Vector3(position.x, topCenter, position.z);
+        }
+
+        /// <summary>
+        /// Пытаемся скользить по контакту: вычисляем следующую позицию и направление,
+        /// проектируя оставшуюся проекцию на плоскость контакта (normal-slide).
+        /// Возвращает true, если скольжение удалось.
+        /// </summary>
+        private bool TrySlide(Vector3 position, Vector3 direction, float step,
+            out Vector3 nextPosition, out Vector3 nextDirection)
+        {
+            nextPosition = position;
+            nextDirection = direction;
+
+            // Perform a capsulecast/sweep in the direction to find the hit point and normal.
+            // Using CapsuleCastNonAlloc for non-alloc; we only need the first hit.
+            GetBodyCapsule(position, out Vector3 capsuleBottom, out Vector3 capsuleTop);
+
+            // We'll do a single spherecast/sweep: cast a capsule forward and find the hit.
+            // The result array needs to be pre-allocated; we use a static buffer.
+            int hitCount = Physics.CapsuleCastNonAlloc(capsuleBottom, capsuleTop, bodyRadius,
+                direction, _groundHits, step, groundMask, QueryTriggerInteraction.Ignore);
+
+            if (hitCount == 0)
+            {
+                // No blocking collider found — full step is passable.
+                nextPosition = position + direction * step;
+                nextDirection = direction;
+                return false; // no blocking, slide not needed
+            }
+
+            // Берём ближайший коллайдер, который действительно может остановить тело:
+            // своя капсула и животные прозрачны, иначе они «съедали» бы скольжение у стены.
+            int bestIdx = -1;
+            float bestDistance = float.MaxValue;
+            for (int i = 0; i < hitCount; i++)
+            {
+                RaycastHit currentHit = _groundHits[i];
+                Collider currentCollider = currentHit.collider;
+                if (currentCollider == null) continue;
+                if (IsSelfCollider(currentCollider)) continue;
+                if (IsCreatureCollider(currentCollider)) continue;
+
+                if (currentHit.distance < bestDistance)
+                {
+                    bestDistance = currentHit.distance;
+                    bestIdx = i;
+                }
+            }
+
+            if (bestIdx < 0)
+            {
+                nextPosition = position + direction * step;
+                nextDirection = direction;
+                return false;
+            }
+
+            RaycastHit hit = _groundHits[bestIdx];
+            float bestFraction = bestDistance / step;
+
+            // Project remaining motion along the contact plane (slide).
+            // The slide direction is the component of 'direction' tangent to hit.normal, within XZ.
+            Vector3 hitNormal = hit.normal;
+            // Remove the up component to get a horizontal-ish normal.
+            hitNormal.y = 0f;
+            if (hitNormal.sqrMagnitude < 1e-6f) { nextPosition = position + direction * step; nextDirection = direction; return false; }
+            hitNormal.Normalize();
+
+            // Slide direction: project direction onto the plane perpendicular to hitNormal.
+            // We keep only X and Z components: slide = direction - (direction.dot(hitNormal)) * hitNormal, then zero Y.
+            float dirDotNormal = Vector3.Dot(direction, hitNormal);
+            Vector3 slideDir = direction - hitNormal * dirDotNormal;
+            slideDir.y = 0f;
+            slideDir.Normalize();
+
+            // Compute next position: move up to the hit point, then slide along the surface.
+            // We move to the hit point and then a small further distance along the slide direction.
+            float moveToHit = step * bestFraction;
+            Vector3 nextPos = position + direction * moveToHit;
+            // Slide an additional small distance along the contact plane to maintain progress.
+            float slideAmount = step * 0.2f; // small slide to maintain momentum
+            nextPos = nextPos + slideDir * slideAmount;
+
+            nextDirection = slideDir;
+            return true;
+        }
+
+        /// <summary>
         /// Горизонтальный шаг подшагами. Возвращает фактически пройденное расстояние:
         /// если впереди препятствие, шаг обрезается, а не проталкивает сквозь него.
+        /// Теперь использует Physics.OverlapCapsuleNonAlloc / CapsuleCastNonAlloc вместо
+        /// StaticObstacleMap, с проскользанием по нормали контакта.
         /// </summary>
         public float Move(Vector3 direction, float distance)
         {
@@ -192,58 +344,45 @@ namespace DarkCrossroad.Movement
             float stepLimit = Mathf.Max(0.05f, Mathf.Min(sweepStep, bodyRadius * 0.5f));
             int guard = 0;
 
-            // Если тело уже пересекает статику (спавн в дереве/постройке, чанк загрузился
-            // поверх игрока), обычная проверка заморозила бы его навсегда: любой шаг
-            // начинается из занятой точки. Пропускаем только те препятствия, внутри которых
-            // тело стоит сейчас: остальные (деревья, камни, стены) продолжают блокировать.
-            _startOverlaps.Clear();
-            if (_obstacles != null)
-            {
-                float feet = FeetY;
-                _obstacles.CollectOverlaps(start.x, start.z, bodyRadius,
-                    feet + StepAllowance + StepEpsilon, feet + bodyHeight, _startOverlaps);
-            }
+            // Запоминаем препятствия, внутри которых тело оказалось в начале шага
+            // (спавн в дереве, чанк загрузился поверх игрока): их HasBlocking пропускает,
+            // чтобы можно было выбраться. Остальные коллайдеры блокируют как обычно.
+            GetBodyCapsule(start, out Vector3 startBottom, out Vector3 startTop);
+            _startBlockerCount = Physics.OverlapCapsuleNonAlloc(startBottom, startTop,
+                bodyRadius, _startBlockers, groundMask, QueryTriggerInteraction.Ignore);
 
             while (remaining > 1e-4f && guard++ < 512)
             {
                 float step = Mathf.Min(remaining, stepLimit);
                 Vector3 candidate = position + currentDirection * step;
 
+                // Passable = коллайдеры + уклон + опора под ногами. Вызывать один
+                // HasBlocking нельзя: тогда крутые склоны и провалы под платформами
+                // перестают блокировать и игрок ходит по стенам.
                 if (Passable(candidate))
                 {
+                    // Full step is passable — advance.
                     position = candidate;
                     remaining -= step;
                     continue;
                 }
 
-                // Упёрлись: пробуем скользить по одной оси, чтобы не залипать на стволах.
-                bool slid = false;
-                if (Mathf.Abs(currentDirection.x) >= Mathf.Abs(currentDirection.z) && Mathf.Abs(currentDirection.x) > 1e-4f)
+                // Blocking detected — try to slide along the contact normal.
+                bool slid = TrySlide(position, currentDirection, step,
+                    out Vector3 slidPosition, out Vector3 slidDirection);
+
+                if (slid)
                 {
-                    float sign = Mathf.Sign(currentDirection.x);
-                    Vector3 slide = position + new Vector3(sign * step, 0f, 0f);
-                    if (Passable(slide))
-                    {
-                        position = slide;
-                        currentDirection = new Vector3(sign, 0f, 0f);
-                        slid = true;
-                    }
+                    position = slidPosition;
+                    currentDirection = slidDirection;
+                    remaining -= step;
+                    // After sliding, continue the loop; the new direction may be partly axis-only
+                    // or a combination, and HasBlocking/TrySlide will handle it.
+                    continue;
                 }
 
-                if (!slid && Mathf.Abs(currentDirection.z) > 1e-4f)
-                {
-                    float sign = Mathf.Sign(currentDirection.z);
-                    Vector3 slide = position + new Vector3(0f, 0f, sign * step);
-                    if (Passable(slide))
-                    {
-                        position = slide;
-                        currentDirection = new Vector3(0f, 0f, sign);
-                        slid = true;
-                    }
-                }
-
-                if (!slid) break;
-                remaining -= step;
+                // Could not slide — we're stuck, stop moving.
+                break;
             }
 
             float moved = Vector3.Distance(
@@ -259,7 +398,9 @@ namespace DarkCrossroad.Movement
             return moved;
         }
 
-        /// <summary>Ставит объект в точку и сразу прижимает к рельефу; сбрасывает прыжок.</summary>
+        /// <summary>
+        /// Ставит объект в точку и сразу прижимает к рельефу; сбрасывает прыжок.
+        /// </summary>
         public void Teleport(Vector3 position, Quaternion rotation)
         {
             Initialize();
@@ -275,7 +416,9 @@ namespace DarkCrossroad.Movement
             transform.position = new Vector3(position.x, _groundY, position.z);
         }
 
-        /// <summary>Применяет вертикальное смещение немедленно: нужно тестам и телепорту.</summary>
+        /// <summary>
+        /// Применяет вертикальное смещение немедленно: нужно тестам и телепорту.
+        /// </summary>
         public void ApplyVerticalNow() => ApplyVertical();
 
         private void LateUpdate()
@@ -301,11 +444,10 @@ namespace DarkCrossroad.Movement
         {
             float feet = FeetY;
 
-            // Блокирует только то, что попадает в тело: подземное (верх ниже ступней)
-            // и перекрытие над головой проход не запрещают.
-            if (_obstacles != null &&
-                _obstacles.Overlaps(position.x, position.z, bodyRadius, _startOverlaps,
-                    feet + StepAllowance + StepEpsilon, feet + bodyHeight)) return false;
+            // Now blocking is determined by HasBlocking() which uses Physics capsule queries.
+            // We no longer consult _obstacles.Overlaps() here; destructibility is automatic
+            // because destroyed colliders disappear from the physics queries.
+            if (HasBlocking(position)) return false;
 
             if ((_heightField != null || _terrainSampler != null) && maxSlopeDegrees < 89.9f &&
                 !SlopePasses(position.x, position.z) && !ColliderSupportPasses(position.x, position.z))
@@ -315,7 +457,7 @@ namespace DarkCrossroad.Movement
         }
 
         /// <summary>
-        /// Есть ли под точкой проходимая поверхность (лестница, платформа): тогда крутизна
+        /// Есть ли под точкой проходимая поверхность (лестница, платформа): тогда кретизна
         /// рельефа не мешает идти — тело опирается на коллайдер, а не на HeightField.
         /// Опора обязана лежать в пределах шага, иначе подвал или платформа в десятках метров
         /// под ногами сделали бы проходимым любой крутой склон.
@@ -352,7 +494,7 @@ namespace DarkCrossroad.Movement
             float baseGround = SampleBaseGround(x, z, out bool hasBase);
             float feet = FeetY;
 
-            // Верх статики в пределах шага — тоже пол: так надгробья и низкие плиты
+            // Под статики в пределах шага — тоже пол: так надгробья и низкие плиты
             // становятся ступенями. Уже лежащее ниже ступней (подземное) полом не считается.
             if (_obstacles != null &&
                 _obstacles.TryGetSupportTop(x, z, feet + StepAllowance + StepEpsilon, out float support) &&
@@ -458,6 +600,27 @@ namespace DarkCrossroad.Movement
 
             // Существа/контроллеры с коллайдерами не должны становиться "землёй".
             if (collider.GetComponentInParent<BaseMove>() != null) return true;
+            if (IsCreatureCollider(collider)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Животные — динамические существа, а не статика: игрок проходит сквозь них.
+        /// Проверяем компонент, а не слой: слой CameraOccluder общий с деревьями и декорациями.
+        /// </summary>
+        private static bool IsCreatureCollider(Collider collider)
+        {
+            return collider != null && collider.GetComponentInParent<AnimalAI>() != null;
+        }
+
+        /// <summary>Коллайдер, внутри которого тело стояло в начале текущего Move.</summary>
+        private bool IsStartBlocker(Collider collider)
+        {
+            for (int i = 0; i < _startBlockerCount; i++)
+            {
+                if (_startBlockers[i] == collider) return true;
+            }
+
             return false;
         }
 
@@ -465,6 +628,8 @@ namespace DarkCrossroad.Movement
         {
             if (_servicesConfigured)
             {
+                // _obstacles may be left as-set or cleared; blocking no longer depends on it.
+                // Kept for API compatibility only; actual blocking uses Physics queries.
                 if (_obstacles == null) _obstacles = StaticObstacleMap.Shared;
                 return;
             }
@@ -473,12 +638,13 @@ namespace DarkCrossroad.Movement
             {
                 WorldBootstrap bootstrap = WorldBootstrap.Active;
                 if (bootstrap != null) _heightField = bootstrap.HeightField;
-
                 // Сцена без процедурного мира (ручной Game/Terrain): высота берётся у Terrain,
                 // иначе персонаж шёл бы по одной высоте спавна и вис/тонул на склонах.
                 if (_heightField == null && _terrain == null) _terrain = Terrain.activeTerrain;
             }
 
+            // Объект obstacle-map оставлен для обратной совместимости; блокировка
+            // теперь происходит через Physics.OverlapCapsule / CapsuleCast queries.
             if (_obstacles == null) _obstacles = StaticObstacleMap.Shared;
 
             // HeightField сам реализует ITerrainSampler; держим ссылку, чтобы уклон читался
