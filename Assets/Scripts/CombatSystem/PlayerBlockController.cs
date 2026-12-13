@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Блок игрока: удержание Shift или ПКМ. Удачный блок не пропускает урон
+/// Блок игрока: удержание ПКМ. Удачный блок не пропускает урон
 /// и проигрывает BlockHit. Смерть снимает блок подпиской на <see cref="IHealthProvider"/>.
 /// </summary>
 [DisallowMultipleComponent]
@@ -12,8 +12,8 @@ public class PlayerBlockController : MonoBehaviour, ICombatBlockable
     private const string BlockHitTrigger = "BlockHit";
 
     [Header("Input")]
-    [SerializeField] private Key blockKey = Key.LeftShift;
-    [SerializeField] private bool alsoRightMouse = true;
+    [Tooltip("Блок держится правой кнопкой мыши. Shift больше не блокирует: на нём бег.")]
+    [SerializeField] private bool blockOnRightMouse = true;
 
     [Header("Block")]
     [Tooltip("Total block cone in degrees. 120 = 60 degrees to each side.")]
@@ -70,10 +70,7 @@ public class PlayerBlockController : MonoBehaviour, ICombatBlockable
 
     private bool IsBlockInputHeld()
     {
-        if (Keyboard.current != null && Keyboard.current[blockKey].isPressed)
-            return true;
-
-        return alsoRightMouse && Mouse.current != null && Mouse.current.rightButton.isPressed;
+        return blockOnRightMouse && Mouse.current != null && Mouse.current.rightButton.isPressed;
     }
 
     private void SetBlocking(bool value)
@@ -83,14 +80,8 @@ public class PlayerBlockController : MonoBehaviour, ICombatBlockable
         blocking = value;
         if (animator != null) animator.SetBool(BlockingParam, value);
 
-        if (value)
-        {
-            playerController.StopMovement();
-            return;
-        }
-
-        // Мёртвый игрок остаётся обездвиженным: движение вернёт респавн.
-        if (!playerHealth.IsDead) playerController.ResumeMovement();
+        // Движение при блоке не лочится жёстко: PlayerController сам снижает скорость
+        // и разрешает медленный стрейф, сохраняя стойку читаемой.
     }
 
     private void HandleDied()

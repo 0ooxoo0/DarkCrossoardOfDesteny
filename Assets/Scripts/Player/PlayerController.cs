@@ -7,11 +7,30 @@ using UnityEngine.InputSystem;
 public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 {
     [Header("Movement")]
-    [SerializeField] private float moveSpeed = 5f;
+    [Tooltip("Скорость шага: неполный наклон стика (аналоговая магнитуда ввода).")]
+    [SerializeField] private float walkSpeed = 1.5f;
+    [Tooltip("Скорость бега: полный ввод без спринта.")]
+    [SerializeField] private float runSpeed = 5f;
+    [Tooltip("Скорость спринта (Shift или нажатие левого стика).")]
+    [SerializeField] private float sprintSpeed = 7f;
+    [Tooltip("Разгон, м/с²: как быстро герой набирает скорость с места.")]
+    [SerializeField] private float acceleration = 14f;
+    [Tooltip("Торможение, м/с²: гасит скорость после отпускания ввода без рывка.")]
+    [SerializeField] private float deceleration = 18f;
     [SerializeField] private float rotationSpeed = 10f;
+
+    [Header("Sprint")]
+    [Tooltip("Клавиша спринта. Блок переехал на ПКМ, Shift свободен.")]
+    [SerializeField] private Key sprintKey = Key.LeftShift;
+    [SerializeField] private bool alsoGamepadSprint = true;
 
     [Header("Animation")]
     [SerializeField] private string speedParam = "Speed";
+    [Tooltip("Скорость в осях героя для направленной локомоции. Параметры появляются в контроллере аниматора.")]
+    [SerializeField] private string localVelocityXParam = "LocalVelX";
+    [SerializeField] private string localVelocityZParam = "LocalVelZ";
+    [Tooltip("Режим движения для аниматора: 0 — стоит, 1 — шаг, 2 — бег, 3 — спринт.")]
+    [SerializeField] private string moveModeParam = "MoveMode";
     [SerializeField] private string attackTrigger = "Attack";
     [SerializeField] private string comboTrigger = "Combo";
     [SerializeField] private string attackIndexParam = "AttackIndex";
@@ -79,6 +98,14 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     private bool isAttacking;
     private bool isDead;
     private float currentSpeed;
+    // Фактическая скорость с разгоном/торможением: ею двигаем и её же отдаём аниматору.
+    private float motionSpeed;
+    private Vector3 motionDirection;
+    private bool isSprinting;
+    private bool hasDirectionalLocomotion;
+    private int localVelocityXHash;
+    private int localVelocityZHash;
+    private int moveModeHash;
     private Vector3 lastMoveDirection;
     private bool comboQueued;
     private bool comboWindowOpen;
@@ -131,6 +158,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
             NavMeshAgent legacyAgent = GetComponent<NavMeshAgent>();
             animator = GetComponent<Animator>();
+            InitializeLocomotionParameters();
             mainCamera = Camera.main;
             controls = new PlayerControls();
             playerInteraction = GetComponent<PlayerInteraction>();
@@ -244,6 +272,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
     private void Update()
     {
+        PollSprintInput();
         PollDodgeInput();
         UpdateAttackState();
         UpdateJump();
@@ -256,11 +285,14 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     /// <summary>Текущая скорость как доля от максимума. Тесты проверяют остановку после смерти.</summary>
     internal float CurrentSpeedForTests => currentSpeed;
 
-    /// <summary>Текущая горизонтальная скорость, м/с: шаги и внешние наблюдатели.</summary>
-    public float PlanarSpeed => currentSpeed;
+    /// <summary>Текущая горизонтальная скорость с учётом разгона, м/с.</summary>
+    public float PlanarSpeed => motionSpeed;
 
-    /// <summary>Базовая скорость ходьбы: подход к луту и внешние системы.</summary>
-    public float MoveSpeed => moveSpeed;
+    /// <summary>Базовая скорость бега: подход к луту и внешние системы.</summary>
+    public float MoveSpeed => runSpeed;
+
+    /// <summary>Идёт ли спринт прямо сейчас.</summary>
+    public bool IsSprinting => isSprinting;
 
     /// <summary>Задаёт ввод движения. Тесты вызывают ту же логику, что и Input System.</summary>
     internal void SetMoveInputForTests(Vector2 input)
@@ -341,37 +373,101 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         // На время выбора гасим только их — WASD остаётся полностью рабочим.
         frameInput = suppressArrowMove ? WasdOnly() : moveInput;
 
+        bool blocking = blockController.IsBlocking;
+
         // Кувырок ведёт себя сам: WASD во время него не мешает.
-        if (isAttacking || isDead || isDodging || movementLocked || blockController.IsBlocking)
+        if (isAttacking || isDead || isDodging || movementLocked)
         {
             StopVelocity();
             return;
         }
 
-        if (frameInput == Vector2.zero)
+        if (frameInput.sqrMagnitude < 0.0001f)
         {
-            StopVelocity();
+            // Отпустили ввод: скорость гаснет по торможению, а не обрывается в ноль.
+            currentSpeed = 0f;
+            Coast();
             return;
         }
 
         Vector3 moveDirection = CameraRelativeDirection(frameInput);
-        currentSpeed = moveSpeed * Mathf.Clamp01(frameInput.magnitude);
         lastMoveDirection = moveDirection;
+        motionDirection = moveDirection;
+
+        float target = ResolveTargetSpeed(frameInput.magnitude);
+        // В блоке герой не спринтует и двигается медленно: стойка остаётся читаемой.
+        if (blocking)
+        {
+            target = Mathf.Min(target, walkSpeed * 0.75f);
+            isSprinting = false;
+        }
+
+        currentSpeed = target;
+        motionSpeed = Mathf.MoveTowards(motionSpeed, currentSpeed, acceleration * FrameDelta);
+        MoveStep(moveDirection, motionSpeed * FrameDelta);
+    }
+
+    /// <summary>
+    /// Движение по инерции после отпускания ввода: скорость падает по
+    /// <see cref="deceleration"/>, направление остаётся последним.
+    /// </summary>
+    private void Coast()
+    {
+        if (motionSpeed <= 0.001f)
+        {
+            motionSpeed = 0f;
+            return;
+        }
+
+        motionSpeed = Mathf.MoveTowards(motionSpeed, 0f, deceleration * FrameDelta);
+        if (motionSpeed <= 0.01f)
+        {
+            motionSpeed = 0f;
+            return;
+        }
+
+        Vector3 direction = motionDirection.sqrMagnitude > 0.0001f ? motionDirection : FlatForward();
+        MoveStep(direction, motionSpeed * FrameDelta);
+    }
+
+    /// <summary>Целевая скорость по магнитуде ввода: шаг при малом наклоне, бег, спринт.</summary>
+    private float ResolveTargetSpeed(float inputMagnitude)
+    {
+        float magnitude = Mathf.Clamp01(inputMagnitude);
+        if (magnitude < 0.05f) return 0f;
+
+        if (isSprinting) return Mathf.Max(magnitude, 0.5f) * sprintSpeed;
+        return Mathf.Lerp(walkSpeed, runSpeed, Mathf.InverseLerp(0.05f, 0.9f, magnitude));
+    }
+
+    /// <summary>Горизонтальный шаг: BaseMove, либо прямой сдвиг в сценах без него.</summary>
+    private void MoveStep(Vector3 direction, float distance)
+    {
+        if (distance <= 0f) return;
 
         if (mover != null)
         {
-            mover.Move(moveDirection, moveSpeed * Time.deltaTime);
+            mover.Move(direction, distance);
+            return;
         }
-        else
-        {
-            // Страховка для сцен без BaseMove: горизонтальный шаг без привязки к земле.
-            transform.position += moveDirection * (moveSpeed * Time.deltaTime);
-        }
+
+        // Страховка для сцен без BaseMove: горизонтальный шаг без привязки к земле.
+        transform.position += direction * distance;
+    }
+
+    /// <summary>
+    /// Дельта кадра. В EditMode <c>Time.deltaTime</c> может быть нулём,
+    /// иначе разгон с торможением не сдвинулись бы вообще.
+    /// </summary>
+    private static float FrameDelta
+    {
+        get { return Time.deltaTime > 0f ? Time.deltaTime : 1f / 60f; }
     }
 
     private void StopVelocity()
     {
         currentSpeed = 0f;
+        motionSpeed = 0f;
     }
 
     private void HandleRotation()
@@ -408,7 +504,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
             return;
         }
 
-        if (frameInput != Vector2.zero && currentSpeed > 0.1f)
+        if (frameInput != Vector2.zero && motionSpeed > 0.1f)
         {
             Vector3 moveDir = lastMoveDirection.sqrMagnitude > 0.0001f ? lastMoveDirection : transform.forward;
             Quaternion targetRotation = Quaternion.LookRotation(moveDir);
@@ -418,13 +514,66 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
     private void UpdateAnimation()
     {
-        float speed = isDead ? 0f : currentSpeed / Mathf.Max(0.1f, moveSpeed);
-        SetAnimationSpeed(Mathf.Clamp01(speed));
+        float normalized = isDead ? 0f : motionSpeed / Mathf.Max(0.1f, runSpeed);
+        SetAnimationSpeed(Mathf.Clamp01(normalized));
+        UpdateDirectionalLocomotion();
     }
 
     private void SetAnimationSpeed(float normalizedSpeed)
     {
         if (animator != null) animator.SetFloat(speedParam, normalizedSpeed);
+    }
+
+    /// <summary>
+    /// Направленная локомоция: скорость в осях героя. Пока контроллер аниматора
+    /// не знает LocalVelX/LocalVelZ, параметры не пишем — работает старый бленд.
+    /// </summary>
+    private void UpdateDirectionalLocomotion()
+    {
+        if (animator == null || !hasDirectionalLocomotion) return;
+
+        Vector3 worldVelocity = motionDirection * motionSpeed;
+        Vector3 local = transform.InverseTransformDirection(worldVelocity);
+
+        animator.SetFloat(localVelocityXHash, local.x);
+        animator.SetFloat(localVelocityZHash, local.z);
+        animator.SetInteger(moveModeHash, ResolveMoveMode());
+    }
+
+    /// <summary>Режим движения для аниматора: 0 — стоит, 1 — шаг, 2 — бег, 3 — спринт.</summary>
+    private int ResolveMoveMode()
+    {
+        if (motionSpeed < 0.15f) return 0;
+        if (isSprinting && motionSpeed > runSpeed) return 3;
+        if (motionSpeed > walkSpeed + 0.4f) return 2;
+        return 1;
+    }
+
+    /// <summary>
+    /// Проверяет, знает ли контроллер аниматора параметры направленной
+    /// локомоции: только тогда в аниматор уходит скорость в осях героя.
+    /// </summary>
+    private void InitializeLocomotionParameters()
+    {
+        hasDirectionalLocomotion =
+            HasParameter(localVelocityXParam) && HasParameter(localVelocityZParam);
+
+        localVelocityXHash = Animator.StringToHash(localVelocityXParam);
+        localVelocityZHash = Animator.StringToHash(localVelocityZParam);
+        moveModeHash = Animator.StringToHash(moveModeParam);
+    }
+
+    private bool HasParameter(string parameterName)
+    {
+        if (animator == null || string.IsNullOrEmpty(parameterName)) return false;
+
+        AnimatorControllerParameter[] parameters = animator.parameters;
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            if (parameters[i].name == parameterName) return true;
+        }
+
+        return false;
     }
 
     public void FaceTowards(Vector3 worldPoint, float duration)
@@ -867,13 +1016,12 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     public void StopMovement()
     {
         movementLocked = true;
-        currentSpeed = 0f;
+        StopVelocity();
     }
 
     public void ResumeMovement()
     {
         if (isDead) return;
-        if (blockController.IsBlocking) return;
         movementLocked = false;
     }
 
@@ -946,6 +1094,21 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
             pressed = Gamepad.current.buttonEast.wasPressedThisFrame;
 
         if (pressed) TryDodge();
+    }
+
+
+    /// <summary>
+    /// Спринт опрашивается напрямую, как уворот: Shift не требует отдельного
+    /// обработчика, а блок живёт на ПКМ.
+    /// </summary>
+    private void PollSprintInput()
+    {
+        bool held = Keyboard.current != null && sprintKey != Key.None && Keyboard.current[sprintKey].isPressed;
+
+        if (!held && alsoGamepadSprint && Gamepad.current != null)
+            held = Gamepad.current.leftStickButton.isPressed;
+
+        isSprinting = held;
     }
 
 
