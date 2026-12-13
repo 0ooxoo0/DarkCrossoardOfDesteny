@@ -19,16 +19,16 @@ public class SettingsManager : MonoBehaviour
 
     private void Start()
     {
-        // Загружаем сохранённый режим
+        // Р—Р°РіСЂСѓР¶Р°РµРј СЃРѕС…СЂР°РЅС‘РЅРЅС‹Р№ СЂРµР¶РёРј
         //int savedMode = PlayerPrefs.GetInt(CONTROL_MODE_KEY, (int)PlayerController.ControlMode.ClickToMove);
         //PlayerController.ControlMode mode = (PlayerController.ControlMode)savedMode;
         //playerController.SetControlMode(mode);
 
-        // Загружаем сохранённые переназначения клавиш
+        // Р—Р°РіСЂСѓР¶Р°РµРј СЃРѕС…СЂР°РЅС‘РЅРЅС‹Рµ РїРµСЂРµРЅР°Р·РЅР°С‡РµРЅРёСЏ РєР»Р°РІРёС€
         LoadBindings();
     }
 
-    // Вызывается из UI при выборе режима
+    // Р’С‹Р·С‹РІР°РµС‚СЃСЏ РёР· UI РїСЂРё РІС‹Р±РѕСЂРµ СЂРµР¶РёРјР°
     public void ChangeControlMode(int modeIndex)
     {
         //PlayerController.ControlMode mode = (PlayerController.ControlMode)modeIndex;
@@ -37,7 +37,7 @@ public class SettingsManager : MonoBehaviour
         PlayerPrefs.Save();
     }
 
-    // Сохраняем переопределения биндингов
+    // РЎРѕС…СЂР°РЅСЏРµРј РїРµСЂРµРѕРїСЂРµРґРµР»РµРЅРёСЏ Р±РёРЅРґРёРЅРіРѕРІ
     public void SaveBindings()
     {
         if (InputManager.Instance?.Controls != null)
@@ -49,7 +49,7 @@ public class SettingsManager : MonoBehaviour
         }
     }
 
-    // Загружаем переопределения биндингов
+    // Р—Р°РіСЂСѓР¶Р°РµРј РїРµСЂРµРѕРїСЂРµРґРµР»РµРЅРёСЏ Р±РёРЅРґРёРЅРіРѕРІ
     public void LoadBindings()
     {
         if (InputManager.Instance?.Controls != null && PlayerPrefs.HasKey("Bindings"))

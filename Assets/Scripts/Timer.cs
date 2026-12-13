@@ -2,27 +2,27 @@ using UnityEngine;
 using UnityEngine.Events;
 
 /// <summary>
-/// Простой универсальный таймер обратного отсчёта.
+/// РџСЂРѕСЃС‚РѕР№ СѓРЅРёРІРµСЂСЃР°Р»СЊРЅС‹Р№ С‚Р°Р№РјРµСЂ РѕР±СЂР°С‚РЅРѕРіРѕ РѕС‚СЃС‡С‘С‚Р°.
 /// </summary>
 public class Timer : MonoBehaviour
 {
-    [Header("Настройки таймера")]
-    [Tooltip("Время обратного отсчёта в секундах.")]
+    [Header("РќР°СЃС‚СЂРѕР№РєРё С‚Р°Р№РјРµСЂР°")]
+    [Tooltip("Р’СЂРµРјСЏ РѕР±СЂР°С‚РЅРѕРіРѕ РѕС‚СЃС‡С‘С‚Р° РІ СЃРµРєСѓРЅРґР°С….")]
     public float duration = 5f;
-    [Tooltip("ССлучайное число.")]
+    [Tooltip("РЎР»СѓС‡Р°Р№РЅРѕРµ С‡РёСЃР»Рѕ.")]
     public bool Rand = false;
     public Vector2 Change = new Vector2(0f, 5f);
 
-    [Tooltip("Запускать таймер автоматически при старте сцены.")]
+    [Tooltip("Р—Р°РїСѓСЃРєР°С‚СЊ С‚Р°Р№РјРµСЂ Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё РїСЂРё СЃС‚Р°СЂС‚Рµ СЃС†РµРЅС‹.")]
     public bool autoStart = true;
 
-    [Header("События")]
-    [Tooltip("Срабатывает, когда таймер достигает нуля.")]
+    [Header("РЎРѕР±С‹С‚РёСЏ")]
+    [Tooltip("РЎСЂР°Р±Р°С‚С‹РІР°РµС‚, РєРѕРіРґР° С‚Р°Р№РјРµСЂ РґРѕСЃС‚РёРіР°РµС‚ РЅСѓР»СЏ.")]
     public UnityEvent onComplete;
 
-    // Текущее оставшееся время
+    // РўРµРєСѓС‰РµРµ РѕСЃС‚Р°РІС€РµРµСЃСЏ РІСЂРµРјСЏ
     public float timer;
-    // Флаг активности таймера
+    // Р¤Р»Р°Рі Р°РєС‚РёРІРЅРѕСЃС‚Рё С‚Р°Р№РјРµСЂР°
     public bool isRunning;
 
     private void Start()
@@ -49,7 +49,7 @@ public class Timer : MonoBehaviour
     }
 
     /// <summary>
-    /// Запускает таймер с текущей длительностью.
+    /// Р—Р°РїСѓСЃРєР°РµС‚ С‚Р°Р№РјРµСЂ СЃ С‚РµРєСѓС‰РµР№ РґР»РёС‚РµР»СЊРЅРѕСЃС‚СЊСЋ.
     /// </summary>
     public void StartTimer()
     {
@@ -58,7 +58,7 @@ public class Timer : MonoBehaviour
     }
 
     /// <summary>
-    /// Запускает таймер с новой длительностью.
+    /// Р—Р°РїСѓСЃРєР°РµС‚ С‚Р°Р№РјРµСЂ СЃ РЅРѕРІРѕР№ РґР»РёС‚РµР»СЊРЅРѕСЃС‚СЊСЋ.
     /// </summary>
     public void StartTimer(float newDuration)
     {
@@ -67,7 +67,7 @@ public class Timer : MonoBehaviour
     }
 
     /// <summary>
-    /// Останавливает таймер (сбрасывает прогресс).
+    /// РћСЃС‚Р°РЅР°РІР»РёРІР°РµС‚ С‚Р°Р№РјРµСЂ (СЃР±СЂР°СЃС‹РІР°РµС‚ РїСЂРѕРіСЂРµСЃСЃ).
     /// </summary>
     public void StopTimer()
     {
@@ -76,7 +76,7 @@ public class Timer : MonoBehaviour
     }
 
     /// <summary>
-    /// Ставит таймер на паузу.
+    /// РЎС‚Р°РІРёС‚ С‚Р°Р№РјРµСЂ РЅР° РїР°СѓР·Сѓ.
     /// </summary>
     public void PauseTimer()
     {
@@ -84,7 +84,7 @@ public class Timer : MonoBehaviour
     }
 
     /// <summary>
-    /// Возобновляет работу таймера после паузы.
+    /// Р’РѕР·РѕР±РЅРѕРІР»СЏРµС‚ СЂР°Р±РѕС‚Сѓ С‚Р°Р№РјРµСЂР° РїРѕСЃР»Рµ РїР°СѓР·С‹.
     /// </summary>
     public void ResumeTimer()
     {
@@ -93,12 +93,12 @@ public class Timer : MonoBehaviour
     }
 
     /// <summary>
-    /// Возвращает оставшееся время в секундах.
+    /// Р’РѕР·РІСЂР°С‰Р°РµС‚ РѕСЃС‚Р°РІС€РµРµСЃСЏ РІСЂРµРјСЏ РІ СЃРµРєСѓРЅРґР°С….
     /// </summary>
     public float GetRemainingTime() => timer;
 
     /// <summary>
-    /// Возвращает true, если таймер активен.
+    /// Р’РѕР·РІСЂР°С‰Р°РµС‚ true, РµСЃР»Рё С‚Р°Р№РјРµСЂ Р°РєС‚РёРІРµРЅ.
     /// </summary>
     public bool IsRunning() => isRunning;
 }

@@ -4,7 +4,7 @@ public class Weapon : MonoBehaviour
 {
     [Header("Damage Settings")]
     [SerializeField] private float damage = 25f;
-    [SerializeField] private float attackCooldown = 0.5f; // ����������� �������� ����� ���������� ����� ������ �������
+    [SerializeField] private float attackCooldown = 0.5f; // минимальный интервал между нанесением урона одному объекту
     [SerializeField] private bool damageInteractables = false;
 
     private bool canDealDamage = true;
@@ -21,7 +21,7 @@ public class Weapon : MonoBehaviour
         if (hitboxCollider != null) hitboxCollider.enabled = active;
     }
 
-    // ���� ����� ���������� �� �������� (Animation Event) ��� ��������� ����������
+    // Этот метод вызывается из анимации (Animation Event) для активации коллайдера
     public void EnableCollider()
     {
         canDealDamage = true;
@@ -38,24 +38,24 @@ public class Weapon : MonoBehaviour
         if (!damageInteractables) return;
         if (!canDealDamage) return;
 
-        // ���������, ���� �� �� ������� ��������� IInteractable
+        // Проверяем, есть ли на объекте интерфейс IInteractable
         IInteractable interactable = other.GetComponent<IInteractable>();
         if (interactable != null)
         {
-            // ��������� ������� ��� �������������� ������������� ����� �� ���� �����
+            // Проверяем кулдаун для предотвращения многократного урона за один взмах
             if (Time.time - lastAttackTime < attackCooldown) return;
 
             lastAttackTime = Time.time;
             Vector3 hitPoint = other.ClosestPoint(transform.position);
             interactable.TakeDamage(damage, hitPoint);
 
-            // ����� � �������
-            Debug.Log($"<color=cyan>����� ������ {other.name} | ���: {interactable.GetResourceType()} | ����: {damage}</color>");
+            // Вывод в консоль
+            Debug.Log($"<color=cyan>Игрок ударил {other.name} | Тип: {interactable.GetResourceType()} | Урон: {damage}</color>");
 
-            // ������������� ����� ������� ������ �����, ���� � �.�.
+            // Дополнительно можно вызвать эффект удара, звук и т.д.
         }
     }
 
-    // ���� �����, ����� ���� ��������� ��� ������ ����� ���������� � ��������, ����� ������������ OnTriggerStay
-    // �� ����� ���������� ���������
+    // Если нужно, чтобы урон наносился при каждом кадре нахождения в триггере, можно использовать OnTriggerStay
+    // Но лучше ограничить кулдауном
 }

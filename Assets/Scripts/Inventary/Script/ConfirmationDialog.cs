@@ -31,10 +31,10 @@ public class ConfirmationDialog : MonoBehaviour
     {
         if (isInitialized) return;
 
-        // Находим компоненты если они не назначены в инспекторе
+        // РќР°С…РѕРґРёРј РєРѕРјРїРѕРЅРµРЅС‚С‹ РµСЃР»Рё РѕРЅРё РЅРµ РЅР°Р·РЅР°С‡РµРЅС‹ РІ РёРЅСЃРїРµРєС‚РѕСЂРµ
         if (dialogPanel == null)
         {
-            // Ищем дочернюю панель или используем сам объект
+            // РС‰РµРј РґРѕС‡РµСЂРЅСЋСЋ РїР°РЅРµР»СЊ РёР»Рё РёСЃРїРѕР»СЊР·СѓРµРј СЃР°Рј РѕР±СЉРµРєС‚
             Transform panelTransform = transform.Find("Panel");
             if (panelTransform != null)
                 dialogPanel = panelTransform.gameObject;
@@ -46,7 +46,7 @@ public class ConfirmationDialog : MonoBehaviour
         if (confirmButton == null) confirmButton = transform.Find("ConfirmButton")?.GetComponent<Button>();
         if (cancelButton == null) cancelButton = transform.Find("CancelButton")?.GetComponent<Button>();
 
-        // Настраиваем кнопки
+        // РќР°СЃС‚СЂР°РёРІР°РµРј РєРЅРѕРїРєРё
         if (confirmButton != null)
         {
             confirmButton.onClick.RemoveAllListeners();
@@ -60,12 +60,12 @@ public class ConfirmationDialog : MonoBehaviour
         }
 
 
-        // Получаем или добавляем CanvasGroup
+        // РџРѕР»СѓС‡Р°РµРј РёР»Рё РґРѕР±Р°РІР»СЏРµРј CanvasGroup
         canvasGroup = GetComponent<CanvasGroup>();
         if (canvasGroup == null)
             canvasGroup = gameObject.AddComponent<CanvasGroup>();
 
-        // Гарантируем, что диалог скрыт при старте
+        // Р“Р°СЂР°РЅС‚РёСЂСѓРµРј, С‡С‚Рѕ РґРёР°Р»РѕРі СЃРєСЂС‹С‚ РїСЂРё СЃС‚Р°СЂС‚Рµ
         HideImmediate();
 
         isInitialized = true;
@@ -73,7 +73,7 @@ public class ConfirmationDialog : MonoBehaviour
 
     private void Start()
     {
-        // Дополнительная проверка в Start
+        // Р”РѕРїРѕР»РЅРёС‚РµР»СЊРЅР°СЏ РїСЂРѕРІРµСЂРєР° РІ Start
         if (dialogPanel != null && dialogPanel.activeSelf)
         {
             HideImmediate();
@@ -82,39 +82,39 @@ public class ConfirmationDialog : MonoBehaviour
 
     public void Show(string title, string message, Action confirmAction, Action cancelAction = null)
     {
-        Initialize(); // Убедимся, что инициализирован
+        Initialize(); // РЈР±РµРґРёРјСЃСЏ, С‡С‚Рѕ РёРЅРёС†РёР°Р»РёР·РёСЂРѕРІР°РЅ
 
-        // Устанавливаем текст
+        // РЈСЃС‚Р°РЅР°РІР»РёРІР°РµРј С‚РµРєСЃС‚
         //if (titleText != null) titleText.text = title;
         if (messageText != null) messageText.text = message;
 
-        // Сохраняем колбэки
+        // РЎРѕС…СЂР°РЅСЏРµРј РєРѕР»Р±СЌРєРё
         onConfirm = confirmAction;
         onCancel = cancelAction;
 
-        // Активируем диалог
+        // РђРєС‚РёРІРёСЂСѓРµРј РґРёР°Р»РѕРі
         if (dialogPanel != null)
         {
-            Debug.Log("DialogPanel активировалась");
+            Debug.Log("DialogPanel Р°РєС‚РёРІРёСЂРѕРІР°Р»Р°СЃСЊ");
             dialogPanel.SetActive(true);
         }
         else
         {
-            Debug.Log("DialogPanel неактивировалась, dialogPanel == Null");
+            Debug.Log("DialogPanel РЅРµР°РєС‚РёРІРёСЂРѕРІР°Р»Р°СЃСЊ, dialogPanel == Null");
         }
             gameObject.SetActive(true);
 
-        // Включаем интерактивность
+        // Р’РєР»СЋС‡Р°РµРј РёРЅС‚РµСЂР°РєС‚РёРІРЅРѕСЃС‚СЊ
         canvasGroup.alpha = 1f;
         canvasGroup.interactable = true;
         canvasGroup.blocksRaycasts = true;
 
         Debug.Log("Alpha == " + canvasGroup.alpha);
 
-        // Поднимаем на верхний слой
+        // РџРѕРґРЅРёРјР°РµРј РЅР° РІРµСЂС…РЅРёР№ СЃР»РѕР№
         transform.SetAsLastSibling();
 
-        // Воспроизводим звук открытия
+        // Р’РѕСЃРїСЂРѕРёР·РІРѕРґРёРј Р·РІСѓРє РѕС‚РєСЂС‹С‚РёСЏ
         SoundManager.Instance.PlaySound(openSound);
 
         Debug.Log("ConfirmationDialog shown: " + message);
@@ -124,7 +124,7 @@ public class ConfirmationDialog : MonoBehaviour
     {
         Debug.Log("ConfirmationDialog confirmed");
 
-        // Воспроизводим звук подтверждения
+        // Р’РѕСЃРїСЂРѕРёР·РІРѕРґРёРј Р·РІСѓРє РїРѕРґС‚РІРµСЂР¶РґРµРЅРёСЏ
 
         SoundManager.Instance.PlaySound(confirmSound);
 
@@ -136,7 +136,7 @@ public class ConfirmationDialog : MonoBehaviour
     {
         Debug.Log("ConfirmationDialog cancelled");
 
-        // Воспроизводим звук отмены
+        // Р’РѕСЃРїСЂРѕРёР·РІРѕРґРёРј Р·РІСѓРє РѕС‚РјРµРЅС‹
         SoundManager.Instance.PlaySound(cancelSound);
 
         onCancel?.Invoke();
@@ -147,25 +147,25 @@ public class ConfirmationDialog : MonoBehaviour
     private void Hide()
     {
         Debug.Log("Hide");
-        // Отключаем интерактивность
+        // РћС‚РєР»СЋС‡Р°РµРј РёРЅС‚РµСЂР°РєС‚РёРІРЅРѕСЃС‚СЊ
         canvasGroup.alpha = 0f;
         canvasGroup.interactable = false;
         canvasGroup.blocksRaycasts = false;
 
-        // Деактивируем объекты
+        // Р”РµР°РєС‚РёРІРёСЂСѓРµРј РѕР±СЉРµРєС‚С‹
         //if (dialogPanel != null)
             //dialogPanel.SetActive(false);
 
         //gameObject.SetActive(false);
 
-        // Очищаем колбэки
+        // РћС‡РёС‰Р°РµРј РєРѕР»Р±СЌРєРё
         onConfirm = null;
         onCancel = null;
     }
 
     private void HideImmediate()
     {
-        // Немедленное скрытие без анимации
+        // РќРµРјРµРґР»РµРЅРЅРѕРµ СЃРєСЂС‹С‚РёРµ Р±РµР· Р°РЅРёРјР°С†РёРё
         if (canvasGroup != null)
         {
             Debug.Log("Hide1");
@@ -183,13 +183,13 @@ public class ConfirmationDialog : MonoBehaviour
         onCancel = null;
     }
 
-    // Для закрытия по клику на фон
+    // Р”Р»СЏ Р·Р°РєСЂС‹С‚РёСЏ РїРѕ РєР»РёРєСѓ РЅР° С„РѕРЅ
     public void OnBackgroundClick()
     {
         OnCancel();
     }
 
-    // Статический метод для легкого доступа
+    // РЎС‚Р°С‚РёС‡РµСЃРєРёР№ РјРµС‚РѕРґ РґР»СЏ Р»РµРіРєРѕРіРѕ РґРѕСЃС‚СѓРїР°
     private static ConfirmationDialog instance;
     public static ConfirmationDialog Instance
     {
@@ -207,7 +207,7 @@ public class ConfirmationDialog : MonoBehaviour
         }
     }
 
-    // Статический метод для показа диалога
+    // РЎС‚Р°С‚РёС‡РµСЃРєРёР№ РјРµС‚РѕРґ РґР»СЏ РїРѕРєР°Р·Р° РґРёР°Р»РѕРіР°
     public static void ShowDialog(string title, string message, Action confirmAction, Action cancelAction = null)
     {
         if (Instance != null)
@@ -217,7 +217,7 @@ public class ConfirmationDialog : MonoBehaviour
         else
         {
             Debug.LogError("Cannot show dialog - ConfirmationDialog instance not found!");
-            // Резервный вариант - сразу подтверждаем
+            // Р РµР·РµСЂРІРЅС‹Р№ РІР°СЂРёР°РЅС‚ - СЃСЂР°Р·Сѓ РїРѕРґС‚РІРµСЂР¶РґР°РµРј
             confirmAction?.Invoke();
         }
     }

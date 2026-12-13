@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Перечисление типов интерактивных объектов
+// РџРµСЂРµС‡РёСЃР»РµРЅРёРµ С‚РёРїРѕРІ РёРЅС‚РµСЂР°РєС‚РёРІРЅС‹С… РѕР±СЉРµРєС‚РѕРІ
 public enum ResourceType
 {
     Tree,
@@ -10,23 +10,23 @@ public enum ResourceType
     Enemy
 }
 
-// Статический класс для управления дропом
+// РЎС‚Р°С‚РёС‡РµСЃРєРёР№ РєР»Р°СЃСЃ РґР»СЏ СѓРїСЂР°РІР»РµРЅРёСЏ РґСЂРѕРїРѕРј
 public static class DropManager
 {
-    // Класс для описания возможного дропа с вероятностью
+    // РљР»Р°СЃСЃ РґР»СЏ РѕРїРёСЃР°РЅРёСЏ РІРѕР·РјРѕР¶РЅРѕРіРѕ РґСЂРѕРїР° СЃ РІРµСЂРѕСЏС‚РЅРѕСЃС‚СЊСЋ
     [System.Serializable]
     public class DropChance
     {
-        public GameObject itemPrefab; // Префаб выпадающего предмета
-        [Range(0f, 1f)] public float chance; // Вероятность выпадения (0..1)
-        public int minLevel = 1; // Минимальный уровень для этого дропа
-        public int maxLevel = 99; // Максимальный уровень
+        public GameObject itemPrefab; // РџСЂРµС„Р°Р± РІС‹РїР°РґР°СЋС‰РµРіРѕ РїСЂРµРґРјРµС‚Р°
+        [Range(0f, 1f)] public float chance; // Р’РµСЂРѕСЏС‚РЅРѕСЃС‚СЊ РІС‹РїР°РґРµРЅРёСЏ (0..1)
+        public int minLevel = 1; // РњРёРЅРёРјР°Р»СЊРЅС‹Р№ СѓСЂРѕРІРµРЅСЊ РґР»СЏ СЌС‚РѕРіРѕ РґСЂРѕРїР°
+        public int maxLevel = 99; // РњР°РєСЃРёРјР°Р»СЊРЅС‹Р№ СѓСЂРѕРІРµРЅСЊ
     }
 
-    // Таблицы дропа для разных типов ресурсов
+    // РўР°Р±Р»РёС†С‹ РґСЂРѕРїР° РґР»СЏ СЂР°Р·РЅС‹С… С‚РёРїРѕРІ СЂРµСЃСѓСЂСЃРѕРІ
     private static Dictionary<ResourceType, List<DropChance>> dropTables = new Dictionary<ResourceType, List<DropChance>>();
 
-    // Инициализация таблиц (вызвать из любого места, например, в Awake GameManager)
+    // РРЅРёС†РёР°Р»РёР·Р°С†РёСЏ С‚Р°Р±Р»РёС† (РІС‹Р·РІР°С‚СЊ РёР· Р»СЋР±РѕРіРѕ РјРµСЃС‚Р°, РЅР°РїСЂРёРјРµСЂ, РІ Awake GameManager)
     public static void InitializeDropTables(List<DropChance> treeDrops, List<DropChance> stoneDrops, List<DropChance> crateDrops, List<DropChance> enemyDrops)
     {
         dropTables[ResourceType.Tree] = treeDrops;
@@ -35,7 +35,7 @@ public static class DropManager
         dropTables[ResourceType.Enemy] = enemyDrops;
     }
 
-    // Основной метод: возвращает префаб предмета, который должен выпасть
+    // РћСЃРЅРѕРІРЅРѕР№ РјРµС‚РѕРґ: РІРѕР·РІСЂР°С‰Р°РµС‚ РїСЂРµС„Р°Р± РїСЂРµРґРјРµС‚Р°, РєРѕС‚РѕСЂС‹Р№ РґРѕР»Р¶РµРЅ РІС‹РїР°СЃС‚СЊ
     public static GameObject GetDropItem(ResourceType type, int level)
     {
         if (!dropTables.ContainsKey(type))
@@ -53,7 +53,7 @@ public static class DropManager
             return null;
         }
 
-        // Суммируем вероятности для нормализации (на случай если сумма != 1)
+        // РЎСѓРјРјРёСЂСѓРµРј РІРµСЂРѕСЏС‚РЅРѕСЃС‚Рё РґР»СЏ РЅРѕСЂРјР°Р»РёР·Р°С†РёРё (РЅР° СЃР»СѓС‡Р°Р№ РµСЃР»Рё СЃСѓРјРјР° != 1)
         float totalChance = 0f;
         foreach (var drop in validDrops)
             totalChance += drop.chance;
@@ -68,7 +68,7 @@ public static class DropManager
                 return drop.itemPrefab;
         }
 
-        // На всякий случай возвращаем первый
+        // РќР° РІСЃСЏРєРёР№ СЃР»СѓС‡Р°Р№ РІРѕР·РІСЂР°С‰Р°РµРј РїРµСЂРІС‹Р№
         return validDrops[0].itemPrefab;
     }
 }

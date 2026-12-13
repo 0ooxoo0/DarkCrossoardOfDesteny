@@ -15,29 +15,29 @@ public class BazeCharacterRotation : MonoBehaviour
     [SerializeField] private LayerMask obstacleLayer = -1;
 
     [Header("References")]
-    [SerializeField] private Transform target; // Цель (персонаж)
-    [SerializeField] private Transform cameraTransform; // Трансформ камеры
+    [SerializeField] private Transform target; // Р¦РµР»СЊ (РїРµСЂСЃРѕРЅР°Р¶)
+    [SerializeField] private Transform cameraTransform; // РўСЂР°РЅСЃС„РѕСЂРј РєР°РјРµСЂС‹
 
-    // Углы вращения
+    // РЈРіР»С‹ РІСЂР°С‰РµРЅРёСЏ
     private float currentHorizontalAngle = 0f;
     private float currentVerticalAngle = 30f;
 
-    // Плавное движение
+    // РџР»Р°РІРЅРѕРµ РґРІРёР¶РµРЅРёРµ
     private Vector3 currentCameraPosition;
     private Vector3 cameraVelocity = Vector3.zero;
 
     void Start()
     {
-        // Настройка курсора
+        // РќР°СЃС‚СЂРѕР№РєР° РєСѓСЂСЃРѕСЂР°
         //MenuSystem.Instance.moustrue();
 
-        // Инициализация позиции камеры
+        // РРЅРёС†РёР°Р»РёР·Р°С†РёСЏ РїРѕР·РёС†РёРё РєР°РјРµСЂС‹
         if (cameraTransform != null)
         {
             currentCameraPosition = cameraTransform.position;
         }
 
-        // Автоматическое назначение цели, если не задано
+        // РђРІС‚РѕРјР°С‚РёС‡РµСЃРєРѕРµ РЅР°Р·РЅР°С‡РµРЅРёРµ С†РµР»Рё, РµСЃР»Рё РЅРµ Р·Р°РґР°РЅРѕ
         if (target == null)
         {
             target = transform.parent;
@@ -48,22 +48,22 @@ public class BazeCharacterRotation : MonoBehaviour
     {
         if (target == null || cameraTransform == null) return;
 
-        // Получение ввода мыши
+        // РџРѕР»СѓС‡РµРЅРёРµ РІРІРѕРґР° РјС‹С€Рё
         float mouseX = Input.GetAxis("Mouse X");
         float mouseY = Input.GetAxis("Mouse Y");
 
-        // Обновление углов
+        // РћР±РЅРѕРІР»РµРЅРёРµ СѓРіР»РѕРІ
         currentHorizontalAngle += mouseX * sensitivity;
         currentVerticalAngle -= mouseY * sensitivity;
         currentVerticalAngle = Mathf.Clamp(currentVerticalAngle, minVerticalAngle, maxVerticalAngle);
 
-        // Расчет идеальной позиции камеры
+        // Р Р°СЃС‡РµС‚ РёРґРµР°Р»СЊРЅРѕР№ РїРѕР·РёС†РёРё РєР°РјРµСЂС‹
         Vector3 idealCameraPosition = CalculateCameraPosition();
 
-        // Проверка на препятствия
+        // РџСЂРѕРІРµСЂРєР° РЅР° РїСЂРµРїСЏС‚СЃС‚РІРёСЏ
         Vector3 finalCameraPosition = idealCameraPosition;
 
-        // Плавное перемещение камеры
+        // РџР»Р°РІРЅРѕРµ РїРµСЂРµРјРµС‰РµРЅРёРµ РєР°РјРµСЂС‹
         currentCameraPosition = Vector3.SmoothDamp(
             currentCameraPosition,
             finalCameraPosition,
@@ -71,25 +71,25 @@ public class BazeCharacterRotation : MonoBehaviour
             smoothTime * Time.deltaTime
         );
 
-        // Применение позиции и поворота
+        // РџСЂРёРјРµРЅРµРЅРёРµ РїРѕР·РёС†РёРё Рё РїРѕРІРѕСЂРѕС‚Р°
         cameraTransform.position = currentCameraPosition;
-        cameraTransform.LookAt(target.position + offset); // Смотрим на уровень головы
+        cameraTransform.LookAt(target.position + offset); // РЎРјРѕС‚СЂРёРј РЅР° СѓСЂРѕРІРµРЅСЊ РіРѕР»РѕРІС‹
     }
 
     Vector3 CalculateCameraPosition()
     {
         if (target == null) return transform.position;
 
-        // Преобразуем углы в направление
+        // РџСЂРµРѕР±СЂР°Р·СѓРµРј СѓРіР»С‹ РІ РЅР°РїСЂР°РІР»РµРЅРёРµ
         float horizontalRad = currentHorizontalAngle * Mathf.Deg2Rad;
         float verticalRad = currentVerticalAngle * Mathf.Deg2Rad;
 
-        // Расчет позиции камеры в сферических координатах
+        // Р Р°СЃС‡РµС‚ РїРѕР·РёС†РёРё РєР°РјРµСЂС‹ РІ СЃС„РµСЂРёС‡РµСЃРєРёС… РєРѕРѕСЂРґРёРЅР°С‚Р°С…
         float x = cameraDistance * Mathf.Cos(verticalRad) * Mathf.Sin(horizontalRad);
         float y = cameraDistance * Mathf.Sin(verticalRad);
         float z = cameraDistance * Mathf.Cos(verticalRad) * Mathf.Cos(horizontalRad);
 
-        return target.position + new Vector3(x, y + 1.5f, z); // 1.5f - высота от земли
+        return target.position + new Vector3(x, y + 1.5f, z); // 1.5f - РІС‹СЃРѕС‚Р° РѕС‚ Р·РµРјР»Рё
     }
 
     Vector3 AvoidObstacles(Vector3 targetPosition)
@@ -99,7 +99,7 @@ public class BazeCharacterRotation : MonoBehaviour
         Vector3 direction = targetPosition - target.position;
         float distance = direction.magnitude;
 
-        // Проверяем, нет ли препятствий между камерой и персонажем
+        // РџСЂРѕРІРµСЂСЏРµРј, РЅРµС‚ Р»Рё РїСЂРµРїСЏС‚СЃС‚РІРёР№ РјРµР¶РґСѓ РєР°РјРµСЂРѕР№ Рё РїРµСЂСЃРѕРЅР°Р¶РµРј
         RaycastHit hit;
         if (Physics.SphereCast(
             target.position + offset,
@@ -109,10 +109,10 @@ public class BazeCharacterRotation : MonoBehaviour
             distance,
             obstacleLayer))
         {
-            // Если попали во что-то, кроме самого персонажа
+            // Р•СЃР»Рё РїРѕРїР°Р»Рё РІРѕ С‡С‚Рѕ-С‚Рѕ, РєСЂРѕРјРµ СЃР°РјРѕРіРѕ РїРµСЂСЃРѕРЅР°Р¶Р°
             if (hit.collider.transform != target && !hit.collider.transform.IsChildOf(target))
             {
-                // Возвращаем точку перед препятствием
+                // Р’РѕР·РІСЂР°С‰Р°РµРј С‚РѕС‡РєСѓ РїРµСЂРµРґ РїСЂРµРїСЏС‚СЃС‚РІРёРµРј
                 return hit.point - direction.normalized * 0.9f;
             }
         }

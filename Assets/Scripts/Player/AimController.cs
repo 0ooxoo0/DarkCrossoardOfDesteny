@@ -7,7 +7,7 @@ public class AimController : MonoBehaviour
     [SerializeField] private Transform playerTransform;
     [SerializeField] private float distanceFromPlayer = 2f;
     [SerializeField] private float rotationSpeed = 10f;
-    [SerializeField] private bool useMouse = true; // если true — мышка управляет aimTarget
+    [SerializeField] private bool useMouse = true; // РµСЃР»Рё true вЂ” РјС‹С€РєР° СѓРїСЂР°РІР»СЏРµС‚ aimTarget
 
     private Camera mainCamera;
     private PlayerControls controls;
@@ -45,7 +45,7 @@ public class AimController : MonoBehaviour
 
         if (useMouse)
         {
-            // Направление от игрока к точке под мышкой
+            // РќР°РїСЂР°РІР»РµРЅРёРµ РѕС‚ РёРіСЂРѕРєР° Рє С‚РѕС‡РєРµ РїРѕРґ РјС‹С€РєРѕР№
             Ray ray = mainCamera.ScreenPointToRay(Mouse.current.position.ReadValue());
             Plane groundPlane = new Plane(Vector3.up, playerTransform.position);
             if (groundPlane.Raycast(ray, out float enter))
@@ -57,7 +57,7 @@ public class AimController : MonoBehaviour
         }
         else
         {
-            // Управление стиком
+            // РЈРїСЂР°РІР»РµРЅРёРµ СЃС‚РёРєРѕРј
             if (lookInput.sqrMagnitude > 0.1f)
             {
                 Vector3 right = mainCamera.transform.right;
@@ -67,7 +67,7 @@ public class AimController : MonoBehaviour
             }
         }
 
-        // Плавное перемещение AimTarget
+        // РџР»Р°РІРЅРѕРµ РїРµСЂРµРјРµС‰РµРЅРёРµ AimTarget
         transform.position = Vector3.Lerp(transform.position, targetPosition, Time.deltaTime * rotationSpeed);
     }
 

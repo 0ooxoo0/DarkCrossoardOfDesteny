@@ -3,21 +3,21 @@ using UnityEngine.UI;
 
 public class HealthBar : MonoBehaviour
 {
-    [Header("UI элементы")]
+    [Header("UI СЌР»РµРјРµРЅС‚С‹")]
     [SerializeField] private Slider healthSlider;
     [SerializeField] private Image fillImage;
     [SerializeField] private CanvasGroup canvasGroup;
 
-    [Header("Настройки отображения")]
-    [SerializeField] private float hideDelay = 3f; // Через сколько секунд скрыть после последнего урона
-    [SerializeField] private float fadeSpeed = 2f; // Скорость исчезновения
+    [Header("РќР°СЃС‚СЂРѕР№РєРё РѕС‚РѕР±СЂР°Р¶РµРЅРёСЏ")]
+    [SerializeField] private float hideDelay = 3f; // Р§РµСЂРµР· СЃРєРѕР»СЊРєРѕ СЃРµРєСѓРЅРґ СЃРєСЂС‹С‚СЊ РїРѕСЃР»Рµ РїРѕСЃР»РµРґРЅРµРіРѕ СѓСЂРѕРЅР°
+    [SerializeField] private float fadeSpeed = 2f; // РЎРєРѕСЂРѕСЃС‚СЊ РёСЃС‡РµР·РЅРѕРІРµРЅРёСЏ
 
-    private Transform target; // За кем следить (враг или объект)
+    private Transform target; // Р—Р° РєРµРј СЃР»РµРґРёС‚СЊ (РІСЂР°Рі РёР»Рё РѕР±СЉРµРєС‚)
     private float lastDamageTime;
     private bool isVisible = false;
     private Camera mainCamera;
 
-    // Инициализация (вызывается объектом, которому принадлежит HealthBar)
+    // РРЅРёС†РёР°Р»РёР·Р°С†РёСЏ (РІС‹Р·С‹РІР°РµС‚СЃСЏ РѕР±СЉРµРєС‚РѕРј, РєРѕС‚РѕСЂРѕРјСѓ РїСЂРёРЅР°РґР»РµР¶РёС‚ HealthBar)
     public void Initialize(Transform followTarget, float maxHealth)
     {
         target = followTarget;
@@ -25,12 +25,12 @@ public class HealthBar : MonoBehaviour
         healthSlider.value = maxHealth;
         mainCamera = Camera.main;
 
-        // Изначально скрыт
+        // РР·РЅР°С‡Р°Р»СЊРЅРѕ СЃРєСЂС‹С‚
         canvasGroup.alpha = 0f;
         isVisible = false;
     }
 
-    // Вызывается при получении урона владельцем
+    // Р’С‹Р·С‹РІР°РµС‚СЃСЏ РїСЂРё РїРѕР»СѓС‡РµРЅРёРё СѓСЂРѕРЅР° РІР»Р°РґРµР»СЊС†РµРј
     public void UpdateHealth(float currentHealth)
     {
         healthSlider.value = currentHealth;
@@ -51,11 +51,11 @@ public class HealthBar : MonoBehaviour
             return;
         }
 
-        // Следуем за целью (World Space Canvas)
-        transform.position = target.position + Vector3.up * 2f; // Поднять над объектом
-        transform.rotation = mainCamera.transform.rotation; // Всегда лицом к камере
+        // РЎР»РµРґСѓРµРј Р·Р° С†РµР»СЊСЋ (World Space Canvas)
+        transform.position = target.position + Vector3.up * 2f; // РџРѕРґРЅСЏС‚СЊ РЅР°Рґ РѕР±СЉРµРєС‚РѕРј
+        transform.rotation = mainCamera.transform.rotation; // Р’СЃРµРіРґР° Р»РёС†РѕРј Рє РєР°РјРµСЂРµ
 
-        // Автоматическое скрытие через hideDelay
+        // РђРІС‚РѕРјР°С‚РёС‡РµСЃРєРѕРµ СЃРєСЂС‹С‚РёРµ С‡РµСЂРµР· hideDelay
         if (isVisible && Time.time > lastDamageTime + hideDelay)
         {
             canvasGroup.alpha -= fadeSpeed * Time.deltaTime;
@@ -67,7 +67,7 @@ public class HealthBar : MonoBehaviour
         }
     }
 
-    // Для ручного скрытия (например, при смерти)
+    // Р”Р»СЏ СЂСѓС‡РЅРѕРіРѕ СЃРєСЂС‹С‚РёСЏ (РЅР°РїСЂРёРјРµСЂ, РїСЂРё СЃРјРµСЂС‚Рё)
     public void Hide()
     {
         isVisible = false;

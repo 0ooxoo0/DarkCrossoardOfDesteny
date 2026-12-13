@@ -3,7 +3,7 @@ using UnityEngine;
 
 public class GameManager : MonoBehaviour
 {
-    [Header("Таблицы дропа")]
+    [Header("РўР°Р±Р»РёС†С‹ РґСЂРѕРїР°")]
     [SerializeField] private List<DropManager.DropChance> treeDrops;
     [SerializeField] private List<DropManager.DropChance> stoneDrops;
     [SerializeField] private List<DropManager.DropChance> crateDrops;
