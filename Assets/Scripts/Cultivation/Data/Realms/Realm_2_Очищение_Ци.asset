@@ -21,7 +21,7 @@ MonoBehaviour:
   stagesCount: 3
   qiBonusPerStage: 25
   hpBonusPerStage: 15
-  regenBonusPerStage: 1
+  regenBonusPerStage: 0.55
   requiredComprehension: 3
   requiredMaterials:
   - herb.spirit

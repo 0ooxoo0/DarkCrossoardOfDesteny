@@ -8,7 +8,8 @@ using UnityEngine;
 [RequireComponent(typeof(SphereCollider), typeof(Rigidbody))]
 public class MagicProjectile : MonoBehaviour
 {
-    private static readonly Collider[] HomingBuffer = new Collider[16];
+    private static readonly Collider[] HomingBuffer = new Collider[32];
+    private const float HomingScanInterval = 1.5f;
 
     private Vector3 target;
     private float speed;
@@ -23,6 +24,9 @@ public class MagicProjectile : MonoBehaviour
     private float elapsed;
     private bool fired;
     private bool configured;
+    private Collider homingTarget;
+    private CombatTeam ownerTeam = CombatTeam.Neutral;
+    private float nextHomingScan;
 
     /// <summary>Настройка снаряда перед первым кадром полёта.</summary>
     public void Configure(Vector3 aimPoint, float projectileSpeed, float life, float damageRadius,
@@ -39,6 +43,12 @@ public class MagicProjectile : MonoBehaviour
         targetLayers = layers;
         impactPrefab = impact;
         homing = useHoming;
+
+        if (ownerRoot != null)
+        {
+            var ownerDamageable = ownerRoot.GetComponentInParent<IDamageable>();
+            ownerTeam = ownerDamageable != null ? ownerDamageable.Team : CombatTeam.Neutral;
+        }
 
         var sphere = GetComponent<SphereCollider>();
         if (sphere == null) sphere = gameObject.AddComponent<SphereCollider>();
@@ -67,7 +77,20 @@ public class MagicProjectile : MonoBehaviour
 
         elapsed += Time.deltaTime;
 
-        if (homing) target = ResolveHomingTarget();
+        if (homing)
+        {
+            // Перезахват цели не чаще раза в 1.5 с: иначе снаряд «липнет» и дрожит между врагами.
+            if (Time.time >= nextHomingScan)
+            {
+                nextHomingScan = Time.time + HomingScanInterval;
+                Collider acquired = FindHomingTarget();
+                if (acquired != null) homingTarget = acquired;
+            }
+
+            if (IsTargetAlive(homingTarget))
+                target = homingTarget.bounds.center;
+            // Цель умерла — летим в последнюю точку, как обычный снаряд.
+        }
 
         Vector3 position = transform.position;
         Vector3 next = Vector3.MoveTowards(position, target, speed * Time.deltaTime);
@@ -80,15 +103,18 @@ public class MagicProjectile : MonoBehaviour
         if (reached || (lifetime > 0f && elapsed >= lifetime)) Explode();
     }
 
-    /// <summary>Ближайшая цель по слоям урона — только для homing. Иначе фиксированная точка прицела.</summary>
-    private Vector3 ResolveHomingTarget()
+    /// <summary>
+    /// Ближайшая живая цель по слоям урона — только для homing.
+    /// Своих, трупы, объекты без IDamageable и цели за стеной не захватываем.
+    /// </summary>
+    private Collider FindHomingTarget()
     {
-        // NonAlloc: homing ищет цель каждый кадр, аллокации здесь недопустимы.
+        // NonAlloc: homing ищет цель раз в 1.5 с, аллокации здесь недопустимы.
         int count = Physics.OverlapSphereNonAlloc(transform.position, Mathf.Max(6f, radius * 3f),
             HomingBuffer, targetLayers, QueryTriggerInteraction.Ignore);
 
         float best = float.MaxValue;
-        Vector3 point = target;
+        Collider bestTarget = null;
 
         for (int i = 0; i < count; i++)
         {
@@ -98,15 +124,47 @@ public class MagicProjectile : MonoBehaviour
 
             IDamageable victim = hit.GetComponentInParent<IDamageable>();
             if (victim == null || victim.IsDead) continue;
+            if (ownerTeam != CombatTeam.Neutral && victim.Team == ownerTeam) continue;
 
             float distance = (hit.bounds.center - transform.position).sqrMagnitude;
             if (distance >= best) continue;
+            if (!HasLineOfSight(hit)) continue;
 
             best = distance;
-            point = hit.bounds.center;
+            bestTarget = hit;
         }
 
-        return point;
+        return bestTarget;
+    }
+
+    private static bool IsTargetAlive(Collider targetCollider)
+    {
+        if (targetCollider == null) return false;
+
+        // Цель могла умереть между сканами — тогда снаряд летит в последнюю точку.
+        var victim = targetCollider.GetComponentInParent<IDamageable>();
+        return victim != null && !victim.IsDead;
+    }
+
+    /// <summary>Луч от снаряда к цели не должен упираться в геометрию; другой получатель урона — не стена.</summary>
+    private bool HasLineOfSight(Collider candidate)
+    {
+        Vector3 origin = transform.position;
+        Vector3 destination = candidate.bounds.center;
+        Vector3 direction = destination - origin;
+        float distance = direction.magnitude;
+        if (distance <= 0.05f) return true;
+
+        if (!Physics.Raycast(origin, direction / distance, out RaycastHit hit, distance, ~0,
+                QueryTriggerInteraction.Ignore))
+        {
+            return true;
+        }
+
+        if (hit.collider == candidate) return true;
+        if (hit.collider.transform.root == candidate.transform.root) return true;
+
+        return hit.collider.GetComponentInParent<IDamageable>() != null;
     }
 
     /// <summary>Вспышка попадания, временная зона урона с CombatHitbox, затем самоуничтожение.</summary>

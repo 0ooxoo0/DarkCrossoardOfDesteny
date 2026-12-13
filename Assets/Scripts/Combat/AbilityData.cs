@@ -29,6 +29,8 @@ public class AbilityData : ScriptableObject
     [Header("Behaviour")]
     public AbilityType type;
     public float cooldown = 1f;
+    [Tooltip("Удлинение КД за силу. 0 — КД не зависит от power. Формула: cooldown * (1 + scale * power / 50).")]
+    [Range(0f, 2f)] public float cooldownPowerScale = 0f;
     public GameObject vfxPrefab;
     public AnimationClip castAnimation;
     public WeaponType requiredWeapon = WeaponType.Any;
@@ -83,6 +85,25 @@ public class AbilityData : ScriptableObject
     public GameObject muzzlePrefab;
     [Tooltip("Снаряд доворачивает на ближайшую цель по слоям урона.")]
     public bool homing;
+
+    [Header("Уникальные механики")]
+    [Tooltip("Impact: сколько Ци возвращается за каждое попадание зоны. 0 — выключено.")]
+    [Min(0)] public int qiOnImpact;
+    [Tooltip("Aura: сколько Ци в секунду восстанавливается, пока аура активна. 0 — выключено.")]
+    [Min(0f)] public float qiRegenPerSecond;
+    [Tooltip("Beam: прибавка урона за долю Ци. 0.2 = +20% при полной шкале. 0 — выключено.")]
+    [Range(0f, 2f)] public float beamDamagePerQi;
+
+    /// <summary>Фактический КД с учётом силы: сильные техники перезаряжаются дольше.</summary>
+    public float EffectiveCooldown
+    {
+        get
+        {
+            float baseCd = Mathf.Max(0f, cooldown);
+            if (cooldownPowerScale <= 0f || power <= 0) return baseCd;
+            return baseCd * Mathf.Clamp(1f + cooldownPowerScale * power / 50f, 1f, 2.5f);
+        }
+    }
 
     // Первый непустой тег списка. Поведение сейчас прежнее: только DammageObject.
     public string PrimaryDamageTag

@@ -6,7 +6,7 @@ using UnityEngine;
 /// </summary>
 public class MagicBeam : MonoBehaviour
 {
-    private const float TickInterval = 0.2f;
+    public const float TickInterval = 0.2f;
 
     private Vector3 origin;
     private Vector3 target;

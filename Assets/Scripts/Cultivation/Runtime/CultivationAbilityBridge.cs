@@ -73,11 +73,11 @@ public class CultivationAbilityBridge : MonoBehaviour
             return false;
         }
 
-        // Аура — периодический урон вокруг игрока; механика готова (MagicAura).
-        // Block остаётся в разработке: кнопки без действия игроку не даём.
-        if (technique.Kind == TechniqueKind.Block)
+        // Аура — периодический урон вокруг игрока (MagicAura).
+        // Block — щит на игроке (AbilityDelivery.Self в AbilitySystem), поэтому назначается в слот.
+        if (technique.Kind == TechniqueKind.Block && technique.Power <= 0)
         {
-            LastAssignMessage = technique.DisplayName + " — механика в разработке, в слот не назначается.";
+            LastAssignMessage = technique.DisplayName + " — щит не настроен (power = 0).";
             Debug.Log("[Cultivation] " + LastAssignMessage);
             return false;
         }
@@ -315,6 +315,13 @@ public class CultivationAbilityBridge : MonoBehaviour
         data.requiredRealmIndex = technique.RequiredRealmIndex;
         data.qiCost = technique.QiCost;
         data.power = technique.Power;
+        // k по рангу — база баланса; явное значение в ассете имеет приоритет.
+        data.cooldownPowerScale = technique.CooldownPowerScale > 0f
+            ? technique.CooldownPowerScale
+            : DefaultCooldownScale(technique.Rank);
+        data.qiOnImpact = technique.QiOnImpact;
+        data.qiRegenPerSecond = technique.QiRegenPerSecond;
+        data.beamDamagePerQi = technique.BeamDamagePerQi;
         data.magicRange = technique.Range;
         data.magicRadius = technique.Radius;
         data.delivery = ResolveDelivery(technique);
@@ -326,6 +333,18 @@ public class CultivationAbilityBridge : MonoBehaviour
         data.requiredWeapon = ResolveRequiredWeapon(technique);
 
         return data;
+    }
+
+    /// <summary>k для формулы КД: rank 1 — 0.20, rank 2 — 0.30, rank 3 — 0.45.</summary>
+    private static float DefaultCooldownScale(int rank)
+    {
+        switch (rank)
+        {
+            case 1: return 0.20f;
+            case 2: return 0.30f;
+            case 3: return 0.45f;
+            default: return 0f; // пассивы и контент-заглушки не масштабируются
+        }
     }
 
     /// <summary>Kind — дизайн скилла, Delivery — способ доставки. Аура живёт на игроке, Block — на месте.</summary>

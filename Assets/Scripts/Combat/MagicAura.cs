@@ -6,7 +6,7 @@ using UnityEngine;
 /// </summary>
 public class MagicAura : MonoBehaviour
 {
-    private const float TickInterval = 0.5f;
+    public const float TickInterval = 0.5f;
 
     private float damage;
     private float radius;

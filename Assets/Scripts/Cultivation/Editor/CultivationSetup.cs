@@ -223,6 +223,18 @@ public static class CultivationSetup
                 technique.SetPassive(blueprint.PassiveEffect, blueprint.PassiveValue);
                 technique.SetAim(RangeFor(blueprint), RadiusFor(blueprint));
 
+                // Уникальные механики: Impact возвращает Ци, Aura регенерирует, Beam растёт от шкалы.
+                int impactQi = blueprint.Kind == TechniqueKind.Active &&
+                               blueprint.Delivery == DeliveryType.Impact ? 3 : 0;
+                float auraQi = blueprint.Kind == TechniqueKind.Aura ? 5f : 0f;
+                float beamQi = blueprint.Delivery == DeliveryType.Beam ? 0.25f : 0f;
+                technique.SetUniqueMechanics(0f, impactQi, auraQi, beamQi);
+
+                // Щит живёт дольше мгновенных техник; тип доставки — из blueprint, не из инспектора.
+                float life = blueprint.Kind == TechniqueKind.Block ? 5f : technique.Lifetime;
+                technique.SetDelivery(blueprint.Delivery, technique.Speed, life,
+                    technique.ImpactPrefab, technique.MuzzlePrefab);
+
                 EditorUtility.SetDirty(technique);
                 techniques.Add(technique);
             }
@@ -286,17 +298,28 @@ public static class CultivationSetup
         switch (blueprint.Kind)
         {
             case TechniqueKind.Block:
-                return "Стойка школы «" + school + "» (механика в разработке). Ци " + blueprint.QiCost +
+                return "Стойка школы «" + school + "»: щит " + blueprint.Power +
+                       " ед. поглощает урон 5 с. Ци " + blueprint.QiCost +
                        ", КД " + blueprint.Cooldown.ToString("0.#") + " с.";
             case TechniqueKind.Aura:
-                return "Аура школы «" + school + "» (механика в разработке). Ци " + blueprint.QiCost +
-                       ", КД " + blueprint.Cooldown.ToString("0.#") + " с.";
+                return "Аура школы «" + school + "»: " + blueprint.Power +
+                       " урона в радиусе за каст, Ци " + blueprint.QiCost +
+                       ", КД " + blueprint.Cooldown.ToString("0.#") +
+                       " с. Пока рядом враг — +5% Ци в секунду.";
+        }
+
+        if (blueprint.Delivery == DeliveryType.Beam)
+        {
+            return "Дальний бой школы «" + school + "»: " + blueprint.Power +
+                   " урона за каст лучом, Ци " + blueprint.QiCost +
+                   ", КД " + blueprint.Cooldown.ToString("0.#") +
+                   " с. Урон растёт с запасом Ци (+25% на полной шкале).";
         }
 
         bool melee = blueprint.Dao == DaoType.Sword || blueprint.Dao == DaoType.Fist || blueprint.Dao == DaoType.Body;
         return (melee ? "Ближний бой" : "Дальний бой") + " школы «" + school + "»: " + blueprint.Power +
                " урона" + (melee ? " по цели в зоне оружия" : " по области 2 м") + ", Ци " + blueprint.QiCost +
-               ", КД " + blueprint.Cooldown.ToString("0.#") + " с.";
+               ", КД " + blueprint.Cooldown.ToString("0.#") + " с. Попадание возвращает 3 Ци.";
     }
 
     private static string DescribePassiveEffect(PassiveEffectKind kind)

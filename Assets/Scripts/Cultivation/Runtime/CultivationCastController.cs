@@ -27,6 +27,7 @@ public class CultivationCastController : MonoBehaviour
 
     private readonly TechniqueData[] slots = new TechniqueData[SlotCount];
     private readonly float[] cooldowns = new float[SlotCount];
+    private readonly HashSet<int> warnedMissingVfx = new HashSet<int>();
     private float checkTimer;
     private bool suppressed;
     private AbilitySystem abilitySystem;
@@ -215,6 +216,10 @@ public class CultivationCastController : MonoBehaviour
             return;
         }
 
+        // Без префаба остаётся только процедурный эффект. Предупреждаем один раз
+        // на технику, иначе каждый каст засоряет консоль (24 ассета без VFX).
+        WarnMissingVfxOnce(technique);
+
         CultivationVfxFactory.CreateCastBurst(point, ResolveColor(technique.DaoType));
     }
 
@@ -234,9 +239,12 @@ public class CultivationCastController : MonoBehaviour
         int damage = Mathf.RoundToInt(technique.Power * multiplier);
         if (damage <= 0) return;
 
-        var colliders = Physics.OverlapSphere(transform.position + Vector3.up * 0.9f, damageRadius);
-        var visited = new HashSet<GameObject>();
-        GameObject selfRoot = transform.root.gameObject;
+        Vector3 center = transform.position + Vector3.up * 0.9f;
+        var colliders = Physics.OverlapSphere(center, damageRadius);
+        // Дедупликация по корню цели: одна цель — один удар, сколько бы у неё ни было коллайдеров.
+        var visited = new HashSet<IDamageable>();
+        Transform selfRoot = transform.root;
+        GameObject source = gameObject;
 
         for (int i = 0; i < colliders.Length; i++)
         {
@@ -247,12 +255,23 @@ public class CultivationCastController : MonoBehaviour
             Transform current = col.transform;
             for (int depth = 0; depth < 4 && current != null; depth++)
             {
-                if (current.gameObject == selfRoot) break;
-                if (!visited.Add(current.gameObject)) break;
+                if (current == selfRoot) break;
 
-                // В проекте встречаются оба написания: BossController.TakeDamamge и PlayerHpController.TakeDammage.
-                current.gameObject.SendMessage("TakeDamamge", damage, SendMessageOptions.DontRequireReceiver);
-                current.gameObject.SendMessage("TakeDammage", damage, SendMessageOptions.DontRequireReceiver);
+                var damageable = current.GetComponent<IDamageable>();
+                if (damageable != null)
+                {
+                    if (damageable.IsDead) break;
+
+                    Transform root = damageable.DamageRoot != null ? damageable.DamageRoot : current.root;
+                    if (root == selfRoot) break;
+                    if (!visited.Add(damageable)) break;
+
+                    // Единый канал урона проекта: IDamageable + DamageInfo.
+                    // Раньше здесь был SendMessage с int: он не совпадал ни с одной сигнатурой TakeDamage.
+                    damageable.TakeDamage(new DamageInfo(damage, source, col.ClosestPoint(center)));
+                    break;
+                }
+
                 current = current.parent;
             }
         }
@@ -272,5 +291,16 @@ public class CultivationCastController : MonoBehaviour
     {
         OnMessage?.Invoke(text);
         Debug.Log("[Cultivation] " + text);
+    }
+
+    /// <summary>Предупреждение о незаполненном VFX — один раз на технику за сессию.</summary>
+    private void WarnMissingVfxOnce(TechniqueData technique)
+    {
+        if (technique == null) return;
+        if (!warnedMissingVfx.Add(technique.GetInstanceID())) return;
+
+        Debug.LogWarning(
+            $"[Cultivation] VFXPrefab не задан для техники «{technique.DisplayName}» — используется процедурный эффект.",
+            technique);
     }
 }

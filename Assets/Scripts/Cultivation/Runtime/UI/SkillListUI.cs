@@ -336,14 +336,18 @@ public class SkillListUI : MonoBehaviour
     }
 
     /// <summary>
-    /// Слоты 4 и 5 явными кнопками с пометкой «занято: X» и снятие. Пассив и Block
-    /// в слот не кладутся — вместо кнопок причина.
+    /// Слоты 4 и 5 явными кнопками с пометкой «занято: X» и снятие. Пассив в слот не кладётся;
+    /// Block — щит на игроке (Self), поэтому назначается как обычная техника.
     /// </summary>
     private void BuildAssignControls(TechniqueData technique, RectTransform rowRect)
     {
-        if (technique.Kind == TechniqueKind.Passive || technique.Kind == TechniqueKind.Block)
+        if (technique.Kind == TechniqueKind.Passive ||
+            (technique.Kind == TechniqueKind.Block && technique.Power <= 0))
         {
-            var note = CultivationUIFactory.CreateText("AssignNote", rowRect, "Механика в разработке",
+            string noteText = technique.Kind == TechniqueKind.Passive
+                ? "Пассивная техника"
+                : "Щит не настроен (power = 0)";
+            var note = CultivationUIFactory.CreateText("AssignNote", rowRect, noteText,
                 14f, CultivationUIFactory.Danger, TextAlignmentOptions.MidlineRight);
             CultivationUIFactory.Place(note.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(-24f, 18f), new Vector2(300f, 28f));
@@ -414,10 +418,7 @@ public class SkillListUI : MonoBehaviour
             return "Неактивна";
         }
 
-        // Block ещё не реализован; Aura назначается (MagicAura в AbilitySystem).
-        if (technique.Kind == TechniqueKind.Block)
-            return "Механика в разработке";
-
+        // Block — щит на игроке (AbilityDelivery.Self); Aura — периодический урон (MagicAura).
         if (learned) return "Открыто";
         if (available) return "Доступно";
 
@@ -441,7 +442,10 @@ public class SkillListUI : MonoBehaviour
             return DescribePassive(technique.PassiveEffect, technique.PassiveValue);
 
         string effect = "Ци " + technique.QiCost + "   ·   КД " + technique.Cooldown.ToString("0.#") + " с";
-        if (technique.Power > 0) effect += "   ·   сила " + technique.Power;
+        if (technique.Kind == TechniqueKind.Block && technique.Power > 0)
+            effect += "   ·   щит " + technique.Power;
+        else if (technique.Power > 0)
+            effect += "   ·   сила " + technique.Power;
 
         string requirements = "Дао " + technique.RequiredDaoLevel + " ур.   ·   реалм " +
                               (technique.RequiredRealmIndex + 1);

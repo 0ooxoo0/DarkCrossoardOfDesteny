@@ -58,7 +58,31 @@ public class AbilitySystem : MonoBehaviour
     private readonly List<AbilityData> weaponAbilities = new List<AbilityData>();
 
     private UiManager uiManager;
+    private PlayerHealth playerHealth;
     private Coroutine activeAbility;
+    private Coroutine auraQiRegen;
+
+    // Окно генерации Ци от Impact: подписываемся на CombatEvents, пока зона урона жива.
+    private Transform impactQiOwner;
+    private AbilityData impactQiAbility;
+    private float impactQiUntil;
+    private int impactQiPerVictim;
+    private int impactQiCap;
+    private int impactQiGranted;
+    private readonly HashSet<int> impactQiVictims = new HashSet<int>();
+    private float qiRegenCarry;
+    private static readonly Collider[] AuraPresenceBuffer = new Collider[16];
+
+    private void OnEnable()
+    {
+        CombatEvents.Impact += HandleCombatImpact;
+    }
+
+    private void OnDisable()
+    {
+        CombatEvents.Impact -= HandleCombatImpact;
+        StopAuraQiRegen();
+    }
 
     private void Awake()
     {
@@ -205,8 +229,8 @@ public class AbilitySystem : MonoBehaviour
     public float GetCooldownFraction(int index)
     {
         AbilityData ability = GetAbility(index);
-        if (ability == null || ability.cooldown <= 0.0001f) return 0f;
-        return Mathf.Clamp01(GetCooldownRemaining(index) / ability.cooldown);
+        if (ability == null || ability.EffectiveCooldown <= 0.0001f) return 0f;
+        return Mathf.Clamp01(GetCooldownRemaining(index) / ability.EffectiveCooldown);
     }
 
     public bool IsAbilityAvailable(int index)
@@ -344,12 +368,16 @@ public class AbilitySystem : MonoBehaviour
             activeAbility = null;
         }
 
+        StopAuraQiRegen();
+        ClearImpactQiWindow();
+
         if (weaponManager != null) weaponManager.SuppressHitbox = false;
         if (playerController != null) playerController.ResumeMovement();
     }
 
     private bool TryActivate(int index)
     {
+        Debug.Log("[AbilitySystem] TryActivate index=" + index + " timeScale=" + Time.timeScale + " uiOpen=" + (uiManager != null && uiManager.IsOpen));
         if (index < 0 || index >= SlotCount) return false;
         if (Time.timeScale <= 0f) return false;
         if (uiManager != null && uiManager.IsOpen) return false;
@@ -373,7 +401,7 @@ public class AbilitySystem : MonoBehaviour
             }
         }
 
-        cooldownEnd[index] = Time.time + ability.cooldown;
+        cooldownEnd[index] = Time.time + ability.EffectiveCooldown;
         OnAbilityActivated?.Invoke(index, ability);
         activeAbility = StartCoroutine(ExecuteAbility(index, ability));
         return true;
@@ -445,6 +473,9 @@ public class AbilitySystem : MonoBehaviour
                 yield return null;
             }
 
+            // Ближний Impact: попадание оружием тоже возвращает Ци — окно открывается с хитбоксом.
+            if (ability.qiOnImpact > 0) ArmImpactQiWindow(ability, ResolveCaster(), 0.75f);
+
             float waitClose = 5f;
             while (waitClose > 0f && weaponManager != null && weaponManager.IsHitboxActive)
             {
@@ -463,6 +494,7 @@ public class AbilitySystem : MonoBehaviour
         finally
         {
             if (weaponManager != null) weaponManager.SetDamageOverride(null);
+            ClearImpactQiWindow();
         }
     }
 
@@ -497,7 +529,15 @@ public class AbilitySystem : MonoBehaviour
         if (playerController != null) playerController.FaceTowards(aimPoint, 0.35f);
 
         SpawnVfx(ability, aimPoint);
-        CreateMagicHitbox(ability, aimPoint);
+
+        // Уникальная механика Aura: пока эффект живёт на игроке — восстанавливает Ци.
+        // Повторный каст ауры заменяет предыдущую, а не складывается с ней.
+        if (ability.delivery == AbilityDelivery.Aura)
+        {
+            StopAuraQiRegen();
+            if (ability.qiRegenPerSecond > 0f)
+                auraQiRegen = StartCoroutine(AuraQiRegen(ability));
+        }
 
         // Ждём окончания каста, чтобы Animator не остался в Attack.
         float timeout = ability.castAnimation != null
@@ -542,13 +582,6 @@ public class AbilitySystem : MonoBehaviour
         if (ability.muzzlePrefab != null)
             Destroy(Instantiate(ability.muzzlePrefab, spawn, rotation), 5f);
 
-        if (ability.vfxPrefab == null)
-        {
-            // Без префаба остаётся только зона урона — визуала нет, но механика работает.
-            if (ability.delivery == AbilityDelivery.Impact) CreateMagicHitbox(ability, aimPoint);
-            return;
-        }
-
         switch (ability.delivery)
         {
             case AbilityDelivery.Projectile:
@@ -564,46 +597,130 @@ public class AbilitySystem : MonoBehaviour
                 break;
 
             case AbilityDelivery.Self:
-                Destroy(Instantiate(ability.vfxPrefab, caster.position, caster.rotation), Mathf.Max(0.1f, ability.lifetime));
+                // Щит/бафф на игроке: VFX живёт столько же, сколько эффект.
+                // Без префаба механика щита всё равно работает.
+                Destroy(CreateEffectInstance(ability, caster.position, caster.rotation),
+                    Mathf.Max(0.1f, ability.lifetime));
+                ApplySelfShield(ability);
                 break;
 
             default:
-                GameObject vfx = Instantiate(ability.vfxPrefab, spawn, rotation);
-                if (ability.vfxLifetime > 0f) Destroy(vfx, ability.vfxLifetime);
+                if (ability.vfxPrefab != null)
+                {
+                    GameObject vfx = Instantiate(ability.vfxPrefab, spawn, rotation);
+                    if (ability.vfxLifetime > 0f) Destroy(vfx, ability.vfxLifetime);
+                }
                 CreateMagicHitbox(ability, aimPoint);
                 break;
         }
     }
 
+    /// <summary>
+    /// Инстанс эффекта: префаб, если задан, иначе пустой объект — механика без визуала.
+    /// Так техники из 24 ассетов без VFX продолжают бить, лететь и лечить Ци.
+    /// </summary>
+    private static GameObject CreateEffectInstance(AbilityData ability, Vector3 position, Quaternion rotation)
+    {
+        if (ability.vfxPrefab != null)
+            return Instantiate(ability.vfxPrefab, position, rotation);
+
+        var instance = new GameObject("AbilityEffect_" + (string.IsNullOrEmpty(ability.displayName) ? ability.name : ability.displayName));
+        instance.transform.SetPositionAndRotation(position, rotation);
+        return instance;
+    }
+
     private void SpawnProjectile(AbilityData ability, Vector3 spawn, Quaternion rotation, Vector3 aimPoint, Transform caster)
     {
-        GameObject instance = Instantiate(ability.vfxPrefab, spawn, rotation);
+        GameObject instance = CreateEffectInstance(ability, spawn, rotation);
         var projectile = instance.GetComponent<MagicProjectile>();
         if (projectile == null) projectile = instance.AddComponent<MagicProjectile>();
 
         // Урон считает снаряд: зона появляется по прибытии, а не в момент каста.
         projectile.Configure(aimPoint, ability.speed, ability.lifetime, ability.magicRadius,
-            ability.power * Mathf.Max(0f, DamageMultiplier), ability.magicHitboxLifetime,
+            ResolveMagicPower(ability), ability.magicHitboxLifetime,
             caster, ability.damageLayers, ability.impactPrefab, ability.homing);
     }
 
     private void SpawnBeam(AbilityData ability, Vector3 spawn, Quaternion rotation, Vector3 aimPoint)
     {
-        GameObject beam = Instantiate(ability.vfxPrefab, spawn, rotation);
+        GameObject beam = CreateEffectInstance(ability, spawn, rotation);
         var line = beam.AddComponent<MagicBeam>();
-        line.Configure(aimPoint, ability.power * Mathf.Max(0f, DamageMultiplier), ability.magicRadius,
+        line.Configure(aimPoint, ResolveMagicPower(ability), ability.magicRadius,
             ability.lifetime, ability.magicHitboxLifetime, ResolveCaster(), ability.damageLayers);
     }
 
     private void SpawnAura(AbilityData ability, Transform caster)
     {
         // Аура едет на игроке, а не остаётся в мировой точке.
-        GameObject aura = Instantiate(ability.vfxPrefab, caster.position, caster.rotation);
+        GameObject aura = CreateEffectInstance(ability, caster.position, caster.rotation);
         aura.transform.SetParent(caster, true);
 
         var zone = aura.AddComponent<MagicAura>();
-        zone.Configure(ability.power * Mathf.Max(0f, DamageMultiplier), ability.magicRadius,
+        zone.Configure(ResolveMagicPower(ability), ability.magicRadius,
             ability.lifetime, ability.magicHitboxLifetime, caster, ability.damageLayers);
+    }
+
+    /// <summary>
+    /// Урон за одно применение. `power` трактуется как суммарный урон за каст:
+    /// для Beam/Aura он делится на число тиков, чтобы описание «45 урона» совпадало с фактом.
+    /// Beam дополнительно масштабируется от текущего Ци (снапшот в момент каста).
+    /// </summary>
+    private float ResolveMagicPower(AbilityData ability)
+    {
+        float total = Mathf.Max(0, ability.power) * Mathf.Max(0f, DamageMultiplier);
+
+        switch (ability.delivery)
+        {
+            case AbilityDelivery.Beam:
+                float beamMultiplier = 1f;
+                if (ability.beamDamagePerQi > 0f && qi != null)
+                    beamMultiplier += ability.beamDamagePerQi * Mathf.Clamp01(qi.Normalized);
+                total *= Mathf.Min(beamMultiplier, 1.6f);
+
+                // Дизайн-контроль: луч живёт не дольше 2 с — иначе один каст превращается в крейт.
+                float beamDuration = Mathf.Min(ability.lifetime, 2f);
+                return total / TickCount(beamDuration, MagicBeam.TickInterval);
+
+            case AbilityDelivery.Aura:
+                return total / TickCount(ability.lifetime, MagicAura.TickInterval);
+
+            default:
+                return total;
+        }
+    }
+
+    private static float TickCount(float lifetime, float interval)
+    {
+        return Mathf.Max(1f, lifetime / Mathf.Max(0.05f, interval));
+    }
+
+    /// <summary>
+    /// Self-техники (Kind = Block) — щит на игроке. `power` трактуется как поглощаемый урон,
+    /// `lifetime` — время жизни щита. Повторный каст заменяет предыдущий.
+    /// </summary>
+    private void ApplySelfShield(AbilityData ability)
+    {
+        float amount = Mathf.Max(0f, ability.power) * Mathf.Max(0f, DamageMultiplier);
+        if (amount <= 0f) return;
+
+        PlayerHealth health = ResolvePlayerHealth();
+        if (health == null) return;
+
+        health.ApplyShield(amount, ability.lifetime);
+    }
+
+    private PlayerHealth ResolvePlayerHealth()
+    {
+        if (playerHealth == null)
+        {
+            playerHealth = playerController != null
+                ? playerController.GetComponent<PlayerHealth>()
+                : GetComponent<PlayerHealth>();
+
+            if (playerHealth == null) playerHealth = GetComponentInParent<PlayerHealth>();
+        }
+
+        return playerHealth;
     }
 
     private void CreateMagicHitbox(AbilityData ability, Vector3 aimPoint)
@@ -611,8 +728,155 @@ public class AbilitySystem : MonoBehaviour
         // Меле-техники оружия бьют штатным хитбоксом: зона им не нужна.
         if (ability.type != AbilityType.Magic) return;
 
-        MagicZone.Spawn(aimPoint, ability.magicRadius, ability.power * Mathf.Max(0f, DamageMultiplier),
-            ability.magicHitboxLifetime, ResolveCaster(), ability.damageLayers, ability.PrimaryDamageTag);
+        Transform caster = ResolveCaster();
+        MagicZone.Spawn(aimPoint, ability.magicRadius, ResolveMagicPower(ability),
+            ability.magicHitboxLifetime, caster, ability.damageLayers, ability.PrimaryDamageTag);
+
+        // Уникальная механика Impact: попадания зоны возвращают Ци.
+        if (ability.qiOnImpact > 0) ArmImpactQiWindow(ability, caster);
+    }
+
+    /// <summary>
+    /// Уникальная механика Aura: пока эффект живёт и рядом есть враг, восстанавливает Ци.
+    /// `qiRegenPerSecond` — проценты maxQi в секунду (5 = 5%/с), с капом 50% стоимости и 20% шкалы.
+    /// </summary>
+    private IEnumerator AuraQiRegen(AbilityData ability)
+    {
+        float duration = Mathf.Max(0.1f, ability.lifetime);
+        float perSecond = Mathf.Max(0f, ability.qiRegenPerSecond);
+        float elapsed = 0f;
+
+        float maxQi = qi != null ? qi.MaxQi : 100f;
+        int cap = Mathf.Min(
+            Mathf.CeilToInt(0.5f * Mathf.Max(0, ability.qiCost)),
+            Mathf.CeilToInt(0.2f * maxQi));
+        cap = Mathf.Max(0, cap);
+        int granted = 0;
+
+        float ratePerSecond = perSecond * maxQi / 100f;
+        Transform caster = ResolveCaster();
+
+        while (elapsed < duration && qi != null && granted < cap)
+        {
+            float step = Mathf.Min(Time.deltaTime, duration - elapsed);
+            elapsed += step;
+
+            // Реген только в бою: аура не должна быть бесплатной батарейкой вне врагов.
+            if (ratePerSecond > 0f && HasLiveEnemyNear(caster, ability.magicRadius, ability.damageLayers))
+            {
+                qiRegenCarry += ratePerSecond * step;
+                int whole = Mathf.FloorToInt(qiRegenCarry);
+                if (whole > 0)
+                {
+                    whole = Mathf.Min(whole, cap - granted);
+                    qiRegenCarry -= whole;
+                    if (whole > 0)
+                    {
+                        qi.Restore(whole);
+                        granted += whole;
+                    }
+                }
+            }
+
+            yield return null;
+        }
+
+        qiRegenCarry = 0f;
+        auraQiRegen = null;
+    }
+
+    private static bool HasLiveEnemyNear(Transform caster, float radius, LayerMask layers)
+    {
+        if (caster == null) return false;
+
+        int count = Physics.OverlapSphereNonAlloc(caster.position, Mathf.Max(0.5f, radius),
+            AuraPresenceBuffer, layers, QueryTriggerInteraction.Ignore);
+
+        for (int i = 0; i < count; i++)
+        {
+            Collider hit = AuraPresenceBuffer[i];
+            if (hit == null) continue;
+
+            var victim = hit.GetComponentInParent<IDamageable>();
+            if (victim == null || victim.IsDead || victim.Team == CombatTeam.Player) continue;
+
+            Transform root = victim.DamageRoot != null ? victim.DamageRoot : hit.transform.root;
+            if (root == caster.root) continue;
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private void StopAuraQiRegen()
+    {
+        if (auraQiRegen != null)
+        {
+            StopCoroutine(auraQiRegen);
+            auraQiRegen = null;
+        }
+        qiRegenCarry = 0f;
+    }
+
+    private void ArmImpactQiWindow(AbilityData ability, Transform owner, float windowSeconds = -1f)
+    {
+        impactQiAbility = ability;
+        impactQiOwner = owner;
+        float window = windowSeconds > 0f
+            ? windowSeconds
+            : Mathf.Max(0.1f, ability.magicHitboxLifetime) + 0.25f;
+        impactQiUntil = Time.time + window;
+        impactQiVictims.Clear();
+
+        int cost = Mathf.Max(0, ability.qiCost);
+        int maxQi = qi != null ? qi.Max : 0;
+
+        // На цель — не больше 20% стоимости; за каст — не больше 50% стоимости и 20% шкалы.
+        impactQiPerVictim = Mathf.Min(Mathf.Max(0, ability.qiOnImpact), Mathf.CeilToInt(0.2f * cost));
+        impactQiCap = Mathf.Min(
+            Mathf.CeilToInt(0.5f * cost),
+            maxQi > 0 ? Mathf.CeilToInt(0.2f * maxQi) : int.MaxValue);
+        impactQiCap = Mathf.Max(0, impactQiCap);
+        impactQiGranted = 0;
+    }
+
+    private void ClearImpactQiWindow()
+    {
+        impactQiAbility = null;
+        impactQiOwner = null;
+        impactQiUntil = 0f;
+        impactQiVictims.Clear();
+        impactQiGranted = 0;
+    }
+
+    /// <summary>
+    /// Уникальная механика Impact: попадание зоны возвращает Ци. Одна цель — одна выплата,
+    /// не больше 3 целей и не больше капа за каст.
+    /// </summary>
+    private void HandleCombatImpact(CombatImpact impact)
+    {
+        if (impactQiAbility == null || qi == null || impactQiOwner == null) return;
+
+        if (Time.time > impactQiUntil)
+        {
+            ClearImpactQiWindow();
+            return;
+        }
+
+        if (impact.Kind == ImpactKind.Blocked) return;
+        if (impact.Attacker == null) return;
+        if (impact.Attacker.transform.root != impactQiOwner.root) return;
+        if (impactQiVictims.Count >= 3 || impactQiGranted >= impactQiCap) return;
+
+        int victimId = impact.Victim != null ? impact.Victim.GetInstanceID() : 0;
+        if (!impactQiVictims.Add(victimId)) return;
+
+        int grant = Mathf.Clamp(impactQiPerVictim, 0, impactQiCap - impactQiGranted);
+        if (grant <= 0) return;
+
+        qi.Restore(grant);
+        impactQiGranted += grant;
     }
 
     /// <summary>Возврат Ци, если каст не состоялся. КД при этом не ставится.</summary>

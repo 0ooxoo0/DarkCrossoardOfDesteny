@@ -26,6 +26,10 @@ public class PlayerHealth : MonoBehaviour, IDamageable, IHealthProvider
     private bool dead;
     private bool initialized;
 
+    // Щит техник Блок: поглощает урон до HP, не складывается, живёт ограниченное время.
+    private float shield;
+    private float shieldRemaining;
+
     /// <summary>Текущее здоровье, округлённое для UI.</summary>
     public int Current => Mathf.Clamp(Mathf.RoundToInt(current), 0, Max);
 
@@ -61,6 +65,15 @@ public class PlayerHealth : MonoBehaviour, IDamageable, IHealthProvider
 
     /// <summary>Множитель получаемого урона от пассивов (снижение урона).</summary>
     public float PassiveIncomingDamageMultiplier { get; set; } = 1f;
+
+    /// <summary>Остаток щита в единицах урона. 0 — щита нет.</summary>
+    public float ShieldRemaining => shield;
+
+    /// <summary>Есть ли активный щит: UI и фидбек могут мигать рамкой.</summary>
+    public bool HasShield => shield > 0.01f;
+
+    /// <summary>Изменение щита: новое значение в единицах урона.</summary>
+    public event Action<float> OnShieldChanged;
 
     private float maxHealthMultiplier = 1f;
     private float passiveMaxHealthMultiplier = 1f;
@@ -150,6 +163,8 @@ public class PlayerHealth : MonoBehaviour, IDamageable, IHealthProvider
         if (invulnerableRemaining > 0f)
             invulnerableRemaining = Mathf.Max(0f, invulnerableRemaining - Time.deltaTime);
 
+        TickShield();
+
         if (regenDelayRemaining > 0f)
         {
             regenDelayRemaining = Mathf.Max(0f, regenDelayRemaining - Time.deltaTime);
@@ -172,6 +187,22 @@ public class PlayerHealth : MonoBehaviour, IDamageable, IHealthProvider
         float incoming = Mathf.Max(0f, info.Amount) * Mathf.Max(0f, IncomingDamageMultiplier)
                          * Mathf.Max(0f, PassiveIncomingDamageMultiplier);
         if (incoming <= 0f) return;
+
+        // Щит съедает урон первым: HP, анимация удара и всплывашки видят остаток.
+        if (shield > 0f)
+        {
+            float absorbed = Mathf.Min(shield, incoming);
+            shield -= absorbed;
+            incoming -= absorbed;
+            if (shield <= 0.0001f) shield = 0f;
+            OnShieldChanged?.Invoke(shield);
+
+            if (incoming <= 0f)
+            {
+                regenDelayRemaining = regenDelayAfterDamage;
+                return;
+            }
+        }
 
         current = Mathf.Max(0f, current - incoming);
         regenDelayRemaining = regenDelayAfterDamage;
@@ -219,6 +250,41 @@ public class PlayerHealth : MonoBehaviour, IDamageable, IHealthProvider
     /// </summary>
     public bool IsInvulnerable => invulnerableRemaining > 0f;
 
+    /// <summary>
+    /// Ставит щит техники Блок. Повторный каст заменяет щит, а не складывается;
+    /// потолок — 35% максимума HP (сильная техника не может закрыть весь бар).
+    /// </summary>
+    public void ApplyShield(float amount, float seconds)
+    {
+        if (dead) return;
+
+        float cap = 0.35f * Max;
+        shield = Mathf.Clamp(amount, 0f, cap);
+        shieldRemaining = Mathf.Max(0.1f, seconds);
+        OnShieldChanged?.Invoke(shield);
+    }
+
+    private void TickShield()
+    {
+        if (shield <= 0f) return;
+
+        shieldRemaining -= Time.deltaTime;
+        if (shieldRemaining > 0f) return;
+
+        shield = 0f;
+        shieldRemaining = 0f;
+        OnShieldChanged?.Invoke(0f);
+    }
+
+    private void ClearShield()
+    {
+        if (shield <= 0f) return;
+
+        shield = 0f;
+        shieldRemaining = 0f;
+        OnShieldChanged?.Invoke(0f);
+    }
+
     /// <summary>Пересчитывает максимум после смены множителя и клампит текущее HP.</summary>
     public void RecalculateMaxHealth()
     {
@@ -249,6 +315,7 @@ public class PlayerHealth : MonoBehaviour, IDamageable, IHealthProvider
 
         dead = true;
         current = 0f;
+        ClearShield();
         if (animator != null) animator.SetBool("IsDead", true);
         RaiseHealthChanged();
         OnDied?.Invoke();

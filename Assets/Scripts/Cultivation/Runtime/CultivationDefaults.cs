@@ -33,6 +33,7 @@ public static class CultivationDefaults
         public int QiCost;
         public float Cooldown;
         public int Power;
+        public DeliveryType Delivery;
         public PassiveEffectKind PassiveEffect;
         public float PassiveValue;
     }
@@ -50,21 +51,21 @@ public static class CultivationDefaults
         {
             Name = "Очищение Ци", Chinese = "练气",
             Description = "Ци течёт по каналам. Тело учится удерживать силу.",
-            QiBonus = 25f, HpBonus = 15f, RegenBonus = 1f, Comprehension = 3, Chance = 0.45f,
+            QiBonus = 25f, HpBonus = 15f, RegenBonus = 0.55f, Comprehension = 3, Chance = 0.45f,
             Materials = new[] { "herb.spirit", "ore.jade" }
         },
         new RealmBlueprint
         {
             Name = "Фундамент", Chinese = "筑基",
             Description = "Заложен фундамент Дао. Каждая ступень — новый слой печати.",
-            QiBonus = 60f, HpBonus = 40f, RegenBonus = 2.5f, Comprehension = 8, Chance = 0.35f,
+            QiBonus = 60f, HpBonus = 40f, RegenBonus = 1.2f, Comprehension = 8, Chance = 0.35f,
             Materials = new[] { "core.beast", "ore.jade" }
         },
         new RealmBlueprint
         {
             Name = "Золотое ядро", Chinese = "金丹",
             Description = "Ядро света в центре даньтяня. Рождение бессмертного.",
-            QiBonus = 150f, HpBonus = 100f, RegenBonus = 6f, Comprehension = 20, Chance = 0.25f,
+            QiBonus = 150f, HpBonus = 100f, RegenBonus = 3f, Comprehension = 20, Chance = 0.25f,
             Materials = new[] { "essence.golden", "core.beast" }
         }
     };
@@ -73,27 +74,27 @@ public static class CultivationDefaults
     {
         // Sword
         new TechniqueBlueprint { Id = "sword_1", Name = "Удар клинка", Chinese = "斩击", Dao = DaoType.Sword, Kind = TechniqueKind.Active, Rank = 1, RequiredDaoLevel = 1, RequiredRealmIndex = 0, QiCost = 15, Cooldown = 5f, Power = 35 },
-        new TechniqueBlueprint { Id = "sword_2", Name = "Стойка клинка", Chinese = "剑势", Dao = DaoType.Sword, Kind = TechniqueKind.Block, Rank = 2, RequiredDaoLevel = 2, RequiredRealmIndex = 0, QiCost = 20, Cooldown = 10f, Power = 0 },
+        new TechniqueBlueprint { Id = "sword_2", Name = "Стойка клинка", Chinese = "剑势", Dao = DaoType.Sword, Kind = TechniqueKind.Block, Rank = 2, RequiredDaoLevel = 2, RequiredRealmIndex = 0, QiCost = 25, Cooldown = 12f, Power = 35 },
         new TechniqueBlueprint { Id = "sword_3", Name = "Дождь тысячи клинков", Chinese = "万剑雨", Dao = DaoType.Sword, Kind = TechniqueKind.Aura, Rank = 3, RequiredDaoLevel = 4, RequiredRealmIndex = 1, QiCost = 60, Cooldown = 40f, Power = 90 },
 
         // Fist
         new TechniqueBlueprint { Id = "fist_1", Name = "Кулак горы", Chinese = "山拳", Dao = DaoType.Fist, Kind = TechniqueKind.Active, Rank = 1, RequiredDaoLevel = 1, RequiredRealmIndex = 0, QiCost = 12, Cooldown = 4f, Power = 30 },
-        new TechniqueBlueprint { Id = "fist_2", Name = "Железная кожа", Chinese = "铁肤", Dao = DaoType.Fist, Kind = TechniqueKind.Block, Rank = 2, RequiredDaoLevel = 2, RequiredRealmIndex = 0, QiCost = 20, Cooldown = 10f, Power = 0 },
+        new TechniqueBlueprint { Id = "fist_2", Name = "Железная кожа", Chinese = "铁肤", Dao = DaoType.Fist, Kind = TechniqueKind.Block, Rank = 2, RequiredDaoLevel = 2, RequiredRealmIndex = 0, QiCost = 25, Cooldown = 12f, Power = 35 },
         new TechniqueBlueprint { Id = "fist_3", Name = "Ярость дракона", Chinese = "龙怒", Dao = DaoType.Fist, Kind = TechniqueKind.Aura, Rank = 3, RequiredDaoLevel = 4, RequiredRealmIndex = 1, QiCost = 50, Cooldown = 36f, Power = 80 },
 
         // Body
         new TechniqueBlueprint { Id = "body_1", Name = "Дыхание костей", Chinese = "骨息", Dao = DaoType.Body, Kind = TechniqueKind.Active, Rank = 1, RequiredDaoLevel = 1, RequiredRealmIndex = 0, QiCost = 12, Cooldown = 4f, Power = 30 },
-        new TechniqueBlueprint { Id = "body_2", Name = "Каменное тело", Chinese = "石身", Dao = DaoType.Body, Kind = TechniqueKind.Block, Rank = 2, RequiredDaoLevel = 2, RequiredRealmIndex = 0, QiCost = 25, Cooldown = 12f, Power = 0 },
-        new TechniqueBlueprint { Id = "body_3", Name = "Небесное тело", Chinese = "天身", Dao = DaoType.Body, Kind = TechniqueKind.Aura, Rank = 3, RequiredDaoLevel = 4, RequiredRealmIndex = 1, QiCost = 55, Cooldown = 45f, Power = 0 },
+        new TechniqueBlueprint { Id = "body_2", Name = "Каменное тело", Chinese = "石身", Dao = DaoType.Body, Kind = TechniqueKind.Block, Rank = 2, RequiredDaoLevel = 2, RequiredRealmIndex = 0, QiCost = 25, Cooldown = 12f, Power = 35 },
+        new TechniqueBlueprint { Id = "body_3", Name = "Небесное тело", Chinese = "天身", Dao = DaoType.Body, Kind = TechniqueKind.Aura, Rank = 3, RequiredDaoLevel = 4, RequiredRealmIndex = 1, QiCost = 55, Cooldown = 45f, Power = 75 },
 
         // Fire
-        new TechniqueBlueprint { Id = "fire_1", Name = "Огненный шар", Chinese = "火球", Dao = DaoType.Fire, Kind = TechniqueKind.Active, Rank = 1, RequiredDaoLevel = 1, RequiredRealmIndex = 0, QiCost = 18, Cooldown = 6f, Power = 45 },
-        new TechniqueBlueprint { Id = "fire_2", Name = "Пламенный щит", Chinese = "焰盾", Dao = DaoType.Fire, Kind = TechniqueKind.Block, Rank = 2, RequiredDaoLevel = 2, RequiredRealmIndex = 0, QiCost = 30, Cooldown = 14f, Power = 0 },
+        new TechniqueBlueprint { Id = "fire_1", Name = "Огненный шар", Chinese = "火球", Dao = DaoType.Fire, Kind = TechniqueKind.Active, Rank = 1, RequiredDaoLevel = 1, RequiredRealmIndex = 0, QiCost = 18, Cooldown = 6f, Power = 45, Delivery = DeliveryType.Beam },
+        new TechniqueBlueprint { Id = "fire_2", Name = "Пламенный щит", Chinese = "焰盾", Dao = DaoType.Fire, Kind = TechniqueKind.Block, Rank = 2, RequiredDaoLevel = 2, RequiredRealmIndex = 0, QiCost = 30, Cooldown = 14f, Power = 35 },
         new TechniqueBlueprint { Id = "fire_3", Name = "Огненный вихрь", Chinese = "火旋", Dao = DaoType.Fire, Kind = TechniqueKind.Aura, Rank = 3, RequiredDaoLevel = 4, RequiredRealmIndex = 1, QiCost = 65, Cooldown = 40f, Power = 100 },
 
         // Thunder
         new TechniqueBlueprint { Id = "thunder_1", Name = "Громовой удар", Chinese = "雷击", Dao = DaoType.Thunder, Kind = TechniqueKind.Active, Rank = 1, RequiredDaoLevel = 1, RequiredRealmIndex = 0, QiCost = 20, Cooldown = 7f, Power = 50 },
-        new TechniqueBlueprint { Id = "thunder_2", Name = "Громоотвод", Chinese = "引雷", Dao = DaoType.Thunder, Kind = TechniqueKind.Block, Rank = 2, RequiredDaoLevel = 2, RequiredRealmIndex = 0, QiCost = 28, Cooldown = 13f, Power = 0 },
+        new TechniqueBlueprint { Id = "thunder_2", Name = "Громоотвод", Chinese = "引雷", Dao = DaoType.Thunder, Kind = TechniqueKind.Block, Rank = 2, RequiredDaoLevel = 2, RequiredRealmIndex = 0, QiCost = 28, Cooldown = 13f, Power = 35 },
         new TechniqueBlueprint { Id = "thunder_3", Name = "Гнев небес", Chinese = "天怒", Dao = DaoType.Thunder, Kind = TechniqueKind.Aura, Rank = 3, RequiredDaoLevel = 4, RequiredRealmIndex = 1, QiCost = 70, Cooldown = 50f, Power = 110 },
 
         // Пассивные скиллы школ (5 базовых + 5 на реалме 1)

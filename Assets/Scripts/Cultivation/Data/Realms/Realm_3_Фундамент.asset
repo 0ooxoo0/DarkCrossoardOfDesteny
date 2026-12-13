@@ -21,7 +21,7 @@ MonoBehaviour:
   stagesCount: 3
   qiBonusPerStage: 60
   hpBonusPerStage: 40
-  regenBonusPerStage: 2.5
+  regenBonusPerStage: 1.2
   requiredComprehension: 8
   requiredMaterials:
   - core.beast

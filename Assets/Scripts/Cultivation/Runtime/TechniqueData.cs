@@ -52,6 +52,15 @@ public class TechniqueData : ScriptableObject
     [SerializeField, Min(0f)] private float cooldown = 5f;
     [Tooltip("Базовая сила техники (урон/лечение). Используется исполнителем.")]
     [SerializeField, Min(0)] private int power = 25;
+    [Header("Уникальные механики")]
+    [Tooltip("Удлинение КД за силу. 0 — КД не зависит от power.")]
+    [SerializeField, Range(0f, 2f)] private float cooldownPowerScale = 0f;
+    [Tooltip("Impact: Ци за каждое попадание зоны. 0 — выключено.")]
+    [SerializeField, Min(0)] private int qiOnImpact = 0;
+    [Tooltip("Aura: Ци в секунду, пока аура активна. 0 — выключено.")]
+    [SerializeField, Min(0f)] private float qiRegenPerSecond = 0f;
+    [Tooltip("Beam: прибавка урона за долю Ци. 0.2 = +20% при полной шкале.")]
+    [SerializeField, Range(0f, 2f)] private float beamDamagePerQi = 0f;
     [Tooltip("Клип замаха. Культивация не трогает Animator — поле только для AbilitySystem.")]
     [SerializeField] private AnimationClip castAnimationClip;
     [Tooltip("Префаб VFX (плейсхолдер: All In 1 Vfx Toolkit назначается в инспекторе).")]
@@ -103,6 +112,10 @@ public class TechniqueData : ScriptableObject
     public int QiCost => Mathf.Max(0, qiCost);
     public float Cooldown => Mathf.Max(0f, cooldown);
     public int Power => Mathf.Max(0, power);
+    public float CooldownPowerScale => Mathf.Max(0f, cooldownPowerScale);
+    public int QiOnImpact => Mathf.Max(0, qiOnImpact);
+    public float QiRegenPerSecond => Mathf.Max(0f, qiRegenPerSecond);
+    public float BeamDamagePerQi => Mathf.Max(0f, beamDamagePerQi);
     public AnimationClip CastAnimationClip => castAnimationClip;
     public GameObject VfxPrefab => vfxPrefab;
     public float Range => Mathf.Max(1f, range);
@@ -169,6 +182,15 @@ public class TechniqueData : ScriptableObject
         lifetime = Mathf.Max(0f, life);
         impactPrefab = impact;
         muzzlePrefab = muzzle;
+    }
+
+    /// <summary>Уникальные механики доставки — задаёт баланс-сетап.</summary>
+    public void SetUniqueMechanics(float cooldownScale, int impactQi, float auraQiPerSecond, float beamPerQi)
+    {
+        cooldownPowerScale = Mathf.Clamp(cooldownScale, 0f, 2f);
+        qiOnImpact = Mathf.Max(0, impactQi);
+        qiRegenPerSecond = Mathf.Max(0f, auraQiPerSecond);
+        beamDamagePerQi = Mathf.Clamp(beamPerQi, 0f, 2f);
     }
     public string GetKindName()
     {

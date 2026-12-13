@@ -21,7 +21,7 @@ MonoBehaviour:
   stagesCount: 3
   qiBonusPerStage: 150
   hpBonusPerStage: 100
-  regenBonusPerStage: 6
+  regenBonusPerStage: 3
   requiredComprehension: 20
   requiredMaterials:
   - essence.golden

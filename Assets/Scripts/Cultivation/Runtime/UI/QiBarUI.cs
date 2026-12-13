@@ -19,6 +19,11 @@ public class QiBarUI : MonoBehaviour
 
     private float targetValue = 1f;
     private float displayValue = 1f;
+    private float flashTimer;
+    private Color baseColor = Color.white;
+    private int lastCurrent = -1;
+
+    private const float FlashDuration = 0.35f;
 
     public void Build(QiComponent qiComponent, DaoSystem daoSystem, Transform hudParent, RectTransform hpBar)
     {
@@ -88,17 +93,28 @@ public class QiBarUI : MonoBehaviour
     private void HandleQiChanged(int current, int max)
     {
         targetValue = max <= 0 ? 0f : Mathf.Clamp01((float)current / max);
+
+        // Трата Ци — короткая вспышка заливки, чтобы списание было заметно.
+        if (lastCurrent >= 0 && current < lastCurrent)
+            flashTimer = FlashDuration;
+        lastCurrent = current;
+
         if (valueLabel != null)
+        {
             valueLabel.text = current + " / " + max;
+            valueLabel.color = current <= 0
+                ? new Color(1f, 0.42f, 0.36f, 1f)
+                : CultivationUIFactory.TextMain;
+        }
     }
 
     private void HandleActiveDaoChanged(DaoType type)
     {
+        baseColor = ResolveDaoColor(type);
         if (fillImage == null) return;
-        Color color = ResolveDaoColor(type);
-        fillImage.color = color;
+        fillImage.color = baseColor;
         if (backgroundImage != null)
-            backgroundImage.color = Color.Lerp(new Color(0.05f, 0.06f, 0.08f, 0.95f), color, 0.12f);
+            backgroundImage.color = Color.Lerp(new Color(0.05f, 0.06f, 0.08f, 0.95f), baseColor, 0.12f);
     }
 
     private Color ResolveDaoColor(DaoType type)
@@ -131,6 +147,9 @@ public class QiBarUI : MonoBehaviour
     private void Update()
     {
         if (slider == null) return;
+
+        UpdateFillFeedback();
+
         if (Mathf.Abs(displayValue - targetValue) < 0.0005f)
         {
             displayValue = targetValue;
@@ -140,5 +159,22 @@ public class QiBarUI : MonoBehaviour
 
         displayValue = Mathf.Lerp(displayValue, targetValue, Time.unscaledDeltaTime * 9f);
         slider.value = displayValue;
+    }
+
+    /// <summary>Вспышка при трате и «пустое» состояние: цвет заливки реагирует на Ци.</summary>
+    private void UpdateFillFeedback()
+    {
+        if (fillImage == null) return;
+
+        Color depleted = new Color(0.48f, 0.18f, 0.18f, 1f);
+        Color target = targetValue <= 0.001f ? depleted : baseColor;
+
+        if (flashTimer > 0f)
+        {
+            flashTimer = Mathf.Max(0f, flashTimer - Time.unscaledDeltaTime);
+            target = Color.Lerp(target, Color.white, flashTimer / FlashDuration * 0.85f);
+        }
+
+        fillImage.color = Color.Lerp(fillImage.color, target, Time.unscaledDeltaTime * 14f);
     }
 }
