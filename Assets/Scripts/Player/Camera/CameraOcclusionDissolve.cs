@@ -2,8 +2,9 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Держит камеру над землёй и растворяет только тот кусок препятствия,
-/// который закрывает героя. Вешается на CameraContainer.
+/// Держит камеру над землёй и растворяет логическую группу препятствия
+/// (секцию стены, крипту, створку), которая закрывает героя.
+/// Вешается на CameraContainer.
 /// </summary>
 [DisallowMultipleComponent]
 [DefaultExecutionOrder(1000)]
@@ -21,7 +22,12 @@ public class CameraOcclusionDissolve : MonoBehaviour
     [Tooltip("Дополнительный подъём точки маски над целью. У CameraTarget уже есть высота, поэтому 0.")]
     [SerializeField] private float anchorHeight = 0f;
     [SerializeField] private float sphereRadius = 0.25f;
+    [Tooltip("Сколько групп препятствий обрабатывать одновременно.")]
     [SerializeField] private int maxOccluders = 8;
+    [Tooltip("Максимум рендереров в одной логической группе (крипта, секция стены, префаб).")]
+    [SerializeField] private int maxGroupRenderers = 8;
+    [Tooltip("Зазор, в пределах которого соседние части стены/крипты считаются одной группой.")]
+    [SerializeField] private float groupNeighborRadius = 0.15f;
 
     [Header("Ground")]
     [SerializeField] private LayerMask groundMask;
@@ -39,17 +45,43 @@ public class CameraOcclusionDissolve : MonoBehaviour
     [SerializeField] private float maskRadius = 0.35f;
     [SerializeField] private float maskSoftness = 0.12f;
 
+    private const int RendererBudget = 16;
+    private const int MaxCandidateRenderers = 256;
+    private const int MaxCachedColliders = 32;
+    private const float RendererCacheLifetime = 5f;
+
+    private static readonly int DissolveAmountId = Shader.PropertyToID("_DissolveAmount");
+    private static readonly int HeroScreenId = Shader.PropertyToID("_OcclusionHeroScreen");
+    private static readonly int OcclusionRadiusId = Shader.PropertyToID("_OcclusionRadius");
+    private static readonly int OcclusionSoftnessId = Shader.PropertyToID("_OcclusionSoftness");
+    private static readonly System.Predicate<Renderer> UnusableRendererFilter = IsUnusableRenderer;
+
+    private static bool IsUnusableRenderer(Renderer renderer)
+    {
+        return !CameraOcclusionGroup.IsUsable(renderer);
+    }
+
     private readonly RaycastHit[] groundHits = new RaycastHit[16];
     private readonly RaycastHit[] occluderHits = new RaycastHit[32];
-    private readonly Renderer[] candidateBuffer = new Renderer[16];
-    private readonly List<Renderer> childBuffer = new List<Renderer>(16);
-    private readonly List<Renderer> seen = new List<Renderer>(8);
+    private readonly List<Renderer> groupBuffer = new List<Renderer>(16);
+    private readonly List<Renderer> candidateScratch = new List<Renderer>(MaxCandidateRenderers);
+    private readonly HashSet<Renderer> seen = new HashSet<Renderer>();
     private readonly List<Renderer> keysBuffer = new List<Renderer>(8);
+    private readonly List<Collider> cacheKeys = new List<Collider>(MaxCachedColliders);
     private readonly Dictionary<Renderer, OccluderState> active =
         new Dictionary<Renderer, OccluderState>();
+    private readonly Dictionary<Collider, ColliderRenderers> rendererCache =
+        new Dictionary<Collider, ColliderRenderers>();
+
+    private sealed class ColliderRenderers
+    {
+        public readonly List<Renderer> Renderers = new List<Renderer>(32);
+        public float RefreshedAt;
+    }
 
     private BazeCharacterRotation manualRotation;
     private Camera targetCamera;
+    private int _fallbackGroundMask;
 
     private sealed class OccluderState
     {
@@ -75,11 +107,26 @@ public class CameraOcclusionDissolve : MonoBehaviour
         }
 
         if (occluderMask.value == 0) occluderMask = LayerMask.GetMask(OccluderLayerName);
+        if (_fallbackGroundMask == 0) _fallbackGroundMask = LayerMask.GetMask("Default", OccluderLayerName);
 
         if (templateMaterial == null)
         {
             Debug.LogWarning("CameraOcclusionDissolve: не назначен templateMaterial", this);
         }
+        else if (!templateMaterial.HasProperty(DissolveAmountId))
+        {
+            Debug.LogWarning(
+                "CameraOcclusionDissolve: в templateMaterial нет _DissolveAmount — эффект отключён",
+                this);
+            templateMaterial = null;
+        }
+
+        maxOccluders = Mathf.Max(1, maxOccluders);
+        maxGroupRenderers = Mathf.Max(1, maxGroupRenderers);
+        // Зазор больше 0.5 м начинает склеивать соседние надгробия и кусты в одну группу.
+        groupNeighborRadius = groupNeighborRadius > 0.5f
+            ? 0.15f
+            : Mathf.Max(0f, groupNeighborRadius);
     }
 
     private void LateUpdate()
@@ -106,7 +153,8 @@ public class CameraOcclusionDissolve : MonoBehaviour
         float distance = toCamera.magnitude;
         if (distance < 0.01f) return;
 
-        int mask = groundMask.value == 0 ? ~0 : groundMask.value;
+        int mask = groundMask.value == 0 ? _fallbackGroundMask : groundMask.value;
+        LayerMask effectiveGroundMask = groundMask.value == 0 ? _fallbackGroundMask : groundMask.value;
         int count = Physics.SphereCastNonAlloc(
             anchor,
             groundCheckRadius,
@@ -128,7 +176,7 @@ public class CameraOcclusionDissolve : MonoBehaviour
                     isTerrain,
                     hit.collider.gameObject.layer,
                     hit.normal,
-                    groundMask,
+                    effectiveGroundMask,
                     groundNormalThreshold))
             {
                 continue;
@@ -161,10 +209,10 @@ public class CameraOcclusionDissolve : MonoBehaviour
         float heroDistance = Vector3.Distance(cameraTransform.position, anchor);
 
         Shader.SetGlobalVector(
-            "_OcclusionHeroScreen",
+            HeroScreenId,
             new Vector4(uv.x, uv.y, heroDistance, inFront ? 1f : 0f));
-        Shader.SetGlobalFloat("_OcclusionRadius", maskRadius);
-        Shader.SetGlobalFloat("_OcclusionSoftness", maskSoftness);
+        Shader.SetGlobalFloat(OcclusionRadiusId, maskRadius);
+        Shader.SetGlobalFloat(OcclusionSoftnessId, maskSoftness);
     }
 
     private void CollectOccluders(Vector3 anchor)
@@ -185,6 +233,9 @@ public class CameraOcclusionDissolve : MonoBehaviour
             occluderMask,
             QueryTriggerInteraction.Ignore);
 
+        int groups = 0;
+        int budget = Mathf.Min(maxOccluders * maxGroupRenderers, RendererBudget);
+
         for (int i = 0; i < count; i++)
         {
             RaycastHit hit = occluderHits[i];
@@ -192,17 +243,36 @@ public class CameraOcclusionDissolve : MonoBehaviour
             if (hit.collider is TerrainCollider) continue;
             if (IsChildOfTarget(hit.collider.transform)) continue;
 
-            Renderer renderer = ResolveRenderer(hit);
-            if (renderer == null) continue;
-            if (seen.Contains(renderer)) continue;
+            List<Renderer> candidates = GetColliderRenderers(hit.collider);
+            if (candidates == null || candidates.Count == 0) continue;
 
-            seen.Add(renderer);
-            EnsureState(renderer);
+            int added = CameraOcclusionGroup.Collect(
+                hit.collider.transform,
+                candidates,
+                hit.point,
+                cameraTransform.position,
+                direction,
+                distance,
+                sphereRadius,
+                groupNeighborRadius,
+                maxGroupRenderers,
+                budget,
+                target != null ? target.root : null,
+                groupBuffer);
 
-            OccluderState state;
-            if (active.TryGetValue(renderer, out state)) state.LastSeen = Time.time;
+            for (int g = 0; g < added; g++)
+            {
+                Renderer renderer = groupBuffer[g];
+                if (renderer == null) continue;
 
-            if (seen.Count >= maxOccluders) break;
+                if (seen.Add(renderer)) EnsureState(renderer);
+
+                OccluderState state;
+                if (active.TryGetValue(renderer, out state)) state.LastSeen = Time.time;
+            }
+
+            groups++;
+            if (groups >= maxOccluders || seen.Count >= budget) break;
         }
     }
 
@@ -219,7 +289,14 @@ public class CameraOcclusionDissolve : MonoBehaviour
             OccluderState state;
             if (!active.TryGetValue(renderer, out state)) continue;
 
-            bool isSeen = state.Renderer != null && seen.Contains(state.Renderer);
+            if (state.Renderer == null)
+            {
+                Restore(state);
+                active.Remove(renderer);
+                continue;
+            }
+
+            bool isSeen = seen.Contains(state.Renderer);
             bool expired = Time.time - state.LastSeen > holdTime;
 
             if (isSeen)
@@ -237,7 +314,7 @@ public class CameraOcclusionDissolve : MonoBehaviour
             {
                 for (int m = 0; m < state.Fade.Length; m++)
                 {
-                    if (state.Fade[m] != null) state.Fade[m].SetFloat("_DissolveAmount", state.Amount);
+                    if (state.Fade[m] != null) state.Fade[m].SetFloat(DissolveAmountId, state.Amount);
                 }
             }
 
@@ -261,7 +338,7 @@ public class CameraOcclusionDissolve : MonoBehaviour
         {
             fade[i] = new Material(templateMaterial);
             CameraOcclusionMaterialUtil.CopyBaseLook(originals[i], fade[i]);
-            fade[i].SetFloat("_DissolveAmount", 0f);
+            fade[i].SetFloat(DissolveAmountId, 0f);
         }
 
         renderer.sharedMaterials = fade;
@@ -276,38 +353,84 @@ public class CameraOcclusionDissolve : MonoBehaviour
         };
     }
 
-    private Renderer ResolveRenderer(RaycastHit hit)
+    private List<Renderer> GetColliderRenderers(Collider collider)
     {
-        int count = 0;
-        AddCandidate(hit.collider.GetComponent<Renderer>(), ref count);
-        AddCandidate(hit.collider.GetComponentInParent<Renderer>(), ref count);
-
-        childBuffer.Clear();
-        hit.collider.GetComponentsInChildren(true, childBuffer);
-        for (int i = 0; i < childBuffer.Count; i++)
+        ColliderRenderers entry;
+        if (!rendererCache.TryGetValue(collider, out entry))
         {
-            AddCandidate(childBuffer[i], ref count);
+            if (rendererCache.Count >= MaxCachedColliders) PruneRendererCache();
+
+            entry = new ColliderRenderers { RefreshedAt = float.NegativeInfinity };
+            rendererCache[collider] = entry;
         }
 
-        for (int i = count; i < candidateBuffer.Length; i++)
+        if (Time.time - entry.RefreshedAt > RendererCacheLifetime)
         {
-            candidateBuffer[i] = null;
+            Transform source = ChooseCandidateRoot(collider.transform);
+            entry.Renderers.Clear();
+            source.GetComponentsInChildren(false, entry.Renderers);
+            entry.Renderers.RemoveAll(UnusableRendererFilter);
+            entry.RefreshedAt = Time.time;
         }
 
-        return CameraOcclusionMath.PickClosestRenderer(candidateBuffer, hit.point);
+        return entry.Renderers;
     }
 
-    private void AddCandidate(Renderer renderer, ref int count)
+    /// <summary>
+    /// Коллайдер может стоять на одной детали (после сборки POI-коллайдеров —
+    /// на каждом меше). Тогда берём ближайший разумный родительский узел,
+    /// чтобы в кандидаты попали соседние секции стены и части крипты.
+    /// </summary>
+    private Transform ChooseCandidateRoot(Transform colliderTransform)
     {
-        if (renderer == null || count >= candidateBuffer.Length) return;
+        Transform best = colliderTransform;
+        int count = CountRenderers(best);
 
-        for (int i = 0; i < count; i++)
+        // Крупное поддерево (старый общий MeshCollider) уже является контейнером.
+        if (count > maxGroupRenderers) return best;
+
+        Transform parent = best.parent;
+        if (parent == null) return best;
+
+        int parentCount = CountRenderers(parent);
+        if (parentCount > 0 && parentCount <= MaxCandidateRenderers) best = parent;
+        else if (count == 0) best = parent;
+
+        Transform cursor = parent.parent;
+        while (cursor != null)
         {
-            if (candidateBuffer[i] == renderer) return;
+            if (CountRenderers(cursor) > MaxCandidateRenderers) break;
+            best = cursor;
+            cursor = cursor.parent;
         }
 
-        candidateBuffer[count] = renderer;
-        count++;
+        return best;
+    }
+
+    private int CountRenderers(Transform root)
+    {
+        candidateScratch.Clear();
+        root.GetComponentsInChildren(false, candidateScratch);
+        return candidateScratch.Count;
+    }
+
+    private void PruneRendererCache()
+    {
+        cacheKeys.Clear();
+        cacheKeys.AddRange(rendererCache.Keys);
+
+        for (int i = 0; i < cacheKeys.Count; i++)
+        {
+            Collider collider = cacheKeys[i];
+            ColliderRenderers entry;
+            bool expired = !rendererCache.TryGetValue(collider, out entry) ||
+                           Time.time - entry.RefreshedAt > RendererCacheLifetime * 4f;
+
+            if (collider == null || expired) rendererCache.Remove(collider);
+        }
+
+        // Страховка от разрастания кэша на стриминге мира.
+        if (rendererCache.Count >= MaxCachedColliders) rendererCache.Clear();
     }
 
     private bool IsChildOfTarget(Transform candidate)
