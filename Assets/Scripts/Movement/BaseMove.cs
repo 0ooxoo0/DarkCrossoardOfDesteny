@@ -831,9 +831,42 @@ namespace DarkCrossroad.Movement
 
             _rb.isKinematic = false;
             _rb.useGravity = true;
+            SnapToPhysicsGround();
             _grounded = false;
             _lastGroundedTime = -1000f;
             _rb.WakeUp();
+        }
+
+        /// <summary>
+        /// После выхода из far-kinematic тело стояло на HeightField, который может быть
+        /// выше реального коллайдера (скала/крипта). Находим физическую опору и ставим
+        /// тело на неё, иначе оно «телепортируется высоко и падает».
+        /// </summary>
+        private void SnapToPhysicsGround()
+        {
+            Vector3 position = _rb.position;
+            float feet = position.y + _bottomOffset;
+            Vector3 origin = new Vector3(position.x, feet + 2f, position.z);
+            int count = Physics.RaycastNonAlloc(origin, Vector3.down, _groundHits, 20f,
+                groundMask, QueryTriggerInteraction.Ignore);
+
+            float best = float.NaN;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = _groundHits[i];
+                Collider collider = hit.collider;
+                if (collider == null) continue;
+                if (IsSelfCollider(collider)) continue;
+                if (IsCreatureCollider(collider)) continue;
+                if (IsIgnoredGroundCollider(collider)) continue;
+                if (Vector3.Angle(hit.normal, Vector3.up) > maxSlopeDegrees + 0.5f) continue;
+                if (float.IsNaN(best) || hit.point.y > best) best = hit.point.y;
+            }
+
+            if (float.IsNaN(best)) return;
+            float targetY = best - _bottomOffset + 0.02f;
+            if (Mathf.Abs(targetY - position.y) > 0.02f)
+                _rb.position = new Vector3(position.x, targetY, position.z);
         }
 
         /// <summary>Дальние существа: kinematic-перемещение с опорой на HeightField.</summary>
