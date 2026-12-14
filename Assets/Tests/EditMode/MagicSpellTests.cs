@@ -82,6 +82,36 @@ public class MagicSpellTests
     }
 
     [Test]
+    public void AimRange_ClampKeepsPointWithinCasterRange()
+    {
+        Vector3 origin = new Vector3(1f, 2f, 3f);
+        Vector3 point = AimResolver.ClampToRange(new Vector3(20f, 2f, 3f), origin, 4f);
+
+        Assert.That(Vector3.Distance(point, origin), Is.EqualTo(4f).Within(0.001f),
+            "Дальность считается от персонажа, а не от камеры.");
+    }
+
+    [Test]
+    public void CollisionLayers_FallBackToAllLayers()
+    {
+        var spec = new MagicSpellSpec();
+        Assert.That(spec.ResolveCollisionLayers.value, Is.EqualTo(-1),
+            "Пустая маска столкновений не должна пропускать снаряд сквозь стены.");
+
+        spec.CollisionLayers = LayerMask.GetMask("Default");
+        Assert.That(spec.ResolveCollisionLayers.value, Is.EqualTo(LayerMask.GetMask("Default")));
+    }
+
+    [Test]
+    public void ProjectileCollisionRadius_IsClamped()
+    {
+        Assert.That(new MagicSpellSpec { Radius = 0f }.ProjectileCollisionRadius,
+            Is.EqualTo(0.12f).Within(0.001f));
+        Assert.That(new MagicSpellSpec { Radius = 100f }.ProjectileCollisionRadius,
+            Is.EqualTo(0.4f).Within(0.001f));
+    }
+
+    [Test]
     public void DotEffect_TicksTotalDamageInPortions()
     {
         var go = new GameObject("DotTestTarget");
