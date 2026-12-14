@@ -65,9 +65,10 @@ namespace DarkCrossroad.World
                 return;
             }
 
-            GameObject obj = Instantiate(Castle[index]);
-            obj.transform.position = this.transform.position;
-            obj.transform.rotation = this.transform.rotation;
+            // Инстанцируем сразу в мировых координатах маркера: если создать
+            // префаб в (0,0,0) и перенести следующим кадром, его коллайдеры
+            // на кадр окажутся в начале мира и вытолкнут игрока/юнитов вверх.
+            GameObject obj = Instantiate(Castle[index], transform.position, transform.rotation);
             _activity = obj;
 
             // У активностей есть точные коллайдеры по мешам: они дают и опору, и блокировку.
