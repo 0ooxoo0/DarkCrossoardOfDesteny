@@ -38,7 +38,7 @@ namespace DarkCrossroad.World
 
             GameObject instance = _free.Count > 0
                 ? _free.Pop()
-                : Create(prefab);
+                : Create(prefab, position, rotation);
 
             // Позиция и поворот задаются при каждой выдаче: в пуле объект мог лежать где угодно.
             instance.transform.SetPositionAndRotation(position, rotation);
@@ -70,10 +70,14 @@ namespace DarkCrossroad.World
             _free.Push(instance);
         }
 
-        private GameObject Create(GameObject prefab)
+        private GameObject Create(GameObject prefab, Vector3 position, Quaternion rotation)
         {
-            GameObject instance = UnityEngine.Object.Instantiate(prefab, _root);
+            // Создаём сразу в точке спавна и выключенным: активный префаб в (0,0,0)
+            // на кадр пересекается с игроком и другими животными, и Rigidbody
+            // выталкивает всех вверх — «телепорт высоко и падение».
+            GameObject instance = UnityEngine.Object.Instantiate(prefab, position, rotation, _root);
             instance.name = prefab.name;
+            instance.SetActive(false);
             _created++;
             return instance;
         }
