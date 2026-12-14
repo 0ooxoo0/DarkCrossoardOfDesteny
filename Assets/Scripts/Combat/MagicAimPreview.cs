@@ -10,7 +10,7 @@ using UnityEngine.UI;
 public class MagicAimPreview : MonoBehaviour
 {
     private const int ArcSamples = 36;
-    private const int RingSamples = 40;
+    private const int RingSamples = 32;
 
     private Canvas canvas;
     private RectTransform crosshairRoot;
@@ -21,6 +21,9 @@ public class MagicAimPreview : MonoBehaviour
     private Material lineMaterial;
     private readonly Vector3[] arcPoints = new Vector3[ArcSamples];
     private readonly Vector3[] ringPoints = new Vector3[RingSamples];
+    private AbilityData labelAbility;
+    private string labelAction;
+    private bool labelCanCast;
     private bool built;
     private bool visible;
 
@@ -31,13 +34,21 @@ public class MagicAimPreview : MonoBehaviour
 
     public void SetVisible(bool value)
     {
+        visible = value;
+
         if (canvas == null)
         {
+            // При уничтожении игрока не создаём новый Canvas ради Hide().
+            if (!value)
+            {
+                if (pathLine != null) pathLine.gameObject.SetActive(false);
+                if (ringLine != null) ringLine.gameObject.SetActive(false);
+                return;
+            }
+
             built = false;
             EnsureBuilt();
         }
-
-        visible = value;
 
         if (canvas != null) canvas.gameObject.SetActive(value);
         if (!value)
@@ -52,15 +63,23 @@ public class MagicAimPreview : MonoBehaviour
     /// <summary>Показывает прицел для текущей способности. Вызывается каждый кадр.</summary>
     public void Show(MagicSpellSpec spec, AbilityData ability, string status, bool canCast)
     {
+        if (ability == null)
+        {
+            Hide();
+            return;
+        }
+
         if (canvas == null)
         {
             built = false;
             EnsureBuilt();
         }
 
-        if (ability == null || canvas == null) return;
+        if (canvas == null) return;
 
-        if (!visible) SetVisible(true);
+        // Идемпотентно: Canvas мог быть пересоздан после потери сцены.
+        SetVisible(true);
+        if (canvas == null) return;
 
         Color color = canCast
             ? MagicElementInfo.GetColor(spec.Element)
@@ -68,26 +87,52 @@ public class MagicAimPreview : MonoBehaviour
 
         MagicAimMode mode = spec.AimMode;
 
+        // Точка реального взрыва, а не просто точка под курсором: линия и кольцо
+        // должны обрываться на стене/враге так же, как снаряд.
+        Vector3 impact = MagicAimPrediction.ResolveImpact(spec, out bool blocked, out float impactTime);
+
         bool showCrosshair = mode == MagicAimMode.Crosshair;
         bool showPath = mode == MagicAimMode.Crosshair || mode == MagicAimMode.Arc;
-        bool showRing = mode == MagicAimMode.Arc || mode == MagicAimMode.GroundArea;
+        bool showRing = mode == MagicAimMode.Arc ||
+                        mode == MagicAimMode.GroundArea ||
+                        (mode == MagicAimMode.Crosshair &&
+                         (spec.Delivery == AbilityDelivery.Projectile ||
+                          spec.Delivery == AbilityDelivery.Impact));
 
         crosshairRoot.gameObject.SetActive(showCrosshair);
         if (showCrosshair) ApplyCrosshairColor(color);
 
         pathLine.gameObject.SetActive(showPath);
-        if (showPath) DrawPath(spec, color);
+        if (showPath) DrawPath(spec, color, impact, impactTime);
 
         ringLine.gameObject.SetActive(showRing);
-        if (showRing) DrawRing(spec.AimPoint, Mathf.Max(0.25f, spec.Radius), color, spec.Layers);
+        if (showRing)
+        {
+            LayerMask groundMask = spec.ResolveCollisionLayers;
+            bool projectToGround = mode == MagicAimMode.GroundArea ||
+                                   IsNearGround(impact, groundMask);
+            DrawRing(impact, Mathf.Max(0.25f, spec.Radius), color, groundMask, projectToGround);
+        }
 
-        UpdateLabel(ability, status, canCast, color);
+        UpdateLabel(ability, status, canCast, blocked, color);
+    }
+
+    /// <summary>Кольцо на земле рисуем только если взрыв действительно у поверхности.</summary>
+    private bool IsNearGround(Vector3 point, LayerMask mask)
+    {
+        Vector3 ground = AimResolver.SnapToGround(point, 6f, mask, transform.root);
+        return Mathf.Abs(ground.y - point.y) <= 0.75f;
     }
 
     private void EnsureBuilt()
     {
         if (built) return;
         built = true;
+
+        // При пересоздании Canvas старые мировые линии могли остаться жить.
+        if (pathLine != null) Destroy(pathLine.gameObject);
+        if (ringLine != null) Destroy(ringLine.gameObject);
+        if (lineMaterial != null) Destroy(lineMaterial);
 
         GameObject canvasGo = new GameObject(
             "MagicAimCanvas",
@@ -162,6 +207,19 @@ public class MagicAimPreview : MonoBehaviour
             lineMaterial = new Material(shader) { name = "MagicAimLine", hideFlags = HideFlags.DontSave };
         }
 
+        if (lineMaterial == null)
+        {
+            Material builtinLine = Resources.GetBuiltinResource<Material>("Default-Line.mat");
+            if (builtinLine != null)
+            {
+                lineMaterial = new Material(builtinLine)
+                {
+                    name = "MagicAimLine",
+                    hideFlags = HideFlags.DontSave
+                };
+            }
+        }
+
         pathLine = CreateLine("Path", 0.08f);
         ringLine = CreateLine("Ring", 0.12f);
         ringLine.loop = true;
@@ -215,6 +273,10 @@ public class MagicAimPreview : MonoBehaviour
         Shadow shadow = go.GetComponent<Shadow>();
         shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
         shadow.effectDistance = new Vector2(1.5f, -1.5f);
+
+        // Новый label после пересоздания Canvas обязан получить текст заново.
+        labelAbility = null;
+        labelAction = null;
     }
 
     private void ApplyCrosshairColor(Color color)
@@ -226,7 +288,7 @@ public class MagicAimPreview : MonoBehaviour
         }
     }
 
-    private void DrawPath(MagicSpellSpec spec, Color color)
+    private void DrawPath(MagicSpellSpec spec, Color color, Vector3 impact, float impactTime)
     {
         if (pathLine == null) return;
 
@@ -239,37 +301,60 @@ public class MagicAimPreview : MonoBehaviour
             Vector3 start = spec.SpawnPoint;
             Vector3 velocity = MagicBallistics.SolveLaunchVelocity(start, spec.AimPoint, flightTime, gravity);
 
-            for (int i = 0; i < ArcSamples; i++)
+            // Если дуга во что-то упёрлась, рисуем только реально пройденный участок.
+            float drawTime = Mathf.Clamp(impactTime, 0.05f, flightTime);
+            int count = Mathf.Clamp(
+                Mathf.CeilToInt(ArcSamples * (drawTime / flightTime)), 2, ArcSamples);
+
+            for (int i = 0; i < count; i++)
             {
-                float t = flightTime * i / (ArcSamples - 1f);
+                float t = drawTime * i / (count - 1f);
                 arcPoints[i] = MagicBallistics.Evaluate(start, velocity, gravity, t);
             }
 
-            pathLine.positionCount = ArcSamples;
+            pathLine.positionCount = count;
             pathLine.SetPositions(arcPoints);
+
+            // Последняя точка — фактическое столкновение, а не соседний сэмпл.
+            if (drawTime < flightTime)
+                pathLine.SetPosition(count - 1, impact);
         }
         else
         {
             pathLine.positionCount = 2;
             pathLine.SetPosition(0, spec.SpawnPoint);
-            pathLine.SetPosition(1, spec.AimPoint);
+            pathLine.SetPosition(1, impact);
         }
     }
 
-    private void DrawRing(Vector3 center, float radius, Color color, LayerMask groundMask)
+    private void DrawRing(Vector3 center, float radius, Color color, LayerMask groundMask,
+        bool projectToGround)
     {
         if (ringLine == null) return;
 
         ApplyLineColor(ringLine, color);
-        Vector3 flatCenter = AimResolver.SnapToGround(center, 6f, groundMask, transform.root);
+        Vector3 flatCenter = projectToGround
+            ? AimResolver.SnapToGround(center, 6f, groundMask, transform.root)
+            : center;
         flatCenter += Vector3.up * 0.03f;
 
         for (int i = 0; i < RingSamples; i++)
         {
             float angle = Mathf.PI * 2f * i / RingSamples;
             Vector3 point = flatCenter + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
-            ringPoints[i] = AimResolver.SnapToGround(point, 4f, groundMask, transform.root) +
-                            Vector3.up * 0.03f;
+
+            if (projectToGround)
+            {
+                Vector3 snapped = AimResolver.SnapToGround(point, 4f, groundMask, transform.root);
+
+                // Не даём кольцу заползать на высокие стены: это уже не земля.
+                if (Mathf.Abs(snapped.y - flatCenter.y) > 3f)
+                    snapped = new Vector3(snapped.x, flatCenter.y, snapped.z);
+
+                point = snapped;
+            }
+
+            ringPoints[i] = point + Vector3.up * 0.03f;
         }
 
         ringLine.positionCount = RingSamples;
@@ -283,15 +368,39 @@ public class MagicAimPreview : MonoBehaviour
         line.endColor = lineColor;
 
         if (lineMaterial != null)
-            lineMaterial.color = lineColor;
+        {
+            if (lineMaterial.HasProperty("_Color")) lineMaterial.SetColor("_Color", lineColor);
+            if (lineMaterial.HasProperty("_BaseColor")) lineMaterial.SetColor("_BaseColor", lineColor);
+        }
     }
 
-    private void UpdateLabel(AbilityData ability, string status, bool canCast, Color color)
+    private void UpdateLabel(AbilityData ability, string status, bool canCast, bool blocked, Color color)
     {
         if (label == null) return;
 
         string element = MagicElementInfo.GetDisplayName(ability.element);
-        string action = canCast ? "ЛКМ — каст   ·   Q — отмена" : status;
+        string action;
+        if (!canCast)
+        {
+            action = status;
+        }
+        else if (blocked)
+        {
+            action = "ЛКМ — каст   ·   Q — отмена   ·   путь перекрыт";
+        }
+        else
+        {
+            action = "ЛКМ — каст   ·   Q — отмена";
+        }
+
+        // Не пересобираем строку каждый кадр: прицел обновляется в LateUpdate.
+        if (ability == labelAbility && action == labelAction && canCast == labelCanCast)
+            return;
+
+        labelAbility = ability;
+        labelAction = action;
+        labelCanCast = canCast;
+
         label.text = ability.displayName + "  ·  " + element + "\n" + action;
         label.color = canCast
             ? new Color(color.r, color.g, color.b, 1f)
@@ -300,6 +409,8 @@ public class MagicAimPreview : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (pathLine != null) Destroy(pathLine.gameObject);
+        if (ringLine != null) Destroy(ringLine.gameObject);
         if (lineMaterial != null) Destroy(lineMaterial);
         if (canvas != null) Destroy(canvas.gameObject);
     }

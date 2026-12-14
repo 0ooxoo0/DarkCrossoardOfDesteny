@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 /// клавиши способностей не срабатывают, чтобы клик не превращался в удар мечом.
 /// </summary>
 [DisallowMultipleComponent]
-[DefaultExecutionOrder(100)]
+[DefaultExecutionOrder(1100)]
 public class MagicAimController : MonoBehaviour
 {
     [SerializeField] private AbilitySystem abilitySystem;
@@ -23,6 +23,8 @@ public class MagicAimController : MonoBehaviour
     private MagicAimPreview preview;
     private PlayerHealth playerHealth;
     private UiManager uiManager;
+    private float nextUiScan;
+    private float nextHealthScan;
     private int selectedSlot = -1;
     private bool aiming;
 
@@ -51,8 +53,17 @@ public class MagicAimController : MonoBehaviour
     private void Update()
     {
         ResolveReferences();
-        if (abilitySystem == null) return;
-        if (Keyboard.current == null) return;
+        if (abilitySystem == null)
+        {
+            if (aiming) ExitAim();
+            return;
+        }
+
+        if (Keyboard.current == null)
+        {
+            if (aiming) ExitAim();
+            return;
+        }
 
         if (Time.timeScale <= 0f)
         {
@@ -104,6 +115,9 @@ public class MagicAimController : MonoBehaviour
         int first = FindFirstAimableSlot();
         if (first < 0) return;
 
+        EnsurePreview();
+        if (preview == null) return;
+
         selectedSlot = first;
         aiming = true;
 
@@ -114,15 +128,14 @@ public class MagicAimController : MonoBehaviour
             playerController.ClearAttackBuffer();
         }
 
-        EnsurePreview();
         preview.SetVisible(true);
         UpdatePreview();
     }
 
     private void ExitAim()
     {
-        if (!aiming && selectedSlot < 0) return;
-
+        // Без раннего выхода: сброс флагов обязан произойти, даже если
+        // aiming уже false, но ввод остался подавленным после смены оружия/сцены.
         aiming = false;
         selectedSlot = -1;
 
@@ -143,25 +156,32 @@ public class MagicAimController : MonoBehaviour
             if (MagicSpellSpec.ResolveAimMode(ability.delivery) == MagicAimMode.None) continue;
 
             selectedSlot = i;
+            UpdatePreview();
             break;
         }
     }
 
     private void UpdateSelectionIfInvalid()
     {
+        if (!aiming) return;
+
         AbilityData ability = SelectedAbility;
         if (ability == null || ability.type != AbilityType.Magic ||
             MagicSpellSpec.ResolveAimMode(ability.delivery) == MagicAimMode.None)
         {
             int next = FindFirstAimableSlot();
             if (next < 0) ExitAim();
-            else selectedSlot = next;
+            else
+            {
+                selectedSlot = next;
+                UpdatePreview();
+            }
         }
     }
 
     private void CastSelected()
     {
-        if (selectedSlot < 0) return;
+        if (!aiming || selectedSlot < 0 || abilitySystem == null) return;
         abilitySystem.ActivateAbility(selectedSlot);
     }
 
@@ -176,7 +196,8 @@ public class MagicAimController : MonoBehaviour
         if (MagicSpellSpec.ResolveAimMode(ability.delivery) == MagicAimMode.None) return false;
 
         selectedSlot = slot;
-        return true;
+        UpdatePreview();
+        return aiming;
     }
 
     private void UpdatePreview()
@@ -185,6 +206,13 @@ public class MagicAimController : MonoBehaviour
 
         AbilityData ability = SelectedAbility;
         if (ability == null)
+        {
+            ExitAim();
+            return;
+        }
+
+        EnsurePreview();
+        if (preview == null)
         {
             ExitAim();
             return;
@@ -219,13 +247,19 @@ public class MagicAimController : MonoBehaviour
     /// <summary>Меню, пауза, панель культивации и смерть закрывают прицел.</summary>
     private bool ShouldBlockInput()
     {
-        if (uiManager == null) uiManager = FindFirstObjectByType<UiManager>();
+        if (uiManager == null && Time.unscaledTime >= nextUiScan)
+        {
+            nextUiScan = Time.unscaledTime + 1f;
+            uiManager = FindFirstObjectByType<UiManager>();
+        }
+
         if (uiManager != null && uiManager.IsOpen) return true;
 
         if (CultivationUIRoot.Instance != null && CultivationUIRoot.Instance.IsInputBlocked) return true;
 
-        if (playerHealth == null)
+        if (playerHealth == null && Time.unscaledTime >= nextHealthScan)
         {
+            nextHealthScan = Time.unscaledTime + 1f;
             playerHealth = playerController != null
                 ? playerController.GetComponent<PlayerHealth>()
                 : GetComponent<PlayerHealth>();

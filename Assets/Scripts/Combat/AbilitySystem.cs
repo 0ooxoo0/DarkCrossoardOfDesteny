@@ -599,7 +599,19 @@ public class AbilitySystem : MonoBehaviour
         if (ability != null &&
             (ability.delivery == AbilityDelivery.Arc || ability.delivery == AbilityDelivery.Zone))
         {
-            point = AimResolver.SnapToGround(point, 30f, aimMask, caster);
+            if (!AimResolver.TrySnapToGround(point, 30f, aimMask, caster, out point))
+            {
+                // Над пропастью/в воздухе зона не должна висеть в небе:
+                // ставим её на высоту земли под кастером в той же точке XZ.
+                Vector3 casterGround = caster.position;
+                if (AimResolver.TrySnapToGround(caster.position + Vector3.up * 2f, 10f,
+                        aimMask, caster, out Vector3 ground))
+                {
+                    casterGround = ground;
+                }
+
+                point = new Vector3(point.x, casterGround.y, point.z);
+            }
 
             // Прижатие к земле могло увести точку дальше дальности каста:
             // область не должна появляться за пределом magicRange.
@@ -608,7 +620,9 @@ public class AbilitySystem : MonoBehaviour
             if (flat.sqrMagnitude > range * range)
             {
                 Vector3 clamped = caster.position + flat.normalized * range;
-                point = AimResolver.SnapToGround(clamped, 30f, aimMask, caster);
+                if (!AimResolver.TrySnapToGround(clamped, 30f, aimMask, caster, out clamped))
+                    clamped = new Vector3(clamped.x, caster.position.y, clamped.z);
+                point = clamped;
             }
         }
 
@@ -623,7 +637,8 @@ public class AbilitySystem : MonoBehaviour
 
     private Vector3 ResolveMuzzle(Transform caster, AbilityData ability)
     {
-        return caster.position + Vector3.up * aimHeight + caster.forward * Mathf.Max(0f, ability.magicSpawnDistance);
+        float distance = ability != null ? ability.magicSpawnDistance : 0f;
+        return AimResolver.ResolveMuzzle(caster, aimHeight, distance, aimMask);
     }
 
     /// <summary>
@@ -655,6 +670,7 @@ public class AbilitySystem : MonoBehaviour
             Homing = ability.homing,
             Owner = caster,
             Layers = ability.damageLayers,
+            CollisionLayers = ~0,
             ImpactPrefab = ability.impactPrefab,
             DamageTag = ability.PrimaryDamageTag
         };
@@ -754,12 +770,13 @@ public class AbilitySystem : MonoBehaviour
 
     private void SpawnZone(AbilityData ability, Vector3 aimPoint, Transform caster)
     {
-        Vector3 point = AimResolver.SnapToGround(aimPoint, 30f, aimMask, caster);
-        GameObject instance = CreateEffectInstance(ability, point, Quaternion.identity);
+        // Точка уже прижата к земле и ограничена дальностью в ResolveAimPoint.
+        // Повторный Snap здесь сдвигал зону относительно показанного кольца.
+        GameObject instance = CreateEffectInstance(ability, aimPoint, Quaternion.identity);
 
         var zone = instance.GetComponent<MagicGroundZone>();
         if (zone == null) zone = instance.AddComponent<MagicGroundZone>();
-        zone.Configure(BuildSpellSpec(ability, point));
+        zone.Configure(BuildSpellSpec(ability, aimPoint));
     }
 
     private void SpawnBeam(AbilityData ability, Vector3 spawn, Quaternion rotation, Vector3 aimPoint)
