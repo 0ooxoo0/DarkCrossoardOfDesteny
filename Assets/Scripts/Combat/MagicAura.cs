@@ -54,6 +54,6 @@ public class MagicAura : MonoBehaviour
     private void Tick()
     {
         MagicZone.Spawn(transform.position, radius, damage, zoneLifetime,
-            owner != null ? owner : transform.root, targetLayers);
+            owner != null ? owner : transform.root, targetLayers, null, true, true);
     }
 }

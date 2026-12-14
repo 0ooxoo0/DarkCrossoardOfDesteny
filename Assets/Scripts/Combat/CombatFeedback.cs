@@ -37,6 +37,8 @@ public class CombatFeedback : MonoBehaviour
     [SerializeField] private Color playerHitColor = new Color(1f, 0.25f, 0.2f, 1f);
     [SerializeField] private Color criticalColor = new Color(1f, 0.35f, 0.15f, 1f);
     [SerializeField] private Color blockedColor = new Color(0.6f, 0.8f, 1f, 1f);
+    [Tooltip("Тик яда/DoT: цифра не должна выглядеть как полноценный удар.")]
+    [SerializeField] private Color damageOverTimeColor = new Color(0.55f, 1f, 0.45f, 1f);
 
     private float lastHitStopTime = -10f;
     private float hitStopRemaining;
@@ -135,7 +137,8 @@ public class CombatFeedback : MonoBehaviour
     {
         bool victimIsPlayer = IsPlayer(impact.Victim);
 
-        if (impact.Kind != ImpactKind.Blocked)
+        bool quietTick = (impact.IsDamageOverTime || impact.IsPeriodic) && impact.Kind != ImpactKind.Killed;
+        if (impact.Kind != ImpactKind.Blocked && !quietTick)
         {
             // Удар по игроку не замедляет время по умолчанию: рывок timeScale
             // на собственном уроне ощущается как лаг и мешает увороту. Тряска остаётся.
@@ -173,7 +176,11 @@ public class CombatFeedback : MonoBehaviour
         for (int i = 0; i < pending.Count; i++)
         {
             CombatImpact impact = pending[i];
-            SpawnEffect(impact);
+            // Периодические тики не должны спавнить полноценный impact-VFX
+            // двенадцать раз за смерч: визуал уже есть у самой зоны. Добивание — исключение.
+            if (!impact.IsDamageOverTime && !impact.IsPeriodic || impact.Kind == ImpactKind.Killed)
+                SpawnEffect(impact);
+
             if (showDamageNumbers) SpawnPopup(impact);
         }
 
@@ -229,6 +236,12 @@ public class CombatFeedback : MonoBehaviour
         if (impact.Kind == ImpactKind.Blocked)
         {
             DamagePopup.Spawn(impact.Point, "БЛОК", blockedColor);
+            return;
+        }
+
+        if (impact.IsDamageOverTime)
+        {
+            DamagePopup.Spawn(impact.Point, impact.Damage, damageOverTimeColor);
             return;
         }
 

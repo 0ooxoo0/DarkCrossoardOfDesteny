@@ -17,6 +17,10 @@ public struct CombatImpact
     public Transform Victim;
     public ImpactKind Kind;
     public bool IsCritical;
+    /// <summary>Тик яда/DoT: фидбек не должен трясти камеру и включать хит-стоп.</summary>
+    public bool IsDamageOverTime;
+    /// <summary>Периодический тик зоны (смерч, луч, аура): без хит-стопа и тряски.</summary>
+    public bool IsPeriodic;
 }
 
 public static class CombatEvents

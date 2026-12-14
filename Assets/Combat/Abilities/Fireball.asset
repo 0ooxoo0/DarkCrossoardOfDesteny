@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d598df4aee489714e89dbb02da91911f, type: 3}
+  m_Name: Fireball
+  m_EditorClassIdentifier: Assembly-CSharp::AbilityData
+  abilityId: fireball
+  displayName: "\u041E\u0433\u043D\u0435\u043D\u043D\u044B\u0439 \u0448\u0430\u0440"
+  icon: {fileID: 0}
+  hotkey: 50
+  type: 1
+  cooldown: 3
+  cooldownPowerScale: 0.15
+  vfxPrefab: {fileID: 7493796544200936264, guid: c8aba1873c0357f438edd51a32429b68, type: 3}
+  castAnimation: {fileID: 74, guid: afb2e0e8e5b867f49ad94f4e813c3570, type: 3}
+  requiredWeapon: 0
+  useRequiredDao: 0
+  requiredDaoType: 3
+  requiredDaoLevel: 0
+  requiredRealmIndex: 0
+  qiCost: 15
+  power: 35
+  damageTags:
+  - DammageObject
+  damageLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  magicRange: 40
+  magicRadius: 2.4
+  magicSpawnDistance: 1.5
+  vfxDelay: 0.15
+  vfxLifetime: 3
+  magicHitboxLifetime: 0.3
+  delivery: 1
+  speed: 28
+  lifetime: 3
+  impactPrefab: {fileID: 416251089823111746, guid: 089b419d7f219a14d9f3904728e82378, type: 3}
+  muzzlePrefab: {fileID: 2590524686154786745, guid: c36d5378bbd530f4f9bf1ddacb282ab3, type: 3}
+  homing: 0
+  qiOnImpact: 0
+  qiRegenPerSecond: 0
+  beamDamagePerQi: 0
+  element: 1
+  arcFlightTime: 1.2
+  arcGravity: 0
+  zoneTickInterval: 0.5
+  zoneMode: 0
+  dotDuration: 6
+  dotTickInterval: 1
+  dotOnHit: 0

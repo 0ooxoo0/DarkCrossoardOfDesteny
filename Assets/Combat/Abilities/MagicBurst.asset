@@ -15,26 +15,44 @@ MonoBehaviour:
   abilityId: magic_burst
   displayName: "\u041C\u0430\u0433\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0432\u0437\u0440\u044B\u0432"
   icon: {fileID: 21300000, guid: e32b8056f5f2eb741bec42f791c7f1b5, type: 3}
-  hotkey: 50
+  hotkey: 51
   type: 1
-  cooldown: 3
-  vfxPrefab: {fileID: 7282744016949600942, guid: 053cb64439c70c148b62e3c45a98bf11, type: 3}
+  cooldown: 7
+  cooldownPowerScale: 0.2
+  vfxPrefab: {fileID: 8102155473089344357, guid: 643630273bc446b4b9389ad36a5067be, type: 3}
   castAnimation: {fileID: 74, guid: afb2e0e8e5b867f49ad94f4e813c3570, type: 3}
   requiredWeapon: 0
   useRequiredDao: 0
   requiredDaoType: 3
-  requiredDaoLevel: 1
+  requiredDaoLevel: 0
   requiredRealmIndex: 0
-  qiCost: 20
-  power: 25
+  qiCost: 30
+  power: 55
   damageTags:
   - DammageObject
   damageLayers:
     serializedVersion: 2
     m_Bits: 4294967295
-  magicRange: 16
-  magicRadius: 2
+  magicRange: 35
+  magicRadius: 4.5
   magicSpawnDistance: 1.5
-  vfxDelay: 0.2
-  vfxLifetime: 2
-  magicHitboxLifetime: 0.2
+  vfxDelay: 0.25
+  vfxLifetime: 3
+  magicHitboxLifetime: 0.45
+  delivery: 5
+  speed: 18
+  lifetime: 6
+  impactPrefab: {fileID: 6271241949191652176, guid: 0a9cc77a290355343990528b86e61a6b, type: 3}
+  muzzlePrefab: {fileID: 0}
+  homing: 0
+  qiOnImpact: 0
+  qiRegenPerSecond: 0
+  beamDamagePerQi: 0
+  element: 0
+  arcFlightTime: 1.2
+  arcGravity: 22
+  zoneTickInterval: 0.5
+  zoneMode: 0
+  dotDuration: 6
+  dotTickInterval: 1
+  dotOnHit: 0

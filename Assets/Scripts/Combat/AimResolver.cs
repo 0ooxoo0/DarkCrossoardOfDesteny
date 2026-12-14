@@ -45,4 +45,37 @@ public static class AimResolver
         // Ничего не задели — точка на максимальной дальности вдоль луча.
         return found ? point : ray.GetPoint(maxDistance);
     }
+
+    /// <summary>
+    /// Прижимает точку к земле. Получателей урона (врагов) пропускает: прицел
+    /// на враге всё равно должен показать область под ним, а не на его груди.
+    /// </summary>
+    public static Vector3 SnapToGround(Vector3 point, float probeHeight, LayerMask mask,
+        Transform ignoreRoot)
+    {
+        float height = Mathf.Max(1f, probeHeight);
+        Vector3 origin = point + Vector3.up * height;
+        float distance = height * 2f;
+
+        int count = Physics.RaycastNonAlloc(origin, Vector3.down, Buffer, distance, mask,
+            QueryTriggerInteraction.Ignore);
+
+        float best = float.MaxValue;
+        Vector3 result = point;
+
+        for (int i = 0; i < count; i++)
+        {
+            Collider collider = Buffer[i].collider;
+            if (collider == null) continue;
+
+            if (ignoreRoot != null && collider.transform.root == ignoreRoot) continue;
+            if (collider.GetComponentInParent<IDamageable>() != null) continue;
+            if (Buffer[i].distance >= best) continue;
+
+            best = Buffer[i].distance;
+            result = Buffer[i].point;
+        }
+
+        return result;
+    }
 }

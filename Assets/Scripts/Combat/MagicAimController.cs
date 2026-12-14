@@ -1,0 +1,258 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+/// <summary>
+/// Режим прицеливания магии. Q — войти/выйти, 1–5 — выбрать заклинание,
+/// ЛКМ — каст, Esc — отмена. Пока режим активен, обычные атаки и горячие
+/// клавиши способностей не срабатывают, чтобы клик не превращался в удар мечом.
+/// </summary>
+[DisallowMultipleComponent]
+[DefaultExecutionOrder(100)]
+public class MagicAimController : MonoBehaviour
+{
+    [SerializeField] private AbilitySystem abilitySystem;
+    [SerializeField] private PlayerController playerController;
+    [SerializeField] private Key aimKey = Key.Q;
+    [SerializeField] private Key cancelKey = Key.Escape;
+
+    private static readonly Key[] SlotKeys =
+    {
+        Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5
+    };
+
+    private MagicAimPreview preview;
+    private PlayerHealth playerHealth;
+    private UiManager uiManager;
+    private int selectedSlot = -1;
+    private bool aiming;
+
+    public bool IsAiming => aiming;
+    public int SelectedSlot => selectedSlot;
+
+    public AbilityData SelectedAbility =>
+        abilitySystem != null && selectedSlot >= 0 ? abilitySystem.GetAbility(selectedSlot) : null;
+
+    private void Awake()
+    {
+        ResolveReferences();
+        EnsurePreview();
+    }
+
+    private void OnEnable()
+    {
+        ResolveReferences();
+    }
+
+    private void OnDisable()
+    {
+        ExitAim();
+    }
+
+    private void Update()
+    {
+        ResolveReferences();
+        if (abilitySystem == null) return;
+        if (Keyboard.current == null) return;
+
+        if (Time.timeScale <= 0f)
+        {
+            if (aiming) ExitAim();
+            return;
+        }
+
+        if (ShouldBlockInput())
+        {
+            if (aiming) ExitAim();
+            return;
+        }
+
+        if (!aiming)
+        {
+            if (WasPressed(aimKey) && HasAimableAbility())
+                EnterAim();
+            return;
+        }
+
+        HandleSlotSelection();
+        UpdateSelectionIfInvalid();
+
+        if (WasPressed(cancelKey) || WasPressed(aimKey))
+        {
+            ExitAim();
+            return;
+        }
+
+        if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && !IsPointerOverUi())
+            CastSelected();
+    }
+
+    private static bool IsPointerOverUi()
+    {
+        return UnityEngine.EventSystems.EventSystem.current != null &&
+               UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
+    }
+
+    private void LateUpdate()
+    {
+        // Камера обновляется в LateUpdate: прицел должен считаться после неё.
+        if (aiming) UpdatePreview();
+    }
+
+    /// <summary>Режим перекрывает обычные 1–5, поэтому AbilitySystem молчит.</summary>
+    private void EnterAim()
+    {
+        int first = FindFirstAimableSlot();
+        if (first < 0) return;
+
+        selectedSlot = first;
+        aiming = true;
+
+        if (abilitySystem != null) abilitySystem.InputSuppressed = true;
+        if (playerController != null)
+        {
+            playerController.SuppressAttackInput = true;
+            playerController.ClearAttackBuffer();
+        }
+
+        EnsurePreview();
+        preview.SetVisible(true);
+        UpdatePreview();
+    }
+
+    private void ExitAim()
+    {
+        if (!aiming && selectedSlot < 0) return;
+
+        aiming = false;
+        selectedSlot = -1;
+
+        if (abilitySystem != null) abilitySystem.InputSuppressed = false;
+        if (playerController != null) playerController.SuppressAttackInput = false;
+        if (preview != null) preview.Hide();
+    }
+
+    private void HandleSlotSelection()
+    {
+        for (int i = 0; i < AbilitySystem.SlotCount; i++)
+        {
+            Key key = SlotKeys[i];
+            if (!WasPressed(key)) continue;
+
+            AbilityData ability = abilitySystem.GetAbility(i);
+            if (ability == null || ability.type != AbilityType.Magic) continue;
+            if (MagicSpellSpec.ResolveAimMode(ability.delivery) == MagicAimMode.None) continue;
+
+            selectedSlot = i;
+            break;
+        }
+    }
+
+    private void UpdateSelectionIfInvalid()
+    {
+        AbilityData ability = SelectedAbility;
+        if (ability == null || ability.type != AbilityType.Magic ||
+            MagicSpellSpec.ResolveAimMode(ability.delivery) == MagicAimMode.None)
+        {
+            int next = FindFirstAimableSlot();
+            if (next < 0) ExitAim();
+            else selectedSlot = next;
+        }
+    }
+
+    private void CastSelected()
+    {
+        if (selectedSlot < 0) return;
+        abilitySystem.ActivateAbility(selectedSlot);
+    }
+
+    /// <summary>Выбор слота из UI во время прицеливания. Возвращает false, если слот не магический.</summary>
+    public bool SelectSlot(int slot)
+    {
+        if (!aiming || abilitySystem == null) return false;
+        if (slot < 0 || slot >= AbilitySystem.SlotCount) return false;
+
+        AbilityData ability = abilitySystem.GetAbility(slot);
+        if (ability == null || ability.type != AbilityType.Magic) return false;
+        if (MagicSpellSpec.ResolveAimMode(ability.delivery) == MagicAimMode.None) return false;
+
+        selectedSlot = slot;
+        return true;
+    }
+
+    private void UpdatePreview()
+    {
+        if (!aiming) return;
+
+        AbilityData ability = SelectedAbility;
+        if (ability == null)
+        {
+            ExitAim();
+            return;
+        }
+
+        Vector3 aimPoint = abilitySystem.ResolveAimPoint(ability);
+        MagicSpellSpec spec = abilitySystem.BuildSpellSpec(ability, aimPoint);
+
+        bool canCast = abilitySystem.CanActivateAbility(selectedSlot, out string reason);
+        string status = canCast ? "ЛКМ — каст   ·   Q — отмена" : reason;
+
+        preview.Show(spec, ability, status, canCast);
+    }
+
+    private bool HasAimableAbility() => FindFirstAimableSlot() >= 0;
+
+    private int FindFirstAimableSlot()
+    {
+        if (abilitySystem == null) return -1;
+
+        for (int i = 0; i < AbilitySystem.SlotCount; i++)
+        {
+            AbilityData ability = abilitySystem.GetAbility(i);
+            if (ability == null || ability.type != AbilityType.Magic) continue;
+            if (MagicSpellSpec.ResolveAimMode(ability.delivery) == MagicAimMode.None) continue;
+            return i;
+        }
+
+        return -1;
+    }
+
+    /// <summary>Меню, пауза, панель культивации и смерть закрывают прицел.</summary>
+    private bool ShouldBlockInput()
+    {
+        if (uiManager == null) uiManager = FindFirstObjectByType<UiManager>();
+        if (uiManager != null && uiManager.IsOpen) return true;
+
+        if (CultivationUIRoot.Instance != null && CultivationUIRoot.Instance.IsInputBlocked) return true;
+
+        if (playerHealth == null)
+        {
+            playerHealth = playerController != null
+                ? playerController.GetComponent<PlayerHealth>()
+                : GetComponent<PlayerHealth>();
+        }
+
+        return playerHealth != null && playerHealth.IsDead;
+    }
+
+    private void ResolveReferences()
+    {
+        if (abilitySystem == null) abilitySystem = GetComponent<AbilitySystem>();
+        if (playerController == null) playerController = GetComponent<PlayerController>();
+    }
+
+    private void EnsurePreview()
+    {
+        if (preview != null) return;
+
+        preview = GetComponent<MagicAimPreview>();
+        if (preview == null) preview = gameObject.AddComponent<MagicAimPreview>();
+    }
+
+    private static bool WasPressed(Key key)
+    {
+        return key != Key.None && Keyboard.current != null && Keyboard.current[key].wasPressedThisFrame;
+    }
+
+    /// <summary>Проверка для тестов: доступные слоты и корректный выбор первого.</summary>
+    internal int FindFirstAimableSlotForTests() => FindFirstAimableSlot();
+}

@@ -46,6 +46,18 @@ public class AbilitySystem : MonoBehaviour
         set => damageMultiplier = Mathf.Max(0f, value);
     }
 
+    /// <summary>
+    /// Пока MagicAimController держит режим прицела, прямые нажатия 1–5 не должны
+    /// кастовать второй раз: выбор слота и ЛКМ обрабатывает контроллер прицела.
+    /// </summary>
+    public bool InputSuppressed { get; set; }
+
+    /// <summary>Слои, по которым ищется точка прицела. Нужны превью и снарядам.</summary>
+    public LayerMask AimMask => aimMask;
+
+    /// <summary>Высота точки вылета над корнем персонажа.</summary>
+    public float AimHeight => aimHeight;
+
     private readonly List<AbilityData> techniqueAbilities = new List<AbilityData>();
 
     private static readonly Key[] SlotKeys =
@@ -89,8 +101,16 @@ public class AbilitySystem : MonoBehaviour
         if (weaponManager == null) weaponManager = GetComponent<WeaponManager>();
         if (playerController == null) playerController = GetComponent<PlayerController>();
         EnsureCultivationRefs();
+        EnsureAimController();
         uiManager = FindFirstObjectByType<UiManager>();
         RebuildSlots();
+    }
+
+    /// <summary>Прицел магии живёт рядом с системой способностей и создаётся сам.</summary>
+    private void EnsureAimController()
+    {
+        if (GetComponent<MagicAimController>() != null) return;
+        gameObject.AddComponent<MagicAimController>();
     }
 
     private void Update()
@@ -100,6 +120,8 @@ public class AbilitySystem : MonoBehaviour
         if (uiManager != null && uiManager.IsOpen) return;
         // Панель культивации/техник перекрывает ввод 1–5.
         if (CultivationUIRoot.Instance != null && CultivationUIRoot.Instance.IsInputBlocked) return;
+        // Режим прицеливания сам обрабатывает выбор слота и каст.
+        if (InputSuppressed) return;
 
         for (int i = 0; i < SlotCount; i++)
         {
@@ -277,6 +299,12 @@ public class AbilitySystem : MonoBehaviour
         if (playerController != null && playerController.IsAttacking)
         {
             reason = "Идёт атака";
+            return false;
+        }
+
+        if (playerController != null && playerController.IsBlocking)
+        {
+            reason = "Идёт блок";
             return false;
         }
 
@@ -523,9 +551,7 @@ public class AbilitySystem : MonoBehaviour
 
         // Точка считается после задержки: за 0.2 с игрок успевает довернуть камеру,
         // и снаряд должен уйти уже по новой цели. Не кэшируем между кастами.
-        Transform caster = ResolveCaster();
-        float range = Mathf.Max(1f, ability.magicRange);
-        Vector3 aimPoint = AimResolver.Resolve(caster, range, aimMask, aimHeight, caster.forward);
+        Vector3 aimPoint = ResolveAimPoint(ability);
         if (playerController != null) playerController.FaceTowards(aimPoint, 0.35f);
 
         SpawnVfx(ability, aimPoint);
@@ -560,10 +586,78 @@ public class AbilitySystem : MonoBehaviour
         return playerController != null ? playerController.transform : transform;
     }
 
+    /// <summary>
+    /// Точка прицела из центра экрана. Для навесных и постоянных зон дополнительно
+    /// прижимается к земле: смерч и яд должны стоять на поверхности, а не висеть на враге.
+    /// </summary>
+    public Vector3 ResolveAimPoint(AbilityData ability)
+    {
+        Transform caster = ResolveCaster();
+        float range = ability != null ? Mathf.Max(1f, ability.magicRange) : 10f;
+        Vector3 point = AimResolver.Resolve(caster, range, aimMask, aimHeight, caster.forward);
+
+        if (ability != null &&
+            (ability.delivery == AbilityDelivery.Arc || ability.delivery == AbilityDelivery.Zone))
+        {
+            point = AimResolver.SnapToGround(point, 30f, aimMask, caster);
+
+            // Прижатие к земле могло увести точку дальше дальности каста:
+            // область не должна появляться за пределом magicRange.
+            Vector3 flat = point - caster.position;
+            flat.y = 0f;
+            if (flat.sqrMagnitude > range * range)
+            {
+                Vector3 clamped = caster.position + flat.normalized * range;
+                point = AimResolver.SnapToGround(clamped, 30f, aimMask, caster);
+            }
+        }
+
+        return point;
+    }
+
     /// <summary>Точка вылета эффекта: на высоте прицела, чуть впереди персонажа.</summary>
+    public Vector3 ResolveMuzzle(AbilityData ability)
+    {
+        return ResolveMuzzle(ResolveCaster(), ability);
+    }
+
     private Vector3 ResolveMuzzle(Transform caster, AbilityData ability)
     {
         return caster.position + Vector3.up * aimHeight + caster.forward * Mathf.Max(0f, ability.magicSpawnDistance);
+    }
+
+    /// <summary>
+    /// Собирает рантайм-описание каста из ассета. Один и тот же spec используют
+    /// прицел, снаряд и постоянная зона, поэтому предсказание совпадает с реальностью.
+    /// </summary>
+    public MagicSpellSpec BuildSpellSpec(AbilityData ability, Vector3 aimPoint)
+    {
+        Transform caster = ResolveCaster();
+
+        return new MagicSpellSpec
+        {
+            Delivery = ability.delivery,
+            Element = ability.element,
+            AimPoint = aimPoint,
+            SpawnPoint = ResolveMuzzle(caster, ability),
+            Power = ResolveMagicPower(ability),
+            Radius = Mathf.Max(0.1f, ability.magicRadius),
+            Speed = Mathf.Max(0f, ability.speed),
+            Lifetime = Mathf.Max(0.1f, ability.lifetime),
+            HitboxLifetime = Mathf.Max(0.05f, ability.magicHitboxLifetime),
+            ArcFlightTime = Mathf.Max(0.1f, ability.arcFlightTime),
+            ArcGravity = Mathf.Max(0f, ability.arcGravity),
+            ZoneTickInterval = Mathf.Max(0.1f, ability.zoneTickInterval),
+            ZoneMode = ability.zoneMode,
+            DotDuration = Mathf.Max(0.1f, ability.dotDuration),
+            DotTickInterval = Mathf.Max(0.1f, ability.dotTickInterval),
+            DotOnHit = ability.dotOnHit,
+            Homing = ability.homing,
+            Owner = caster,
+            Layers = ability.damageLayers,
+            ImpactPrefab = ability.impactPrefab,
+            DamageTag = ability.PrimaryDamageTag
+        };
     }
 
     /// <summary>
@@ -586,6 +680,14 @@ public class AbilitySystem : MonoBehaviour
         {
             case AbilityDelivery.Projectile:
                 SpawnProjectile(ability, spawn, rotation, aimPoint, caster);
+                break;
+
+            case AbilityDelivery.Arc:
+                SpawnArc(ability, spawn, rotation, aimPoint, caster);
+                break;
+
+            case AbilityDelivery.Zone:
+                SpawnZone(ability, aimPoint, caster);
                 break;
 
             case AbilityDelivery.Beam:
@@ -636,9 +738,28 @@ public class AbilitySystem : MonoBehaviour
         if (projectile == null) projectile = instance.AddComponent<MagicProjectile>();
 
         // Урон считает снаряд: зона появляется по прибытии, а не в момент каста.
-        projectile.Configure(aimPoint, ability.speed, ability.lifetime, ability.magicRadius,
-            ResolveMagicPower(ability), ability.magicHitboxLifetime,
-            caster, ability.damageLayers, ability.impactPrefab, ability.homing);
+        projectile.Launch(BuildSpellSpec(ability, aimPoint), false);
+    }
+
+    private void SpawnArc(AbilityData ability, Vector3 spawn, Quaternion rotation, Vector3 aimPoint, Transform caster)
+    {
+        GameObject instance = CreateEffectInstance(ability, spawn, rotation);
+        var projectile = instance.GetComponent<MagicProjectile>();
+        if (projectile == null) projectile = instance.AddComponent<MagicProjectile>();
+
+        // Начальная скорость считается из времени полёта: дуга гарантированно
+        // приводит в точку прицела, а не «примерно туда же».
+        projectile.Launch(BuildSpellSpec(ability, aimPoint), true);
+    }
+
+    private void SpawnZone(AbilityData ability, Vector3 aimPoint, Transform caster)
+    {
+        Vector3 point = AimResolver.SnapToGround(aimPoint, 30f, aimMask, caster);
+        GameObject instance = CreateEffectInstance(ability, point, Quaternion.identity);
+
+        var zone = instance.GetComponent<MagicGroundZone>();
+        if (zone == null) zone = instance.AddComponent<MagicGroundZone>();
+        zone.Configure(BuildSpellSpec(ability, point));
     }
 
     private void SpawnBeam(AbilityData ability, Vector3 spawn, Quaternion rotation, Vector3 aimPoint)
@@ -683,6 +804,11 @@ public class AbilitySystem : MonoBehaviour
 
             case AbilityDelivery.Aura:
                 return total / TickCount(ability.lifetime, MagicAura.TickInterval);
+
+            case AbilityDelivery.Zone:
+                // Power — суммарный урон за весь срок зоны (или суммарный DoT на цель).
+                // Делит его сам MagicGroundZone: прицел и тултип должны видеть одно число.
+                return total;
 
             default:
                 return total;
@@ -730,7 +856,7 @@ public class AbilitySystem : MonoBehaviour
 
         Transform caster = ResolveCaster();
         MagicZone.Spawn(aimPoint, ability.magicRadius, ResolveMagicPower(ability),
-            ability.magicHitboxLifetime, caster, ability.damageLayers, ability.PrimaryDamageTag);
+            ability.magicHitboxLifetime, caster, ability.damageLayers, ability.PrimaryDamageTag, false);
 
         // Уникальная механика Impact: попадания зоны возвращают Ци.
         if (ability.qiOnImpact > 0) ArmImpactQiWindow(ability, caster);

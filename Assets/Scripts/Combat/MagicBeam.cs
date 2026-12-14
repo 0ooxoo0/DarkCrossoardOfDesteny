@@ -67,7 +67,7 @@ public class MagicBeam : MonoBehaviour
         for (float travelled = 0f; travelled <= length; travelled += step)
         {
             MagicZone.Spawn(origin + direction * travelled, radius, damage, zoneLifetime,
-                owner != null ? owner : transform.root, targetLayers);
+                owner != null ? owner : transform.root, targetLayers, null, true, true);
         }
     }
 }

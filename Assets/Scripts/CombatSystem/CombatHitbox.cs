@@ -69,6 +69,19 @@ public class CombatHitbox : MonoBehaviour
         set => targetLayers = value;
     }
 
+    /// <summary>
+    /// Проверять ли препятствие между владельцем и целью. Для взрывов и зон,
+    /// которые уже находятся в точке, проверка от кастера даёт ложные промахи.
+    /// </summary>
+    public bool RequireLineOfSight
+    {
+        get => requireLineOfSight;
+        set => requireLineOfSight = value;
+    }
+
+    /// <summary>Помечать попадания как периодические: без хит-стопа и тряски на каждом тике.</summary>
+    public bool PeriodicImpacts { get; set; }
+
     private void Awake()
     {
         hitboxCollider = GetComponent<Collider>();
@@ -102,6 +115,32 @@ public class CombatHitbox : MonoBehaviour
     private void FixedUpdate()
     {
         if (!active || !useOverlapFallback) return;
+
+        SphereCollider sphere = hitboxCollider as SphereCollider;
+        if (sphere != null)
+        {
+            float radius = Mathf.Max(0.01f, sphere.radius) *
+                           Mathf.Max(Mathf.Abs(transform.lossyScale.x),
+                               Mathf.Abs(transform.lossyScale.y),
+                               Mathf.Abs(transform.lossyScale.z));
+
+            int sphereCount = Physics.OverlapSphereNonAlloc(
+                transform.position,
+                radius,
+                OverlapBuffer,
+                targetLayers,
+                QueryTriggerInteraction.Collide);
+
+            for (int i = 0; i < sphereCount; i++)
+            {
+                Collider col = OverlapBuffer[i];
+                if (col == null) continue;
+                if (IsOwnCollider(col)) continue;
+                TryDamage(col);
+            }
+
+            return;
+        }
 
         Vector3 half = GetWorldHalfExtents();
         int count = Physics.OverlapBoxNonAlloc(
@@ -138,6 +177,7 @@ public class CombatHitbox : MonoBehaviour
     private void TryDamage(Collider other)
     {
         if (!active || other == null) return;
+        if (other == hitboxCollider || other.transform == transform) return;
         if (IsOwnCollider(other)) return;
 
         IDamageable target = other.GetComponentInParent<IDamageable>();
@@ -206,7 +246,8 @@ public class CombatHitbox : MonoBehaviour
             Attacker = myRoot.gameObject,
             Victim = targetRoot,
             Kind = killed ? ImpactKind.Killed : ImpactKind.Hit,
-            IsCritical = info.IsCritical
+            IsCritical = info.IsCritical,
+            IsPeriodic = PeriodicImpacts
         });
     }
 
@@ -237,6 +278,16 @@ public class CombatHitbox : MonoBehaviour
 
     private Vector3 GetWorldHalfExtents()
     {
+        SphereCollider sphere = hitboxCollider as SphereCollider;
+        if (sphere != null)
+        {
+            float radius = Mathf.Max(0.01f, sphere.radius) *
+                           Mathf.Max(Mathf.Abs(transform.lossyScale.x),
+                               Mathf.Abs(transform.lossyScale.y),
+                               Mathf.Abs(transform.lossyScale.z));
+            return Vector3.one * radius;
+        }
+
         BoxCollider box = hitboxCollider as BoxCollider;
         Vector3 size = box != null ? box.size : fallbackBoxSize;
         Vector3 scale = transform.lossyScale;

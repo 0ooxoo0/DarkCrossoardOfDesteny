@@ -210,16 +210,17 @@ public class AbilityBarUI : MonoBehaviour
         toastTimer = persistent ? 0f : Mathf.Max(0.5f, duration);
     }
 
-    /// <summary>Один раз за установку: игрок узнаёт про клавиши 1–5 и тултипы.</summary>
+    /// <summary>Один раз за установку: игрок узнаёт про клавиши 1–5, прицел и тултипы.</summary>
     private void ShowFirstRunHint()
     {
-        const string hintKey = "dcod.abilityHotkeyHint";
+        const string hintKey = "dcod.abilityHotkeyHint.v2";
 
         if (PlayerPrefs.GetInt(hintKey, 0) != 0) return;
         PlayerPrefs.SetInt(hintKey, 1);
         PlayerPrefs.Save();
 
-        ShowToast("Способности — клавиши 1–5. Наведите курсор на слот: требования, Ци и механика.", false, 6f);
+        ShowToast("Способности — 1–5. Q — прицеливание магии (дуга/область), ЛКМ — каст. " +
+                  "Наведите курсор на слот: требования, Ци и механика.", false, 7f);
     }
 
     private void UpdateToast()

@@ -71,7 +71,7 @@ public class AbilitySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnterH
                 else if (ability.type == AbilityType.Melee)
                     iconBaseColor = new Color(0.75f, 0.2f, 0.2f, 1f);
                 else
-                    iconBaseColor = new Color(0.2f, 0.35f, 0.9f, 1f);
+                    iconBaseColor = MagicElementInfo.GetColor(ability.element);
             }
 
             icon.color = iconBaseColor;
@@ -129,7 +129,9 @@ public class AbilitySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnterH
         runeLabel.text = ability.displayName.Substring(0, 1).ToUpperInvariant();
         runeLabel.color = ability.requiredDao.HasValue
             ? DaoTypeInfo.GetColor(ability.requiredDao.Value)
-            : Color.white;
+            : (ability.type == AbilityType.Magic
+                ? MagicElementInfo.GetColor(ability.element)
+                : Color.white);
     }
 
     /// <summary>Короткое имя под слотом: иконок нет, иначе слоты неразличимы.</summary>
@@ -182,6 +184,8 @@ public class AbilitySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnterH
         }
 
         builder.Append("\nТип: ").Append(ability.type == AbilityType.Melee ? "ближний бой" : "магия");
+        if (ability.type == AbilityType.Magic)
+            builder.Append("\nСтихия: ").Append(MagicElementInfo.GetDisplayName(ability.element));
         builder.Append("\nРеалм: ").Append(Mathf.Max(0, ability.requiredRealmIndex) + 1);
         if (ability.requiredDaoLevel > 0) builder.Append("   ·   Дао ").Append(ability.requiredDaoLevel).Append(" ур.");
         builder.Append("\nЦи: ").Append(Mathf.Max(0, ability.qiCost));
@@ -213,6 +217,17 @@ public class AbilitySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnterH
         float interval;
         if (ability.delivery == AbilityDelivery.Beam) interval = MagicBeam.TickInterval;
         else if (ability.delivery == AbilityDelivery.Aura) interval = MagicAura.TickInterval;
+        else if (ability.delivery == AbilityDelivery.Zone)
+        {
+            if (ability.zoneMode == MagicZoneMode.ApplyDot)
+            {
+                float dotTicks = Mathf.Max(1f, ability.dotDuration / Mathf.Max(0.1f, ability.dotTickInterval));
+                return (ability.power / dotTicks).ToString("0.#");
+            }
+
+            float zoneTicks = Mathf.Max(1f, ability.lifetime / Mathf.Max(0.1f, ability.zoneTickInterval));
+            return (ability.power / zoneTicks).ToString("0.#");
+        }
         else return null;
 
         float ticks = Mathf.Max(1f, ability.lifetime / interval);
@@ -224,6 +239,23 @@ public class AbilitySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnterH
     {
         switch (ability.delivery)
         {
+            case AbilityDelivery.Projectile:
+                return "прямой снаряд: урон при столкновении, взрыв в радиусе " +
+                       ability.magicRadius.ToString("0.#") + " м";
+
+            case AbilityDelivery.Arc:
+                return "навесной снаряд: дуга под гравитацией, взрыв в радиусе " +
+                       ability.magicRadius.ToString("0.#") + " м";
+
+            case AbilityDelivery.Zone when ability.zoneMode == MagicZoneMode.ApplyDot:
+                return "яд: " + ability.power + " урона за " + ability.dotDuration.ToString("0.#") +
+                       " с в радиусе " + ability.magicRadius.ToString("0.#") + " м";
+
+            case AbilityDelivery.Zone:
+                return "постоянная зона: " + ability.power + " урона за " +
+                       ability.lifetime.ToString("0.#") + " с, тик каждые " +
+                       ability.zoneTickInterval.ToString("0.#") + " с";
+
             case AbilityDelivery.Impact when ability.qiOnImpact > 0:
                 int perVictim = Mathf.Min(ability.qiOnImpact, Mathf.CeilToInt(0.2f * ability.qiCost));
                 int perCast = Mathf.Min(perVictim * 3, Mathf.CeilToInt(0.5f * ability.qiCost));
@@ -365,7 +397,17 @@ public class AbilitySlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnterH
         if (eventData.button != PointerEventData.InputButton.Left) return;
 
         AbilitySystem system = FindFirstObjectByType<AbilitySystem>();
-        if (system != null) system.ActivateAbility(slotIndex);
+        if (system == null) return;
+
+        // В режиме прицеливания клик по слоту выбирает заклинание, а не кастует его.
+        MagicAimController aim = FindFirstObjectByType<MagicAimController>();
+        if (aim != null && aim.IsAiming)
+        {
+            aim.SelectSlot(slotIndex);
+            return;
+        }
+
+        system.ActivateAbility(slotIndex);
     }
 
     private static string GetKeyLabel(KeyCode hotkey, int slotIndex)

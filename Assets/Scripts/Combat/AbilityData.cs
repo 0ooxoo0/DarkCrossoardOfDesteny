@@ -14,7 +14,11 @@ public enum AbilityDelivery
     Projectile,
     Beam,
     Aura,
-    Self
+    Self,
+    /// <summary>Навесной снаряд: летит по дуге под гравитацией и взрывается в области.</summary>
+    Arc,
+    /// <summary>Постоянная зона в точке прицела: смерч, ядовитое облако, лужа.</summary>
+    Zone
 }
 
 [CreateAssetMenu(menuName = "Combat/Ability Data", fileName = "NewAbility")]
@@ -73,7 +77,7 @@ public class AbilityData : ScriptableObject
     public float magicHitboxLifetime = 0.2f;
 
     [Header("Доставка")]
-    [Tooltip("Impact — зона в точке прицела, Projectile — снаряд, Beam — луч, Aura/Self — эффект на игроке.")]
+    [Tooltip("Impact — зона в точке прицела, Projectile — прямой снаряд, Arc — навесной снаряд под гравитацией, Zone — постоянная зона, Beam — луч, Aura/Self — эффект на игроке.")]
     public AbilityDelivery delivery = AbilityDelivery.Impact;
     [Tooltip("Скорость снаряда, м/с. 0 — мгновенно.")]
     [Min(0f)] public float speed = 18f;
@@ -93,6 +97,34 @@ public class AbilityData : ScriptableObject
     [Min(0f)] public float qiRegenPerSecond;
     [Tooltip("Beam: прибавка урона за долю Ци. 0.2 = +20% при полной шкале. 0 — выключено.")]
     [Range(0f, 2f)] public float beamDamagePerQi;
+
+    [Header("Стихия")]
+    [Tooltip("Огонь, яд, лёд и т.д. Влияет на цвет прицела, иконки и будущие сопротивления.")]
+    public MagicElement element = MagicElement.Arcane;
+
+    [Header("Навесная дуга (Arc)")]
+    [Tooltip("Время полёта до точки прицела. Скорость подбирается формулой, поэтому снаряд всегда попадает в цель.")]
+    [Min(0.1f)] public float arcFlightTime = 1.2f;
+    [Tooltip("Гравитация дуги. 0 — земная (Physics.gravity).")]
+    [Min(0f)] public float arcGravity = 0f;
+
+    [Header("Постоянная зона (Zone)")]
+    [Tooltip("Интервал тиков урона зоны, с.")]
+    [Min(0.1f)] public float zoneTickInterval = 0.5f;
+    [Tooltip("TickDamage — зона бьёт каждым тиком. ApplyDot — накладывает постепенный урон (яд).")]
+    public MagicZoneMode zoneMode = MagicZoneMode.TickDamage;
+
+    [Header("Постепенный урон")]
+    [Tooltip("Сколько секунд яд/DoT висит на цели.")]
+    [Min(0.1f)] public float dotDuration = 6f;
+    [Tooltip("Интервал тиков яда, с.")]
+    [Min(0.1f)] public float dotTickInterval = 1f;
+    [Tooltip("Снаряд/взрыв не наносит мгновенный урон, а вешает DoT на цели в радиусе.")]
+    public bool dotOnHit;
+
+    /// <summary>Можно ли наводить эту способность дугой/областью, а не только крестиком.</summary>
+    public bool HasAimPreview => type == AbilityType.Magic &&
+                                 MagicSpellSpec.ResolveAimMode(delivery) != MagicAimMode.None;
 
     /// <summary>Фактический КД с учётом силы: сильные техники перезаряжаются дольше.</summary>
     public float EffectiveCooldown

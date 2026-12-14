@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d598df4aee489714e89dbb02da91911f, type: 3}
+  m_Name: FireTornado
+  m_EditorClassIdentifier: Assembly-CSharp::AbilityData
+  abilityId: fire_tornado
+  displayName: "\u041E\u0433\u043D\u0435\u043D\u043D\u044B\u0439 \u0441\u043C\u0435\u0440\u0447"
+  icon: {fileID: 0}
+  hotkey: 53
+  type: 1
+  cooldown: 10
+  cooldownPowerScale: 0.3
+  vfxPrefab: {fileID: 2294555824928324180, guid: 94d69716ed6a1874ca083e0816e059f2, type: 3}
+  castAnimation: {fileID: 74, guid: afb2e0e8e5b867f49ad94f4e813c3570, type: 3}
+  requiredWeapon: 0
+  useRequiredDao: 0
+  requiredDaoType: 3
+  requiredDaoLevel: 0
+  requiredRealmIndex: 0
+  qiCost: 35
+  power: 90
+  damageTags:
+  - DammageObject
+  damageLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  magicRange: 25
+  magicRadius: 5
+  magicSpawnDistance: 1.5
+  vfxDelay: 0.3
+  vfxLifetime: 6
+  magicHitboxLifetime: 0.45
+  delivery: 6
+  speed: 0
+  lifetime: 6
+  impactPrefab: {fileID: 0}
+  muzzlePrefab: {fileID: 0}
+  homing: 0
+  qiOnImpact: 0
+  qiRegenPerSecond: 0
+  beamDamagePerQi: 0
+  element: 1
+  arcFlightTime: 1.2
+  arcGravity: 0
+  zoneTickInterval: 0.5
+  zoneMode: 0
+  dotDuration: 6
+  dotTickInterval: 1
+  dotOnHit: 0

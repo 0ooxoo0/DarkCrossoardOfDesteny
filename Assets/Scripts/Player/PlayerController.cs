@@ -267,6 +267,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
     private void OnAttackPressed(InputAction.CallbackContext context)
     {
+        if (SuppressAttackInput) return;
         if (playerInteraction != null && !playerInteraction.CanStartAttack(comboWindowOpen))
             return;
 
@@ -652,6 +653,9 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     }
 
     public bool IsAttacking => isAttacking;
+
+    /// <summary>Игрок держит блок: каст и атака в этот момент не запускаются.</summary>
+    public bool IsBlocking => blockController != null && blockController.IsBlocking;
     public bool IsJumping => isJumping;
     public bool IsDodging => isDodging;
 
@@ -663,6 +667,18 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     {
         get { return suppressArrowMove; }
         set { suppressArrowMove = value; }
+    }
+
+    /// <summary>
+    /// Режим прицеливания магии забирает ЛКМ себе. Пока флаг включён,
+    /// клик не запускает ближнюю атаку и не сбивает каст.
+    /// </summary>
+    public bool SuppressAttackInput { get; set; }
+
+    /// <summary>Сбрасывает отложенное нажатие атаки перед входом в прицеливание.</summary>
+    public void ClearAttackBuffer()
+    {
+        attackBufferedUntil = -1f;
     }
 
     /// <summary>Ввод только с WASD: стрелки отбрасываются.</summary>

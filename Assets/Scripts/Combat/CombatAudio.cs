@@ -86,6 +86,10 @@ public class CombatAudio : MonoBehaviour
     /// <summary>Звук по факту попадания: блок, смерть и обычный удар различаются по виду.</summary>
     private void HandleImpact(CombatImpact impact)
     {
+        // Тики яда и периодических зон не озвучиваем как удары: иначе бой
+        // превращается в трещотку. Добивание всё равно должно звучать.
+        if ((impact.IsDamageOverTime || impact.IsPeriodic) && impact.Kind != ImpactKind.Killed) return;
+
         if (impact.Kind == ImpactKind.Blocked)
         {
             Play(blockId, blockClip, 1f);

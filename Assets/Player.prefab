@@ -4872,6 +4872,7 @@ GameObject:
   - component: {fileID: 8921074687991816284}
   - component: {fileID: 7125316281377169775}
   - component: {fileID: 3517849316680144806}
+  - component: {fileID: 7712345678901234567}
   m_Layer: 7
   m_Name: Player
   m_TagString: Player
@@ -5140,6 +5141,9 @@ MonoBehaviour:
   playerController: {fileID: 2797467021992692300}
   globalAbilities:
   - {fileID: 11400000, guid: c61269d46d55f6048b20951643ede0b6, type: 2}
+  - {fileID: 11400000, guid: a1f1e2d3c4b5a6978877665544332211, type: 2}
+  - {fileID: 11400000, guid: b2e2f3c4d5a6b7889900112233445566, type: 2}
+  - {fileID: 11400000, guid: c3d3e4f5a6b7c8990011223344556677, type: 2}
   qi: {fileID: 0}
   dao: {fileID: 0}
   cultivation: {fileID: 0}
@@ -5625,3 +5629,19 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -9008227882331336247, guid: d49c65de9fce66146b5d0e164b1f9d2d, type: 3}
   m_PrefabInstance: {fileID: 2064029046386628354}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &7712345678901234567
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4621653112199636550}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4e4f5a6b7c8d9001122334455667788, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MagicAimController
+  abilitySystem: {fileID: 4103899246082561591}
+  playerController: {fileID: 2797467021992692300}
+  aimKey: 31
+  cancelKey: 60

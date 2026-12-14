@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d598df4aee489714e89dbb02da91911f, type: 3}
+  m_Name: PoisonCloud
+  m_EditorClassIdentifier: Assembly-CSharp::AbilityData
+  abilityId: poison_cloud
+  displayName: "\u042F\u0434\u043E\u0432\u0438\u0442\u043E\u0435 \u043E\u0431\u043B\u0430\u043A\u043E"
+  icon: {fileID: 0}
+  hotkey: 52
+  type: 1
+  cooldown: 8
+  cooldownPowerScale: 0.25
+  vfxPrefab: {fileID: 4426621991517509651, guid: e874c21a1b130514dad4dec710f9aed2, type: 3}
+  castAnimation: {fileID: 74, guid: afb2e0e8e5b867f49ad94f4e813c3570, type: 3}
+  requiredWeapon: 0
+  useRequiredDao: 0
+  requiredDaoType: 3
+  requiredDaoLevel: 0
+  requiredRealmIndex: 0
+  qiCost: 25
+  power: 40
+  damageTags:
+  - DammageObject
+  damageLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  magicRange: 25
+  magicRadius: 3.5
+  magicSpawnDistance: 1.5
+  vfxDelay: 0.25
+  vfxLifetime: 8
+  magicHitboxLifetime: 0.2
+  delivery: 6
+  speed: 0
+  lifetime: 8
+  impactPrefab: {fileID: 0}
+  muzzlePrefab: {fileID: 0}
+  homing: 0
+  qiOnImpact: 0
+  qiRegenPerSecond: 0
+  beamDamagePerQi: 0
+  element: 2
+  arcFlightTime: 1.2
+  arcGravity: 0
+  zoneTickInterval: 1
+  zoneMode: 1
+  dotDuration: 6
+  dotTickInterval: 1
+  dotOnHit: 0
