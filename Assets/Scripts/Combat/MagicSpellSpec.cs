@@ -59,8 +59,25 @@ public struct MagicSpellSpec
     public bool Homing;
     public Transform Owner;
     public LayerMask Layers;
+    /// <summary>Слои физических препятствий для снаряда. 0 — считать все слои.</summary>
+    public LayerMask CollisionLayers;
     public GameObject ImpactPrefab;
     public string DamageTag;
+
+    /// <summary>Радиус SphereCast снаряда. Должен совпадать у превью и реального полёта.</summary>
+    public float ProjectileCollisionRadius => Mathf.Clamp(Radius * 0.15f, 0.12f, 0.4f);
+
+    /// <summary>Маска столкновений: если дизайнер оставил 0, снаряд не должен летать сквозь стены.</summary>
+    public LayerMask ResolveCollisionLayers =>
+        CollisionLayers.value != 0 ? CollisionLayers : (LayerMask)~0;
+
+    /// <summary>Команда владельца для фильтра своих целей в полёте и превью.</summary>
+    public CombatTeam ResolveOwnerTeam()
+    {
+        if (Owner == null) return CombatTeam.Neutral;
+        IDamageable damageable = Owner.GetComponentInParent<IDamageable>();
+        return damageable != null ? damageable.Team : CombatTeam.Neutral;
+    }
 
     /// <summary>Гравитация дуги: 0 — земная, иначе заданное значение.</summary>
     public float ResolveGravity

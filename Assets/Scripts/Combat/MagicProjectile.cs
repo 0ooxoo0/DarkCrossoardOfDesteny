@@ -8,16 +8,17 @@ using UnityEngine;
 public class MagicProjectile : MonoBehaviour
 {
     private static readonly Collider[] HomingBuffer = new Collider[32];
-    private static readonly RaycastHit[] SweepBuffer = new RaycastHit[16];
+    private static readonly Collider[] DotBuffer = new Collider[32];
     private const float HomingScanInterval = 1.5f;
 
     private MagicSpellSpec spec;
     private Vector3 velocity;
+    private Vector3 ballisticStart;
+    private Vector3 initialVelocity;
     private float gravity;
     private float elapsed;
     private float travelled;
     private float maxDistance;
-    private float collisionRadius;
     private bool ballistic;
     private bool launched;
     private bool exploded;
@@ -36,8 +37,7 @@ public class MagicProjectile : MonoBehaviour
         travelled = 0f;
 
         gravity = spell.ResolveGravity;
-        collisionRadius = Mathf.Clamp(spell.Radius * 0.15f, 0.12f, 0.4f);
-        ownerTeam = ResolveTeam(spell.Owner);
+        ownerTeam = spell.ResolveOwnerTeam();
 
         // У VFX-префабов бывают свои коллайдеры и Rigidbody. Они не должны
         // участвовать в физике: столкновения считает SphereCast, а не триггеры.
@@ -60,14 +60,17 @@ public class MagicProjectile : MonoBehaviour
         if (ballistic)
         {
             float flightTime = Mathf.Max(0.1f, spell.ArcFlightTime);
-            velocity = MagicBallistics.SolveLaunchVelocity(start, spell.AimPoint, flightTime, gravity);
+            ballisticStart = start;
+            initialVelocity = MagicBallistics.SolveLaunchVelocity(
+                start, spell.AimPoint, flightTime, gravity);
+            velocity = initialVelocity;
             maxDistance = float.MaxValue;
         }
         else
         {
             // Скорость 0 — мгновенный эффект в точке прицела, как было раньше
             // у Impact-магии. Без этого снаряд завис бы на месте до конца жизни.
-            if (spell.Speed <= 0.0001f)
+            if (spell.Speed <= 0.0001f || delta.sqrMagnitude <= 0.0001f)
             {
                 transform.position = spell.AimPoint;
                 Impact(spell.AimPoint);
@@ -76,7 +79,7 @@ public class MagicProjectile : MonoBehaviour
 
             Vector3 direction = delta.sqrMagnitude > 0.0001f ? delta.normalized : transform.forward;
             velocity = direction * Mathf.Max(0.01f, spell.Speed);
-            maxDistance = Mathf.Max(1f, delta.magnitude);
+            maxDistance = Mathf.Max(0.01f, delta.magnitude);
         }
 
         if (velocity.sqrMagnitude > 0.0001f)
@@ -98,28 +101,48 @@ public class MagicProjectile : MonoBehaviour
 
         elapsed += dt;
 
-        if (ballistic)
-        {
-            velocity += Vector3.down * (gravity * dt);
-        }
-        else if (spec.Homing)
-        {
+        if (!ballistic && spec.Homing)
             UpdateHoming();
-        }
 
         Vector3 origin = transform.position;
-        Vector3 step = velocity * dt;
-        float distance = step.magnitude;
-        if (distance <= 0.0001f) return;
+        Vector3 next;
 
-        if (TrySweep(origin, step, distance, out RaycastHit hit))
+        if (ballistic)
+        {
+            // Аналитическая дуга, а не Эйлер: прицел рисует эту же формулу,
+            // поэтому предсказание и реальный полёт совпадают до сантиметра.
+            float flightTime = Mathf.Max(0.1f, spec.ArcFlightTime);
+            float lifetime = Mathf.Max(0.1f, spec.Lifetime);
+            float time = Mathf.Min(elapsed, Mathf.Min(flightTime, lifetime));
+            next = MagicBallistics.Evaluate(ballisticStart, initialVelocity, gravity, time);
+            velocity = initialVelocity + Vector3.down * (gravity * time);
+        }
+        else
+        {
+            next = origin + velocity * dt;
+        }
+
+        Vector3 step = next - origin;
+        float distance = step.magnitude;
+        if (distance <= 0.0001f)
+        {
+            // Кадр пришёл ровно в цель: не оставляем снаряд висеть навсегда.
+            bool atTarget = ballistic
+                ? elapsed >= Mathf.Min(Mathf.Max(0.1f, spec.ArcFlightTime),
+                    Mathf.Max(0.1f, spec.Lifetime))
+                : travelled >= maxDistance || elapsed >= Mathf.Max(0.1f, spec.Lifetime);
+            if (atTarget) Impact(transform.position);
+            return;
+        }
+
+        if (MagicCollision.TrySweep(spec, origin, step / distance, distance, out RaycastHit hit))
         {
             transform.position = hit.point;
             Impact(hit.point);
             return;
         }
 
-        transform.position = origin + step;
+        transform.position = next;
         travelled += distance;
 
         if (velocity.sqrMagnitude > 0.0001f)
@@ -131,48 +154,6 @@ public class MagicProjectile : MonoBehaviour
 
         if (arcArrived || straightArrived || lifetimeOver)
             Impact(transform.position);
-    }
-
-    /// <summary>
-    /// Ближайшее валидное препятствие/враг на отрезке. Своих, трупы и союзников
-    /// игнорируем; стены, земля и враги считаются попаданием.
-    /// </summary>
-    private bool TrySweep(Vector3 origin, Vector3 step, float distance, out RaycastHit best)
-    {
-        best = default;
-        float bestDistance = float.MaxValue;
-
-        int count = Physics.SphereCastNonAlloc(
-            origin,
-            collisionRadius,
-            step / distance,
-            SweepBuffer,
-            distance,
-            spec.Layers,
-            QueryTriggerInteraction.Collide);
-
-        for (int i = 0; i < count; i++)
-        {
-            RaycastHit hit = SweepBuffer[i];
-            if (hit.collider == null) continue;
-            if (hit.distance <= 0.001f) continue;
-            if (spec.Owner != null && hit.collider.transform.root == spec.Owner.root) continue;
-
-            IDamageable victim = hit.collider.GetComponentInParent<IDamageable>();
-            if (victim == null && hit.collider.isTrigger) continue;
-
-            if (victim != null)
-            {
-                if (victim.IsDead) continue;
-                if (ownerTeam != CombatTeam.Neutral && victim.Team == ownerTeam) continue;
-            }
-
-            if (hit.distance >= bestDistance) continue;
-            bestDistance = hit.distance;
-            best = hit;
-        }
-
-        return bestDistance < float.MaxValue;
     }
 
     private void UpdateHoming()
@@ -286,13 +267,12 @@ public class MagicProjectile : MonoBehaviour
 
     private void ApplyDotInRadius(Vector3 point, Transform owner)
     {
-        Collider[] hits = new Collider[32];
-        int count = Physics.OverlapSphereNonAlloc(point, Mathf.Max(0.1f, spec.Radius), hits,
+        int count = Physics.OverlapSphereNonAlloc(point, Mathf.Max(0.1f, spec.Radius), DotBuffer,
             spec.Layers, QueryTriggerInteraction.Collide);
 
         for (int i = 0; i < count; i++)
         {
-            Collider hit = hits[i];
+            Collider hit = DotBuffer[i];
             if (hit == null) continue;
 
             IDamageable victim = hit.GetComponentInParent<IDamageable>();
@@ -305,13 +285,5 @@ public class MagicProjectile : MonoBehaviour
             MagicDotEffect.Apply(dotRoot, spec.Power, spec.DotDuration,
                 spec.DotTickInterval, owner != null ? owner.gameObject : gameObject);
         }
-    }
-
-    private static CombatTeam ResolveTeam(Transform owner)
-    {
-        if (owner == null) return CombatTeam.Neutral;
-
-        IDamageable damageable = owner.GetComponentInParent<IDamageable>();
-        return damageable != null ? damageable.Team : CombatTeam.Neutral;
     }
 }
