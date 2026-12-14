@@ -994,9 +994,6 @@ PrefabInstance:
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 4621653112199636550, guid: 515408867bd7d844691cdde1e3d9b603, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 43421024}
-    - targetCorrespondingSourceObject: {fileID: 4621653112199636550, guid: 515408867bd7d844691cdde1e3d9b603, type: 3}
-      insertIndex: -1
       addedObject: {fileID: 43421047}
   m_SourcePrefab: {fileID: 100100000, guid: 515408867bd7d844691cdde1e3d9b603, type: 3}
 --- !u!4 &43421022 stripped
@@ -1009,21 +1006,6 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 4621653112199636550, guid: 515408867bd7d844691cdde1e3d9b603, type: 3}
   m_PrefabInstance: {fileID: 43421021}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &43421024
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 43421023}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 033d5452e5ceb3a4bb6f639e35aef15e, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: DarkCrossroad.World::DarkCrossroad.World.GroundWalker
-  _bootstrap: {fileID: 520423615}
-  _groundOffset: 0
-  _heightLerp: 18
 --- !u!114 &43421025 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 4103899246082561591, guid: 515408867bd7d844691cdde1e3d9b603, type: 3}
@@ -1073,6 +1055,7 @@ MonoBehaviour:
   bodyHeight: 2
   fitBodyToCollider: 1
   snapToGround: 1
+  resampleGroundWhenIdle: 1
   maxSlopeDegrees: 45
   sampleColliderGround: 1
   groundProbeHeight: 20
@@ -1080,6 +1063,7 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 4294967295
   sweepStep: 0.25
+  stepUpHeight: 0.6
 --- !u!1 &51770983
 GameObject:
   m_ObjectHideFlags: 0

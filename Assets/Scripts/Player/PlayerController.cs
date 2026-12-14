@@ -115,6 +115,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     private bool isJumping;
     private bool isLanding;
     private float jumpLayerWeight;
+    private int jumpPhase;
     private float jumpElapsed;
     private float landElapsed;
     private int jumpLayerIndex = -1;
@@ -164,11 +165,17 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
             playerInteraction = GetComponent<PlayerInteraction>();
             if (combatAudio == null) combatAudio = GetComponent<CombatAudio>();
 
-            // Движение игрока ведёт BaseMove: высота, склоны и статика — данные мира, без физики.
-            // Агент остаётся в префабе для совместимости, но выключен: иначе он перетягивал бы
-            // трансформ на навмеш и спорил с BaseMove.
+            // Движение игрока ведёт BaseMove на Rigidbody: некинематическое тело,
+            // гравитация Unity, опора SphereCast'ом. Агент остаётся в префабе для
+            // совместимости, но выключен: иначе он перетягивал бы трансформ на навмеш.
             mover = GetComponent<BaseMove>();
             if (mover == null) mover = gameObject.AddComponent<BaseMove>();
+
+            // У процедурного террейна нет коллайдеров (ChunkPool создаёт только меш).
+            // Игрок строит коллайдеры рельефа из HeightField вокруг себя, иначе
+            // динамический Rigidbody провалился бы сквозь мир.
+            mover.UseProceduralGround = true;
+            mover.KinematicWhenFar = false;
 
             if (legacyAgent != null) legacyAgent.enabled = false;
 
@@ -375,8 +382,16 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
         bool blocking = blockController.IsBlocking;
 
-        // Кувырок ведёт себя сам: WASD во время него не мешает.
-        if (isAttacking || isDead || isDodging || movementLocked)
+        // Кувырок ведёт себя сам: WASD во время него не мешает, а UpdateDodge
+        // уже отправил шаг в BaseMove. Halt здесь обнулил бы этот шаг.
+        if (isDodging)
+        {
+            currentSpeed = 0f;
+            motionSpeed = 0f;
+            return;
+        }
+
+        if (isAttacking || isDead || movementLocked)
         {
             StopVelocity();
             return;
@@ -440,19 +455,14 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         return Mathf.Lerp(walkSpeed, runSpeed, Mathf.InverseLerp(0.05f, 0.9f, magnitude));
     }
 
-    /// <summary>Горизонтальный шаг: BaseMove, либо прямой сдвиг в сценах без него.</summary>
+    /// <summary>Горизонтальный шаг: скорость задаёт BaseMove, тело двигает Rigidbody.</summary>
     private void MoveStep(Vector3 direction, float distance)
     {
-        if (distance <= 0f) return;
+        if (distance <= 0f || mover == null) return;
 
-        if (mover != null)
-        {
-            mover.Move(direction, distance);
-            return;
-        }
-
-        // Страховка для сцен без BaseMove: горизонтальный шаг без привязки к земле.
-        transform.position += direction * distance;
+        // Прямой записи transform.position здесь быть не должно: она ломает
+        // непрерывное обнаружение столкновений и интерполяцию Rigidbody.
+        mover.Move(direction, distance);
     }
 
     /// <summary>
@@ -468,6 +478,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     {
         currentSpeed = 0f;
         motionSpeed = 0f;
+        if (mover != null) mover.Halt();
     }
 
     private void HandleRotation()
@@ -670,17 +681,19 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     }
 
     /// <summary>
-    /// Прыжок по дуге: BaseMove поднимает трансформ над рельефом вертикальным смещением,
-    /// горизонтальное движение при этом остаётся обычным.
+    /// Прыжок задаёт вертикальную скорость Rigidbody. Горизонталь остаётся
+    /// обычной, гравитацию считает Unity — синусоидального VerticalOffset больше нет.
     /// </summary>
     public bool TryJump()
     {
         if (isDead || isJumping || isDodging) return false;
         if (isAttacking && !CanCancelAttack) return false;
         if (blockController.IsBlocking) return false;
-        if (mover == null) return false;
+        if (mover == null || !mover.IsGrounded) return false;
 
         if (isAttacking) EndAttack();
+
+        if (!mover.Jump(jumpHeight)) return false;
 
         isJumping = true;
         isLanding = false;
@@ -700,20 +713,35 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
         if (!isLanding)
         {
-            float duration = Mathf.Max(0.2f, jumpDuration);
             jumpElapsed += Time.deltaTime;
+            float verticalSpeed = mover != null ? mover.VerticalSpeed : 0f;
+            bool falling = verticalSpeed <= 0.15f;
 
-            float t = Mathf.Clamp01(jumpElapsed / duration);
-            if (mover != null) mover.VerticalOffset = Mathf.Sin(t * Mathf.PI) * Mathf.Max(0.1f, jumpHeight);
+            // 1 — взлёт, 2 — падение. Фаза определяется физической скоростью,
+            // а не долей синусоиды: анимация совпадает с реальной дугой.
+            SetJumpPhase(falling ? 2 : 1);
 
-            if (t >= 0.85f) SetJumpPhase(3);
-            else if (t >= 0.45f) SetJumpPhase(2);
-
-            if (t >= 1f)
+            if (falling && mover != null && mover.IsGrounded && jumpElapsed > 0.12f)
             {
                 isLanding = true;
                 landElapsed = 0f;
-                if (mover != null) mover.VerticalOffset = 0f;
+                SetJumpPhase(3);
+                return;
+            }
+
+            // Страховка от зависания: упал в пустоту или застрял на геометрии.
+            if (jumpElapsed >= Mathf.Max(1.5f, jumpDuration * 2f))
+            {
+                if (mover != null && mover.IsGrounded)
+                {
+                    isLanding = true;
+                    landElapsed = 0f;
+                    SetJumpPhase(3);
+                }
+                else
+                {
+                    CancelJump();
+                }
             }
 
             return;
@@ -740,6 +768,9 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
     private void SetJumpPhase(int phase)
     {
+        if (jumpPhase == phase) return;
+        jumpPhase = phase;
+
         // Нулевая фаза обязана гасить вес слоя: забытый вес держал бы позу приземления вечно.
         jumpLayerWeight = phase > 0 ? 1f : 0f;
 
@@ -771,7 +802,6 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         jumpElapsed = 0f;
         landElapsed = 0f;
 
-        if (mover != null) mover.VerticalOffset = 0f;
         SetJumpPhase(0);
     }
 
@@ -841,7 +871,6 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         if (step > 0f)
         {
             if (mover != null) mover.Move(dodgeDirection, step);
-            else transform.position += dodgeDirection * step;
         }
 
         if (dodgeElapsed >= duration) CancelDodge();

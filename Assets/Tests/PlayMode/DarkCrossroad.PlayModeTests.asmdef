@@ -1,0 +1,21 @@
+{
+  "name": "DarkCrossroad.PlayModeTests",
+  "rootNamespace": "",
+  "references": [
+    "DarkCrossroad.Runtime",
+    "DarkCrossroad.World",
+    "Unity.InputSystem"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false,
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

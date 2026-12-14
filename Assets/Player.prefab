@@ -4871,6 +4871,7 @@ GameObject:
   - component: {fileID: 774380482292026906}
   - component: {fileID: 8921074687991816284}
   - component: {fileID: 7125316281377169775}
+  - component: {fileID: 3517849316680144806}
   m_Layer: 7
   m_Name: Player
   m_TagString: Player
@@ -4953,9 +4954,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 667197b16e63c44418c8769fdac95633, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerController
-  moveSpeed: 20
+  walkSpeed: 1.5
+  runSpeed: 5
+  sprintSpeed: 7
+  acceleration: 14
+  deceleration: 18
   rotationSpeed: 7
+  sprintKey: 51
+  alsoGamepadSprint: 1
   speedParam: Speed
+  localVelocityXParam: LocalVelX
+  localVelocityZParam: LocalVelZ
+  moveModeParam: MoveMode
   attackTrigger: Attack
   comboTrigger: Combo
   attackIndexParam: AttackIndex
@@ -5180,8 +5190,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f4685c6ee6385334fbf7a6b7d9c655d0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: DarkCrossroad.Runtime::PlayerBlockController
-  blockKey: 51
-  alsoRightMouse: 1
+  blockOnRightMouse: 1
   blockAngle: 120
   blockHitCooldown: 0.25
   playerHealth: {fileID: 3106896249760669837}
@@ -5289,6 +5298,11 @@ MonoBehaviour:
   blockClip: {fileID: 8300000, guid: cd4c0ee95306ef047bd8c7f11b46817c, type: 3}
   deathClip: {fileID: 8300000, guid: a688527203c8bfb4cbac851065770fdc, type: 3}
   castClip: {fileID: 8300000, guid: 7f47600b1c51c804f8ee070101b94fdb, type: 3}
+  swingId: combat.swing.light
+  hitId: combat.hit.flesh
+  blockId: combat.block
+  deathId: combat.death.humanoid
+  castId: combat.cast.generic
   volume: 0.7
   impactCooldown: 0.04
   audioSource: {fileID: 0}
@@ -5351,6 +5365,33 @@ CapsuleCollider:
   m_Height: 2
   m_Direction: 1
   m_Center: {x: 0, y: 1, z: 0}
+--- !u!54 &3517849316680144806
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4621653112199636550}
+  serializedVersion: 5
+  m_Mass: 70
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 1
+  m_IsKinematic: 0
+  m_Interpolate: 1
+  m_Constraints: 112
+  m_CollisionDetection: 2
 --- !u!1 &5854201483630845358
 GameObject:
   m_ObjectHideFlags: 0
