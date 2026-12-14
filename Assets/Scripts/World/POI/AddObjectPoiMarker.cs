@@ -21,6 +21,9 @@ namespace DarkCrossroad.World
         /// <summary>Ограничение глубины дробления: защита от патологических иерархий.</summary>
         private const int MaxDecompositionDepth = 12;
 
+        /// <summary>Созданная активность: живёт ровно столько же, сколько маркер.</summary>
+        private GameObject _activity;
+
         void Start()
         {
             switch (transform.lossyScale.x)
@@ -41,15 +44,83 @@ namespace DarkCrossroad.World
                     i = 3;
                     break;
 
-                    default: break;
+                    default:
+                    Debug.LogWarning("AddObjectPoiMarker: масштаб маркера " + transform.lossyScale.x +
+                                     " не сопоставлен ни одному префабу, взят алтарь.", this);
+                    break;
             }
 
+            if (Castle == null || Castle.Count == 0)
+            {
+                Debug.LogWarning("AddObjectPoiMarker: список Castle пуст, активность не создана.", this);
+                gameObject.SetActive(false);
+                return;
+            }
 
-            GameObject obj = Instantiate(Castle[i]);
+            int index = Mathf.Clamp(i, 0, Castle.Count - 1);
+            if (Castle[index] == null)
+            {
+                Debug.LogWarning("AddObjectPoiMarker: в списке Castle нет префаба для индекса " + index, this);
+                gameObject.SetActive(false);
+                return;
+            }
+
+            GameObject obj = Instantiate(Castle[index]);
             obj.transform.position = this.transform.position;
             obj.transform.rotation = this.transform.rotation;
-            RegisterObstacle(obj);
+            _activity = obj;
+
+            // У активностей есть точные коллайдеры по мешам: они дают и опору, и блокировку.
+            // Приблизительные AABB оставляем только если твёрдых коллайдеров нет ИЛИ
+            // на корне нет PoiActivitySurface: BaseMove не считает CameraOccluder опорой
+            // без этой метки, и без AABB игрок провалился бы сквозь всю активность.
+            bool hasSolidCollider = HasActiveSolidCollider(obj);
+            bool hasMarker = obj.GetComponent<PoiActivitySurface>() != null;
+            if (hasSolidCollider && !hasMarker)
+            {
+                Debug.LogError("AddObjectPoiMarker: у '" + obj.name +
+                               "' есть коллайдеры, но нет PoiActivitySurface на корне: " +
+                               "включаю запасной AABB, иначе опора пропадёт.", obj);
+            }
+
+            if (!hasSolidCollider || !hasMarker) RegisterObstacle(obj);
+
             gameObject.SetActive(false);
+        }
+
+        /// <summary>
+        /// Активность не парентится к маркеру (маркер отмасштабирован под площадку, а постройка
+        /// должна остаться в своём масштабе). Поэтому удаляем её вместе с маркером вручную:
+        /// иначе выгрузка чанка оставляла бы в сцене невидимые копии со всеми коллайдерами.
+        /// </summary>
+        private void OnDestroy()
+        {
+            if (_activity == null) return;
+            if (Application.isPlaying) Destroy(_activity);
+            else DestroyImmediate(_activity);
+            _activity = null;
+        }
+
+        /// <summary>
+        /// Есть ли у постройки твёрдый активный коллайдер. Выключенные и триггерные
+        /// коллайдеры опорой не служат, поэтому для них нужен запасной AABB.
+        /// </summary>
+        private static bool HasActiveSolidCollider(GameObject building)
+        {
+            Collider[] colliders = building.GetComponentsInChildren<Collider>(true);
+            for (int index = 0; index < colliders.Length; index++)
+            {
+                Collider collider = colliders[index];
+                if (collider == null || collider.isTrigger || !collider.enabled) continue;
+                if (!collider.gameObject.activeInHierarchy) continue;
+
+                MeshCollider meshCollider = collider as MeshCollider;
+                if (meshCollider != null && meshCollider.sharedMesh == null) continue;
+
+                return true;
+            }
+
+            return false;
         }
 
         /// <summary>
