@@ -70,6 +70,11 @@ public class PlayerInteraction : MonoBehaviour
 
     private bool IsAttackBlocked()
     {
+        // В обычном геймплее курсор захвачен: UI/лут с свободным указателем здесь
+        // не должен блокировать удары (иначе застывшая позиция мыши или
+        // автовыбор лута полностью отключают атаку).
+        if (Cursor.lockState == CursorLockMode.Locked) return false;
+
         // 0) Клик по луту и его панели не должен запускать атаку:
         //    проверка идёт до лучей, потому что панель — обычный UI без коллайдера.
         if (PointerGuard.IsBlockingAttack) return true;

@@ -42,9 +42,11 @@ public class LootPointerController : MonoBehaviour
     private void Update()
     {
         // Клавиатура ведёт подбор — мышиный луч не вмешивается.
+        // Автовыбор лута не должен блокировать атаку: PointerGuard нужен только
+        // для клика по панели, а не для простого наличия выбранного контейнера.
         if (keyboardController != null && keyboardController.IsKeyboardActive)
         {
-            PointerGuard.IsBlockingAttack = keyboardController.Selected != null;
+            PointerGuard.IsBlockingAttack = false;
             return;
         }
 

@@ -35,6 +35,8 @@ public class CameraOcclusionDissolve : MonoBehaviour
     [SerializeField] private float groundNormalThreshold = 0.7f;
     [SerializeField] private float groundClearance = 0.35f;
     [SerializeField] private float minGroundDistance = 1.2f;
+    [Tooltip("Скорость сглаживания подтягивания камеры к земле, 1/с. Резкий клэмп после LateUpdate даёт рывок кадра.")]
+    [SerializeField, Min(0f)] private float groundClampSmoothSpeed = 16f;
 
     [Header("Fade")]
     [SerializeField] private float fadeIn = 0.12f;
@@ -82,6 +84,8 @@ public class CameraOcclusionDissolve : MonoBehaviour
     private BazeCharacterRotation manualRotation;
     private Camera targetCamera;
     private int _fallbackGroundMask;
+    private bool groundClampActive;
+    private float smoothedGroundDistance;
 
     private sealed class OccluderState
     {
@@ -136,6 +140,7 @@ public class CameraOcclusionDissolve : MonoBehaviour
         // В авто-орбите ручное вращение выключено — не мешаем камере Game Creator.
         if (manualRotation != null && !manualRotation.enabled)
         {
+            groundClampActive = false;
             if (active.Count > 0) RestoreAll();
             return;
         }
@@ -196,7 +201,11 @@ public class CameraOcclusionDissolve : MonoBehaviour
             if (hit.distance < nearest) nearest = hit.distance;
         }
 
-        if (nearest >= distance - 0.001f) return;
+        if (nearest >= distance - 0.001f)
+        {
+            groundClampActive = false;
+            return;
+        }
 
         float safeDistance = CameraOcclusionMath.GroundSafeDistance(
             distance,
@@ -204,11 +213,31 @@ public class CameraOcclusionDissolve : MonoBehaviour
             groundClearance,
             minGroundDistance);
 
-        cameraTransform.position = anchor + (toCamera / distance) * safeDistance;
+        // Плавно подтягиваем камеру к безопасной дистанции, а не переписываем
+        // позицию скачком после сглаживания BazeCharacterRotation.
+        float dt = Time.deltaTime;
+        float blend = groundClampSmoothSpeed > 0f && dt > 0f
+            ? 1f - Mathf.Exp(-groundClampSmoothSpeed * dt)
+            : 1f;
+
+        if (!groundClampActive)
+        {
+            groundClampActive = true;
+            smoothedGroundDistance = distance;
+        }
+
+        smoothedGroundDistance = Mathf.Lerp(smoothedGroundDistance, safeDistance, blend);
+        if (smoothedGroundDistance > distance) smoothedGroundDistance = distance;
+
+        Vector3 clampedPosition = anchor + (toCamera / distance) * smoothedGroundDistance;
 
         if (manualRotation != null)
         {
-            manualRotation.CurrentCameraPosition = cameraTransform.position;
+            manualRotation.ApplyClampedCameraPosition(clampedPosition);
+        }
+        else
+        {
+            cameraTransform.position = clampedPosition;
         }
     }
 

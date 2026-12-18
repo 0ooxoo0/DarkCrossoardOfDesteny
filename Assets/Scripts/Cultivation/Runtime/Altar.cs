@@ -78,6 +78,10 @@ public class Altar : MonoBehaviour
             return;
         }
 
+        // Если в этом же кадре уже открылась другая панель (например, печь алхимии),
+        // не открываем поверх неё вторую.
+        if (ui.IsInputBlocked) return;
+
         ui.CultivationPanel.Open();
     }
 

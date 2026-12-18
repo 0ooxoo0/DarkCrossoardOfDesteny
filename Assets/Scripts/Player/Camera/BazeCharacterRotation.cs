@@ -6,6 +6,10 @@ public class BazeCharacterRotation : MonoBehaviour
     [SerializeField] private float sensitivity = 1.5f;
     [Tooltip("Скорость сглаживания позиции камеры, 1/с. Больше — отзывчивее и жёстче.")]
     [SerializeField, Min(0f)] private float smoothTime = 10f;
+    [Tooltip("Скорость сглаживания поворота камеры, 1/с. Поворот тоже должен сглаживаться, иначе наклон камеры дрожит от микродвижений цели.")]
+    [SerializeField, Min(0f)] private float rotationSmoothTime = 18f;
+    [Tooltip("Если цель сместилась дальше этого расстояния за кадр (телепорт/респавн), камера переносится мгновенно.")]
+    [SerializeField, Min(1f)] private float teleportSnapDistance = 15f;
     [SerializeField] private float cameraDistance = 5f;
     [SerializeField] private float minVerticalAngle = -60f;
     [SerializeField] private float maxVerticalAngle = 80f;
@@ -25,6 +29,9 @@ public class BazeCharacterRotation : MonoBehaviour
 
     // Плавное движение
     private Vector3 currentCameraPosition;
+    private Vector3 smoothedPivot;
+    private bool pivotInitialized;
+    private bool rotationInitialized;
 
     void Start()
     {
@@ -42,6 +49,12 @@ public class BazeCharacterRotation : MonoBehaviour
         {
             target = transform.parent;
         }
+
+        if (target != null)
+        {
+            smoothedPivot = target.position;
+            pivotInitialized = true;
+        }
     }
 
     void LateUpdate()
@@ -57,29 +70,78 @@ public class BazeCharacterRotation : MonoBehaviour
         currentVerticalAngle -= mouseY * sensitivity;
         currentVerticalAngle = Mathf.Clamp(currentVerticalAngle, minVerticalAngle, maxVerticalAngle);
 
-        // Расчет идеальной позиции камеры
-        Vector3 idealCameraPosition = CalculateCameraPosition();
+        float deltaTime = Time.deltaTime;
+        Vector3 rawPivot = target.position;
 
-        // Проверка на препятствия
-        Vector3 finalCameraPosition = idealCameraPosition;
+        // Телепорт/респавн: переносим камеру сразу, без пролёта через полкарты.
+        if (!pivotInitialized ||
+            (rawPivot - smoothedPivot).sqrMagnitude > teleportSnapDistance * teleportSnapDistance)
+        {
+            smoothedPivot = rawPivot;
+            pivotInitialized = true;
+            rotationInitialized = false;
+            currentCameraPosition = CalculateCameraPosition(smoothedPivot);
+            cameraTransform.position = currentCameraPosition;
+        }
 
-        // Плавное перемещение камеры. Экспоненциальное сглаживание зависит только от
-        // реального dt, а не от его произведения на smoothTime: на просадках FPS камера
-        // не становится вязкой и не дёргается из-за скачущего шага сглаживания.
+        // Плавное перемещение камеры и точки, на которую она смотрит.
+        // Экспоненциальное сглаживание зависит только от реального dt, а не от его
+        // произведения на smoothTime: на просадках FPS камера не становится вязкой
+        // и не дёргается из-за скачущего шага сглаживания.
         float blend = smoothTime > 0f
-            ? 1f - Mathf.Exp(-smoothTime * Time.deltaTime)
+            ? 1f - Mathf.Exp(-smoothTime * deltaTime)
             : 1f;
-        currentCameraPosition = Vector3.Lerp(currentCameraPosition, finalCameraPosition, blend);
 
-        // Применение позиции и поворота
+        smoothedPivot = Vector3.Lerp(smoothedPivot, rawPivot, blend);
+        Vector3 idealCameraPosition = CalculateCameraPosition(smoothedPivot);
+        currentCameraPosition = Vector3.Lerp(currentCameraPosition, idealCameraPosition, blend);
         cameraTransform.position = currentCameraPosition;
-        cameraTransform.LookAt(target.position + offset); // Смотрим на уровень головы
+
+        // Поворот считается по сглаженной точке, а не по «сырому» transform цели:
+        // микроколебания физики больше не передаются в наклон камеры.
+        Vector3 lookPoint = smoothedPivot + offset;
+        Vector3 lookDirection = lookPoint - currentCameraPosition;
+        if (lookDirection.sqrMagnitude > 0.000001f)
+        {
+            Quaternion desiredRotation = Quaternion.LookRotation(lookDirection, Vector3.up);
+            if (!rotationInitialized)
+            {
+                cameraTransform.rotation = desiredRotation;
+                rotationInitialized = true;
+            }
+            else
+            {
+                float rotationBlend = rotationSmoothTime > 0f
+                    ? 1f - Mathf.Exp(-rotationSmoothTime * deltaTime)
+                    : 1f;
+                cameraTransform.rotation = Quaternion.Slerp(cameraTransform.rotation, desiredRotation, rotationBlend);
+            }
+        }
     }
 
-    Vector3 CalculateCameraPosition()
+    /// <summary>
+    /// Применяет позицию после внешнего ограничения (например, прижима к земле)
+    /// и сразу пересчитывает поворот под неё, чтобы кадр не дёргался.
+    /// </summary>
+    public void ApplyClampedCameraPosition(Vector3 clampedPosition)
     {
-        if (target == null) return transform.position;
+        currentCameraPosition = clampedPosition;
+        if (cameraTransform == null) return;
 
+        cameraTransform.position = clampedPosition;
+
+        Vector3 pivot = pivotInitialized
+            ? smoothedPivot
+            : (target != null ? target.position : clampedPosition);
+        Vector3 lookDirection = pivot + offset - clampedPosition;
+        if (lookDirection.sqrMagnitude <= 0.000001f) return;
+
+        cameraTransform.rotation = Quaternion.LookRotation(lookDirection, Vector3.up);
+        rotationInitialized = true;
+    }
+
+    Vector3 CalculateCameraPosition(Vector3 pivot)
+    {
         // Преобразуем углы в направление
         float horizontalRad = currentHorizontalAngle * Mathf.Deg2Rad;
         float verticalRad = currentVerticalAngle * Mathf.Deg2Rad;
@@ -89,7 +151,7 @@ public class BazeCharacterRotation : MonoBehaviour
         float y = cameraDistance * Mathf.Sin(verticalRad);
         float z = cameraDistance * Mathf.Cos(verticalRad) * Mathf.Cos(horizontalRad);
 
-        return target.position + new Vector3(x, y + 1.5f, z); // 1.5f - высота от земли
+        return pivot + new Vector3(x, y + 1.5f, z); // 1.5f - высота от земли
     }
 
     Vector3 AvoidObstacles(Vector3 targetPosition)
@@ -138,7 +200,7 @@ public class BazeCharacterRotation : MonoBehaviour
         if (target != null)
         {
             Gizmos.color = Color.yellow;
-            Gizmos.DrawLine(target.position + Vector3.up * 1.5f, CalculateCameraPosition());
+            Gizmos.DrawLine(target.position + Vector3.up * 1.5f, CalculateCameraPosition(target.position));
 
             Gizmos.color = Color.red;
             Gizmos.DrawWireSphere(target.position + Vector3.up * 1.5f, obstacleCheckRadius);
