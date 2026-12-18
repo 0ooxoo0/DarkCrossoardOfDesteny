@@ -211,11 +211,12 @@ public class AutoMapGatheringTests
         const float waterLevel = 28f;
         var origin = Vector3.zero;
 
-        // Вода при x < 0, крутой склон при z < 0; валидна только четверть x > 0, z > 0.
+        // Вода при x <= 0, крутой склон при z <= 0; валидна только четверть строго x > 0, z > 0.
+        // Граница невалидна, чтобы контракт предикатов совпадал с проверками Position.x/z > 0 ниже.
         List<WorldContentPlacement> placements = WorldContentPlanner.Plan(
             origin, config,
-            (x, z) => x < 0f ? waterLevel - 5f : 50f,
-            (x, z) => z < 0f ? 55f : 6f,
+            (x, z) => x <= 0f ? waterLevel - 5f : 50f,
+            (x, z) => z <= 0f ? 55f : 6f,
             waterLevel);
 
         int expected = config.MortalHerbNodes + config.SpiritHerbNodes + config.JadeRockNodes +

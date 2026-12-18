@@ -168,11 +168,12 @@ public class AutoMapStationsTests
         Assert.That(PlanarDistance(alchemy.Position, altar.Position),
             Is.GreaterThanOrEqualTo(config.MinSeparation));
 
-        // Вода слева (x < origin.x), крутой склон снизу (z < origin.z).
+        // Вода слева (x <= origin.x), крутой склон снизу (z <= origin.z);
+        // граница невалидна, валидна только четверть строго x > origin.x, z > origin.z.
         List<WorldContentPlacement> filtered = WorldContentPlanner.Plan(
             origin, config,
-            (x, z) => x < origin.x ? waterLevel - 5f : 50f,
-            (x, z) => z < origin.z ? 55f : 4f,
+            (x, z) => x <= origin.x ? waterLevel - 5f : 50f,
+            (x, z) => z <= origin.z ? 55f : 4f,
             waterLevel);
 
         int placedAlchemy = 0;
