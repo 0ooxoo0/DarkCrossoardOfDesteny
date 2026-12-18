@@ -42,6 +42,7 @@ public class WeaponManager : MonoBehaviour
     public Transform RightHand => rightHand;
     public Animator Animator => animator;
     public CombatHitbox SwordHitbox => swordHitbox;
+    public bool WeaponVisualHidden => weaponVisualHidden;
 
     public event Action<WeaponData> OnWeaponEquipped;
 
@@ -65,6 +66,7 @@ public class WeaponManager : MonoBehaviour
     private AnimatorOverrideController castOverrideInstance;
     private Coroutine castRestoreRoutine;
     private bool suppressHitbox;
+    private bool weaponVisualHidden;
     private float playerDamageMultiplier = 1f;
     private float? techniqueDamage;
     private WeaponData fistsWeaponData;
@@ -195,14 +197,15 @@ public class WeaponManager : MonoBehaviour
         if (weapon.type == WeaponType.Sword)
         {
             CreateSword(weapon);
+            if (weaponModelInstance != null && weaponVisualHidden) weaponModelInstance.SetActive(false);
             if (fistWeapon != null) fistWeapon.gameObject.SetActive(false);
         }
         else
         {
             if (fistWeapon != null)
             {
-                fistWeapon.gameObject.SetActive(true);
                 fistWeapon.SetHitboxActive(false);
+                fistWeapon.gameObject.SetActive(!weaponVisualHidden);
                 EnsureFistRigidbody();
 
                 if (fistHitbox != null)
@@ -226,6 +229,34 @@ public class WeaponManager : MonoBehaviour
     /// fromAnimationEvent = true только из PlayerController/AnimationEventRelay.
     /// Флаг useAnimationEvents решает, какой источник управляет хитбоксом.
     /// </summary>
+    /// <summary>
+    /// Скрывает/показывает модель оружия и кулаки (медитация, катсцены). Хитбокс при скрытии
+    /// выключается; состояние сохраняется при смене оружия до повторного вызова.
+    /// </summary>
+    public void SetWeaponVisualVisible(bool visible)
+    {
+        weaponVisualHidden = !visible;
+
+        if (weaponModelInstance != null)
+            weaponModelInstance.SetActive(visible);
+
+        bool sword = currentWeapon != null && currentWeapon.type == WeaponType.Sword;
+        if (fistWeapon != null)
+        {
+            if (!visible || sword)
+            {
+                fistWeapon.SetHitboxActive(false);
+                fistWeapon.gameObject.SetActive(false);
+            }
+            else
+            {
+                fistWeapon.gameObject.SetActive(true);
+            }
+        }
+
+        if (!visible) ApplyHitbox(false);
+    }
+
     public void SetHitboxActive(bool active, bool fromAnimationEvent = false)
     {
         if (suppressHitbox)
