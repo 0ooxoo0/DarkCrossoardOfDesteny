@@ -142,7 +142,7 @@ public class AutoMapGatheringTests
             origin, config, (x, z) => terrainHeight, (x, z) => 8f, waterLevel);
 
         int expected = config.MortalHerbNodes + config.SpiritHerbNodes + config.JadeRockNodes +
-                       config.TreeNodes + config.TrainingDummies;
+                       config.TreeNodes + config.TrainingDummies + 2;
         Assert.That(first.Count, Is.EqualTo(expected), "Планировщик должен разместить все запланированные объекты.");
         Assert.That(second.Count, Is.EqualTo(first.Count));
 
@@ -165,6 +165,10 @@ public class AutoMapGatheringTests
             {
                 Assert.That(distance, Is.InRange(config.DummyMinDistance - 0.01f, config.DummyMaxDistance + 0.01f));
             }
+            else if (first[i].Kind == WorldContentKind.AlchemyStation || first[i].Kind == WorldContentKind.Altar)
+            {
+                Assert.That(distance, Is.InRange(3f, 5f), "Станция должна стоять в 3–5 м от старта.");
+            }
             else
             {
                 Assert.That(distance, Is.InRange(config.MinSpawnDistance - 0.01f, config.MaxSpawnDistance + 0.01f));
@@ -176,6 +180,8 @@ public class AutoMapGatheringTests
         Assert.That(counts[WorldContentKind.JadeRock], Is.EqualTo(config.JadeRockNodes));
         Assert.That(counts[WorldContentKind.Tree], Is.EqualTo(config.TreeNodes));
         Assert.That(counts[WorldContentKind.TrainingDummy], Is.EqualTo(config.TrainingDummies));
+        Assert.That(counts[WorldContentKind.AlchemyStation], Is.EqualTo(1));
+        Assert.That(counts[WorldContentKind.Altar], Is.EqualTo(1));
 
         Assert.That(counts[WorldContentKind.MortalHerb], Is.GreaterThanOrEqualTo(3));
         Assert.That(counts[WorldContentKind.SpiritHerb], Is.GreaterThanOrEqualTo(2));

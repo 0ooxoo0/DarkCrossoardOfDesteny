@@ -35,7 +35,13 @@ public class WorldResourceConfig : ScriptableObject
     [Header("Фильтры рельефа")]
     [SerializeField] private float waterMargin = 1f;
     [SerializeField] private float maxNodeSlopeDegrees = 25f;
+    [SerializeField] private float maxStationSlopeDegrees = 18f;
     [SerializeField] private float minSeparation = 1.5f;
+
+    [Header("Станции у старта")]
+    [SerializeField] private float stationDistance = 4f;
+    [SerializeField] private float alchemyStationAngleDegrees = 35f;
+    [SerializeField] private float altarAngleDegrees = -35f;
 
     public LootTable PlantLoot => plantLoot;
     public LootTable RockLoot => rockLoot;
@@ -55,7 +61,11 @@ public class WorldResourceConfig : ScriptableObject
     public float RespawnDelaySeconds => Mathf.Max(1f, respawnDelaySeconds);
     public float WaterMargin => Mathf.Max(0f, waterMargin);
     public float MaxNodeSlopeDegrees => Mathf.Max(0f, maxNodeSlopeDegrees);
+    public float MaxStationSlopeDegrees => Mathf.Max(0f, maxStationSlopeDegrees);
     public float MinSeparation => Mathf.Max(0f, minSeparation);
+    public float StationDistance => stationDistance;
+    public float AlchemyStationAngleDegrees => alchemyStationAngleDegrees;
+    public float AltarAngleDegrees => altarAngleDegrees;
 
     public LootTable[] GetLootTables()
     {

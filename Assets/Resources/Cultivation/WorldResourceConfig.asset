@@ -30,4 +30,8 @@ MonoBehaviour:
   respawnDelaySeconds: 60
   waterMargin: 1
   maxNodeSlopeDegrees: 25
+  maxStationSlopeDegrees: 18
   minSeparation: 1.5
+  stationDistance: 4
+  alchemyStationAngleDegrees: 35
+  altarAngleDegrees: -35

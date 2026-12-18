@@ -9,7 +9,9 @@ public enum WorldContentKind
     SpiritHerb,
     JadeRock,
     Tree,
-    TrainingDummy
+    TrainingDummy,
+    AlchemyStation,
+    Altar
 }
 
 /// <summary>Одна точка размещения ресурса/манекена в мире.</summary>
@@ -62,7 +64,50 @@ public static class WorldContentPlanner
             WorldContentKind.TrainingDummy, config.TrainingDummies,
             config.DummyMinDistance, config.DummyMaxDistance, 45f, config.MaxNodeSlopeDegrees, ref slot);
 
+        AddStation(result, origin, config, sampleHeight, sampleSlopeDegrees, waterLevel, isExcluded,
+            WorldContentKind.AlchemyStation, config.AlchemyStationAngleDegrees, config.StationDistance, ref slot);
+
+        AddStation(result, origin, config, sampleHeight, sampleSlopeDegrees, waterLevel, isExcluded,
+            WorldContentKind.Altar, config.AltarAngleDegrees, config.StationDistance, ref slot);
+
         return result;
+    }
+
+    private static void AddStation(List<WorldContentPlacement> result, Vector3 origin, WorldResourceConfig config,
+        Func<float, float, float> sampleHeight, Func<float, float, float> sampleSlopeDegrees,
+        float waterLevel, Func<float, float, bool> isExcluded,
+        WorldContentKind kind, float baseAngleDegrees, float distance, ref int slotCounter)
+    {
+        int slot = slotCounter++;
+        float radius = Mathf.Max(0.5f, distance);
+
+        for (int attempt = 0; attempt < MaxPlacementAttempts; attempt++)
+        {
+            // Станции стараемся держать на заданном угле, но при воде/склоне
+            // детерминированно пробуем соседние направления.
+            float angleDegrees = baseAngleDegrees + attempt * 19f;
+            float radians = angleDegrees * Mathf.Deg2Rad;
+            float x = origin.x + Mathf.Cos(radians) * radius;
+            float z = origin.z + Mathf.Sin(radians) * radius;
+
+            float height = sampleHeight(x, z);
+            if (height < waterLevel + config.WaterMargin) continue;
+
+            float slope = sampleSlopeDegrees != null ? sampleSlopeDegrees(x, z) : 0f;
+            if (slope > config.MaxStationSlopeDegrees) continue;
+
+            if (isExcluded != null && isExcluded(x, z)) continue;
+            if (!IsFarEnough(result, x, z, config.MinSeparation)) continue;
+
+            result.Add(new WorldContentPlacement
+            {
+                Kind = kind,
+                Position = new Vector3(x, height, z),
+                Yaw = angleDegrees + 180f,
+                Index = 0
+            });
+            return;
+        }
     }
 
     private static void AddGroup(List<WorldContentPlacement> result, Vector3 origin, WorldResourceConfig config,

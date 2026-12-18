@@ -26,6 +26,19 @@ public class AlchemyStation : MonoBehaviour
     public AlchemyConfig Config => config;
     public bool PlayerInside => playerInside;
 
+    /// <summary>Рантайм-настройка станции (бутстрап AutoMap/тесты).</summary>
+    public void Configure(AlchemyConfig alchemyConfig, IReadOnlyList<AlchemyRecipe> stationRecipes = null)
+    {
+        config = alchemyConfig;
+        recipes = new List<AlchemyRecipe>();
+        if (stationRecipes == null) return;
+
+        for (int i = 0; i < stationRecipes.Count; i++)
+        {
+            if (stationRecipes[i] != null) recipes.Add(stationRecipes[i]);
+        }
+    }
+
     private void Start()
     {
         PlayerHealth health = FindFirstObjectByType<PlayerHealth>();

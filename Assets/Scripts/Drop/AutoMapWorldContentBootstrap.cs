@@ -19,10 +19,12 @@ public class AutoMapWorldContentBootstrap : MonoBehaviour
     public static AutoMapWorldContentBootstrap Instance { get; private set; }
     public WorldResourceConfig Config => config;
     public int SpawnedSlotCount => slots.Count;
+    public int SpawnedStationCount => spawnedStations;
 
     private WorldResourceConfig config;
     private WorldLootService lootService;
     private Transform contentRoot;
+    private int spawnedStations;
     private readonly List<RespawnSlot> slots = new List<RespawnSlot>();
 
     private sealed class RespawnSlot
@@ -114,12 +116,24 @@ public class AutoMapWorldContentBootstrap : MonoBehaviour
 
         for (int i = 0; i < placements.Count; i++)
         {
-            var slot = new RespawnSlot { Placement = placements[i] };
+            WorldContentPlacement placement = placements[i];
+            if (placement.Kind == WorldContentKind.AlchemyStation)
+            {
+                SpawnAlchemyStation(placement);
+                continue;
+            }
+            if (placement.Kind == WorldContentKind.Altar)
+            {
+                SpawnAltar(placement);
+                continue;
+            }
+
+            var slot = new RespawnSlot { Placement = placement };
             slots.Add(slot);
             SpawnSlot(slot);
         }
 
-        Debug.Log("[WorldContent] Создано объектов у старта: " + slots.Count + ".");
+        Debug.Log("[WorldContent] Создано объектов у старта: " + slots.Count + ", станций: " + spawnedStations + ".");
     }
 
     private void EnsureLootService()
@@ -205,6 +219,42 @@ public class AutoMapWorldContentBootstrap : MonoBehaviour
         HarvestableObject harvest = go.AddComponent<HarvestableObject>();
         harvest.Configure(resourceType, level, maxHealth, table);
         harvest.OnDied += (_, __) => HandleDied(slot);
+    }
+
+    private void SpawnAlchemyStation(WorldContentPlacement placement)
+    {
+        var go = new GameObject("AlchemyStation");
+        go.transform.SetParent(contentRoot, false);
+        go.transform.position = placement.Position;
+        go.transform.rotation = Quaternion.Euler(0f, placement.Yaw, 0f);
+
+        AddVisual(go, PrimitiveType.Cylinder, new Vector3(0f, 0.6f, 0f),
+            new Vector3(0.8f, 0.6f, 0.8f), new Color(0.8f, 0.45f, 0.2f, 1f));
+
+        AlchemyStation station = go.AddComponent<AlchemyStation>();
+        CultivationConfig cultivationConfig = CultivationConfig.Load();
+        if (cultivationConfig != null)
+            station.Configure(cultivationConfig.AlchemyConfig, cultivationConfig.AlchemyRecipes);
+        spawnedStations++;
+    }
+
+    private void SpawnAltar(WorldContentPlacement placement)
+    {
+        var go = new GameObject("DaoAltar");
+        go.transform.SetParent(contentRoot, false);
+        go.transform.position = placement.Position;
+        go.transform.rotation = Quaternion.Euler(0f, placement.Yaw, 0f);
+
+        AddVisual(go, PrimitiveType.Cylinder, new Vector3(0f, 0.5f, 0f),
+            new Vector3(1f, 0.5f, 1f), new Color(0.85f, 0.72f, 0.35f, 1f));
+
+        BoxCollider box = go.AddComponent<BoxCollider>();
+        box.isTrigger = true;
+        box.center = new Vector3(0f, 1f, 0f);
+        box.size = new Vector3(3f, 2f, 3f);
+
+        go.AddComponent<Altar>();
+        spawnedStations++;
     }
 
     private void HandleDied(RespawnSlot slot)
