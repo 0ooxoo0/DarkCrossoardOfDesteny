@@ -4,7 +4,8 @@ public class BazeCharacterRotation : MonoBehaviour
 {
     [Header("Camera Settings")]
     [SerializeField] private float sensitivity = 1.5f;
-    [SerializeField] private float smoothTime = 10f;
+    [Tooltip("Скорость сглаживания позиции камеры, 1/с. Больше — отзывчивее и жёстче.")]
+    [SerializeField, Min(0f)] private float smoothTime = 10f;
     [SerializeField] private float cameraDistance = 5f;
     [SerializeField] private float minVerticalAngle = -60f;
     [SerializeField] private float maxVerticalAngle = 80f;
@@ -24,7 +25,6 @@ public class BazeCharacterRotation : MonoBehaviour
 
     // Плавное движение
     private Vector3 currentCameraPosition;
-    private Vector3 cameraVelocity = Vector3.zero;
 
     void Start()
     {
@@ -63,13 +63,13 @@ public class BazeCharacterRotation : MonoBehaviour
         // Проверка на препятствия
         Vector3 finalCameraPosition = idealCameraPosition;
 
-        // Плавное перемещение камеры
-        currentCameraPosition = Vector3.SmoothDamp(
-            currentCameraPosition,
-            finalCameraPosition,
-            ref cameraVelocity,
-            smoothTime * Time.deltaTime
-        );
+        // Плавное перемещение камеры. Экспоненциальное сглаживание зависит только от
+        // реального dt, а не от его произведения на smoothTime: на просадках FPS камера
+        // не становится вязкой и не дёргается из-за скачущего шага сглаживания.
+        float blend = smoothTime > 0f
+            ? 1f - Mathf.Exp(-smoothTime * Time.deltaTime)
+            : 1f;
+        currentCameraPosition = Vector3.Lerp(currentCameraPosition, finalCameraPosition, blend);
 
         // Применение позиции и поворота
         cameraTransform.position = currentCameraPosition;
