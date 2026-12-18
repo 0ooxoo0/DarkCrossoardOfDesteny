@@ -152,9 +152,10 @@ public class WorldLootService : MonoBehaviour
     private Vector3 SnapToGround(Vector3 point)
     {
         Vector3 origin = point + Vector3.up * groundRayHeight;
+        int mask = groundMask.value & ~LootLayer.Mask;
 
         if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, groundRayHeight * 2f,
-                groundMask, QueryTriggerInteraction.Ignore))
+                mask, QueryTriggerInteraction.Ignore))
         {
             return hit.point;
         }

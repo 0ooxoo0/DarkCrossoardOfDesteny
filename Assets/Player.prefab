@@ -5262,9 +5262,10 @@ MonoBehaviour:
   viewHalfWidth: 6
   viewHalfHeight: 4
   nearOffset: 0.5
+  nearHalfExtent: 2
   containerMask:
     serializedVersion: 2
-    m_Bits: 4294967295
+    m_Bits: 524288
 --- !u!114 &2662949645083648763
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5286,7 +5287,7 @@ MonoBehaviour:
   takeOneKey: 19
   nextKey: 64
   previousKey: 63
-  mouseIdleSeconds: 1.5
+  reopenDelay: 1.5
   selectionGrace: 0.4
 --- !u!114 &7027676080907526091
 MonoBehaviour:

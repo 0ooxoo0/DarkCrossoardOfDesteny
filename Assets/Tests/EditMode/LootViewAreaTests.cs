@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// Область просмотра камеры: подбор клавиатурой обязан видеть только то,
-/// что перед игроком, и не тянуться к контейнеру за спиной.
+/// что перед игроком, включая лут у ног, и не тянуться к контейнеру за спиной.
 /// </summary>
 public class LootViewAreaTests
 {
@@ -20,6 +20,7 @@ public class LootViewAreaTests
         cameraHost.transform.rotation = Quaternion.identity;
 
         containerHost = new GameObject("ProbeContainer");
+        containerHost.layer = LootLayer.Index;
         containerHost.AddComponent<WorldLootContainer>();
 
         var areaHost = new GameObject("ProbeArea");
@@ -87,6 +88,32 @@ public class LootViewAreaTests
     }
 
     [Test]
+    public void ContainerNearFeetBelowCamera_IsVisible()
+    {
+        // Лут у ног: близко к камере по глубине и заметно ниже её уровня.
+        containerHost.transform.position = new Vector3(1.2f, -1.2f, 1f);
+        AddLoot();
+
+        area.Refresh();
+
+        Assert.That(area.Visible.Count, Is.EqualTo(1),
+            "Контейнер у ног не должен выпадать из области просмотра.");
+    }
+
+    [Test]
+    public void ContainerOnNonLootLayer_IsIgnored()
+    {
+        containerHost.layer = 0;
+        containerHost.transform.position = new Vector3(0f, 0f, 3f);
+        AddLoot();
+
+        area.Refresh();
+
+        Assert.That(area.Visible.Count, Is.EqualTo(0),
+            "Контейнеры ищутся только на слое Loot.");
+    }
+
+    [Test]
     public void EmptyContainer_IsIgnored()
     {
         containerHost.transform.position = new Vector3(0f, 0f, 3f);
@@ -106,6 +133,7 @@ public class LootViewAreaTests
         var nearHost = new GameObject("ProbeNear");
         try
         {
+            nearHost.layer = LootLayer.Index;
             nearHost.AddComponent<WorldLootContainer>();
             nearHost.transform.position = new Vector3(0f, 0f, 2f);
             AddLoot(nearHost);

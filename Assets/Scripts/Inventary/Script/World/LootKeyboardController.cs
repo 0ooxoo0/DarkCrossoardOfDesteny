@@ -25,8 +25,8 @@ public class LootKeyboardController : MonoBehaviour
     [SerializeField] private Key previousKey = Key.UpArrow;
 
     [Header("Условия")]
-    [Tooltip("Если мышь двигали не дальше этого времени назад — клавиатура уступает ей.")]
-    [SerializeField, Min(0.1f)] private float mouseIdleSeconds = 1.5f;
+    [Tooltip("Задержка автопоказа панели после подхода/подбора (hover мышью ей не подавляется).")]
+    [SerializeField, Min(0f)] private float reopenDelay = 1.5f;
     [Tooltip("Сколько секунд держится выбранный контейнер после ухода из области.")]
     [SerializeField, Min(0f)] private float selectionGrace = 0.4f;
 
@@ -34,13 +34,27 @@ public class LootKeyboardController : MonoBehaviour
     private WorldLootContainer selected;
     private OutlineTarget currentOutline;
     private int selectedIndex = -1;
-    private float lastMouseActivityTime = float.NegativeInfinity;
     private float lostSelectionTime = float.NegativeInfinity;
-    private Vector2 lastMousePosition;
-    private bool hasMousePosition;
+    private LootPointerController pointerController;
+    private WorldLootContainer autoShowSuppressedContainer;
+    private float autoShowSuppressedUntil;
+    private float lastSeenInteractionTime = float.NegativeInfinity;
 
-    /// <summary>Клавиатура сейчас ведёт подбор (мышь не трогали).</summary>
-    public bool IsKeyboardActive { get; private set; }
+    /// <summary>
+    /// Клавиатура сейчас ведёт подбор: в Locked-курсоре — всегда (R/E/стрелки основные),
+    /// в свободном — только если pointer-контроллера нет или он выключен.
+    /// </summary>
+    public bool IsKeyboardActive
+    {
+        get
+        {
+            bool blocked = pickupController != null && pickupController.IsApproaching;
+            if (inventoryPanel != null && inventoryPanel.IsOpen) blocked = true;
+
+            return LootInteractionRules.ResolveMode(Cursor.lockState, blocked, HasPointerController()) ==
+                   LootInputMode.Keyboard;
+        }
+    }
 
     /// <summary>Выбранный контейнер или null.</summary>
     public WorldLootContainer Selected => selected;
@@ -61,12 +75,14 @@ public class LootKeyboardController : MonoBehaviour
         if (targetPickupController != null) pickupController = targetPickupController;
         if (targetInventoryPanel != null) inventoryPanel = targetInventoryPanel;
         if (targetPlayerController != null) playerController = targetPlayerController;
+        if (pointerController == null) pointerController = GetComponent<LootPointerController>();
     }
 
     private void Awake()
     {
         if (pickupController == null) pickupController = GetComponent<LootPickupController>();
         if (playerController == null) playerController = GetComponent<PlayerController>();
+        if (pointerController == null) pointerController = GetComponent<LootPointerController>();
     }
 
     private void OnDisable()
@@ -76,12 +92,8 @@ public class LootKeyboardController : MonoBehaviour
 
     private void Update()
     {
+        UpdateAutoShowSuppression();
         TrackMouse();
-
-        bool blocked = pickupController != null && pickupController.IsApproaching;
-        if (inventoryPanel != null && inventoryPanel.IsOpen) blocked = true;
-
-        IsKeyboardActive = !blocked && IsMouseIdle();
 
         if (!IsKeyboardActive)
         {
@@ -93,31 +105,52 @@ public class LootKeyboardController : MonoBehaviour
         HandleKeys();
     }
 
+    private bool HasPointerController()
+    {
+        if (pointerController == null) pointerController = GetComponent<LootPointerController>();
+        return pointerController != null && pointerController.isActiveAndEnabled;
+    }
+
     /// <summary>
-    /// Мышь «взяла управление», если её сдвинули. Тогда панель подбора снова
-    /// ведёт курсор, а клавиатура молчит — иначе они дрались бы за панель.
+    /// Дельта мыши работает и в Locked-курсоре (в отличие от position, которая там заморожена).
+    /// Движение мыши сбрасывает автоподавление панели после подхода.
     /// </summary>
     private void TrackMouse()
     {
         if (Mouse.current == null) return;
-
-        Vector2 position = Mouse.current.position.ReadValue();
-        if (!hasMousePosition)
-        {
-            hasMousePosition = true;
-            lastMousePosition = position;
-            return;
-        }
-
-        if ((position - lastMousePosition).sqrMagnitude > 4f)
-            lastMouseActivityTime = Time.unscaledTime;
-
-        lastMousePosition = position;
+        NotifyMouseMoved(Mouse.current.delta.ReadValue());
     }
 
-    private bool IsMouseIdle()
+    /// <summary>Сообщает о движении мыши; используется TrackMouse и тестами.</summary>
+    public void NotifyMouseMoved(Vector2 delta)
     {
-        return Time.unscaledTime - lastMouseActivityTime >= mouseIdleSeconds;
+        if (delta.sqrMagnitude <= 0.25f) return;
+        ClearAutoShowSuppression();
+    }
+
+    private void UpdateAutoShowSuppression()
+    {
+        if (pickupController == null) return;
+
+        float interactionTime = pickupController.LastInteractionTime;
+        if (interactionTime <= lastSeenInteractionTime + 0.0001f) return;
+
+        lastSeenInteractionTime = interactionTime;
+        autoShowSuppressedContainer = pickupController.LastInteractedContainer;
+        autoShowSuppressedUntil = Time.time + Mathf.Max(0f, reopenDelay);
+    }
+
+    /// <summary>Подавлен ли автопоказ панели для этого контейнера после подхода/подбора.</summary>
+    public bool IsAutoShowSuppressed(WorldLootContainer container)
+    {
+        return LootInteractionRules.IsAutoShowSuppressed(container, autoShowSuppressedContainer,
+            Time.time, autoShowSuppressedUntil);
+    }
+
+    private void ClearAutoShowSuppression()
+    {
+        autoShowSuppressedContainer = null;
+        autoShowSuppressedUntil = float.NegativeInfinity;
     }
 
     private void RefreshSelection()
@@ -209,6 +242,9 @@ public class LootKeyboardController : MonoBehaviour
 
     private void SetSelected(WorldLootContainer container)
     {
+        // Смена контейнера сбрасывает таймер автопоказа после подхода.
+        if (container != autoShowSuppressedContainer) ClearAutoShowSuppression();
+
         selected = container;
         candidates.Clear();
         SetOutline(container);
@@ -221,6 +257,7 @@ public class LootKeyboardController : MonoBehaviour
 
         // Панель — только подсказка выбора: подбор работает и без неё.
         if (panel == null || container == null) return;
+        if (IsAutoShowSuppressed(container)) return;
 
         Camera cam = viewArea != null ? viewArea.ViewCamera : null;
         if (cam == null) return;
@@ -240,7 +277,10 @@ public class LootKeyboardController : MonoBehaviour
         SetOutline(null);
 
         if (playerController != null) playerController.SuppressArrowMove = false;
-        if (panel != null && panel.IsVisible) panel.Hide();
+
+        // Если панель уже ведёт pointer-режим (свободный курсор), клавиатура не гасит её.
+        bool pointerOwnsPanel = pointerController != null && pointerController.IsPointerHovering;
+        if (panel != null && panel.IsVisible && !pointerOwnsPanel) panel.Hide();
     }
 
     /// <summary>Золотой контур на выбранном клавиатурой контейнере (том же, что и в панели подбора).</summary>

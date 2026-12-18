@@ -38,6 +38,9 @@ public class LootPanelUI : MonoBehaviour
     /// <summary>Панель сейчас на экране.</summary>
     public bool IsVisible { get; private set; }
 
+    /// <summary>Контейнер, содержимое которого панель показывает сейчас.</summary>
+    public WorldLootContainer CurrentContainer => currentContainer;
+
     private WorldLootContainer currentContainer;
     private readonly List<LootRowUI> rows = new List<LootRowUI>();
     private bool initialized;
@@ -162,6 +165,22 @@ public class LootPanelUI : MonoBehaviour
         }
 
         if (takeAllButton != null) takeAllButton.interactable = true;
+    }
+
+    /// <summary>Находится ли экранная точка внутри прямоугольника панели (курсор идёт к кнопке «Забрать»).</summary>
+    public bool ContainsScreenPoint(Vector2 screenPoint)
+    {
+        if (!IsVisible) return false;
+
+        RectTransform rect = panelRect != null ? panelRect : transform as RectTransform;
+        if (rect == null) return false;
+
+        Camera eventCamera = null;
+        Canvas canvas = rect.GetComponentInParent<Canvas>();
+        if (canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay)
+            eventCamera = canvas.worldCamera != null ? canvas.worldCamera : Camera.main;
+
+        return RectTransformUtility.RectangleContainsScreenPoint(rect, screenPoint, eventCamera);
     }
 
     /// <summary>Показывает сообщение под списком (нет места, отмена подхода и т. п.).</summary>

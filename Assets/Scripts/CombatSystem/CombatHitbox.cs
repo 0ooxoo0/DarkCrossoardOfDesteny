@@ -210,6 +210,9 @@ public class CombatHitbox : MonoBehaviour
         IDamageable target = other.GetComponentInParent<IDamageable>();
         if (target == null)
         {
+            // Небоевые триггеры (лут, зоны взаимодействия, вода) — не цель и не повод для warning.
+            if (other.isTrigger) return;
+
             // Молчаливый промах — самая дорогая в отладке поломка: коллайдер есть, а получателя нет.
             if (Time.time >= nextMissWarningTime)
             {

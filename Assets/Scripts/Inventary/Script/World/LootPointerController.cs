@@ -6,6 +6,8 @@ using UnityEngine.InputSystem;
 /// Наведение мышью на контейнер лута: подсвечивает его контуром и показывает
 /// экранную панель с содержимым. Заодно сообщает <see cref="PointerGuard"/>,
 /// что клик сейчас не должен превращаться в атаку.
+/// Работает при свободном курсоре (Alt/панели/редактор); в Locked-курсоре
+/// подбор ведёт клавиатура, чтобы луч из зафиксированной точки не мешал.
 /// </summary>
 public class LootPointerController : MonoBehaviour
 {
@@ -16,24 +18,37 @@ public class LootPointerController : MonoBehaviour
     [SerializeField] private LootPickupController pickupController;
 
     [Header("Луч")]
-    [Tooltip("Слои, по которым ищем контейнер под курсором.")]
-    [SerializeField] private LayerMask rayMask = ~0;
+    [Tooltip("Слои, по которым ищем контейнер под курсором. По умолчанию только слой Loot.")]
+    [SerializeField] private LayerMask rayMask = LootLayer.Mask;
     [SerializeField] private float maxDistance = 100f;
 
     [Header("Скрытие")]
     [Tooltip("Задержка перед скрытием панели, когда курсор ушёл с контейнера.")]
-    [SerializeField] private float hideDelay = 0.2f;
-
-    [Tooltip("Сколько секунд не открывать панель у контейнера после подхода.")]
-    [SerializeField] private float reopenDelay = 1.5f;
+    [SerializeField] private float hideDelay = 0.25f;
 
     [Header("Подсветка")]
     [Tooltip("Смещение точки панели над центром контейнера.")]
     [SerializeField] private float panelHeightOffset = 0.5f;
 
+    [Header("Клавиатурный подбор")]
+    [Tooltip("Пока клавиатура ведёт подбор, луч мыши молчит: панель держит выбор.")]
+    [SerializeField] private LootKeyboardController keyboardController;
+
     private WorldLootContainer current;
     private OutlineTarget currentOutline;
     private float hideTimer;
+
+    /// <summary>Панель сейчас показывает контейнер, найденный наведением мыши.</summary>
+    public bool IsPointerHovering => current != null && panel != null && panel.IsVisible;
+
+    /// <summary>Эффективная маска луча: всегда только слой Loot.</summary>
+    public LayerMask RayMask => LootLayer.ResolveMask(rayMask);
+
+    private void Awake()
+    {
+        NormalizeMask();
+        LootLayer.ApplyRuntimeIsolation();
+    }
 
     /// <summary>Связывает указатель с камерой, панелью и контроллерами подбора.</summary>
     public void Configure(Camera camera, LootPanelUI lootPanel, InventoryPanelUI inventoryPanelUI,
@@ -44,26 +59,34 @@ public class LootPointerController : MonoBehaviour
         if (inventoryPanelUI != null) inventoryPanel = inventoryPanelUI;
         if (pickup != null) pickupController = pickup;
         if (keyboard != null) keyboardController = keyboard;
+
+        NormalizeMask();
     }
 
-    [Header("Клавиатурный подбор")]
-    [Tooltip("Пока клавиатура ведёт подбор, луч мыши молчит: панель держит выбор.")]
-    [SerializeField] private LootKeyboardController keyboardController;
+    private void NormalizeMask()
+    {
+        rayMask = LootLayer.ResolveMask(rayMask);
+    }
+
+    /// <summary>
+    /// Может ли наведение сейчас показать панель этого контейнера.
+    /// Повторное открытие после отвода/отмены подхода не подавляется таймером.
+    /// </summary>
+    public bool CanShowHover(WorldLootContainer container)
+    {
+        bool inventoryOpen = inventoryPanel != null && inventoryPanel.IsOpen;
+        bool approaching = pickupController != null && pickupController.IsApproaching;
+
+        if (keyboardController != null && keyboardController.IsKeyboardActive) return false;
+        if (LootInteractionRules.ResolveMode(Cursor.lockState, inventoryOpen || approaching, true) !=
+            LootInputMode.Pointer)
+            return false;
+
+        return LootInteractionRules.CanShowHover(container, approaching, inventoryOpen);
+    }
 
     private void Update()
     {
-        // Клавиатура ведёт подбор — мышиный луч не вмешивается.
-        // Автовыбор лута не должен блокировать атаку: PointerGuard нужен только
-        // для клика по панели, а не для простого наличия выбранного контейнера.
-        if (keyboardController != null && keyboardController.IsKeyboardActive)
-        {
-            // Клавиатура ведёт выбор: её контейнер подсвечивает LootKeyboardController,
-            // а контур от мыши убираем, чтобы на экране не горели две цели сразу.
-            HideOutlineOnly();
-            PointerGuard.IsBlockingAttack = false;
-            return;
-        }
-
         // Пока открыт инвентарь, луч не нужен: он только мешал бы панели.
         if (inventoryPanel != null && inventoryPanel.IsOpen)
         {
@@ -80,6 +103,25 @@ public class LootPointerController : MonoBehaviour
             return;
         }
 
+        // В Locked-курсоре подбор ведёт клавиатура; луч из центра экрана не должен
+        // перехватывать/гасить её панель.
+        if (Cursor.lockState == CursorLockMode.Locked)
+        {
+            HideOutlineOnly();
+            PointerGuard.IsBlockingAttack = false;
+            return;
+        }
+
+        // Клавиатурный фолбэк без pointer-контроллера: мышь не вмешивается.
+        if (keyboardController != null && keyboardController.IsKeyboardActive)
+        {
+            // Клавиатура ведёт выбор: её контейнер подсвечивает LootKeyboardController,
+            // а контур от мыши убираем, чтобы на экране не горели две цели сразу.
+            HideOutlineOnly();
+            PointerGuard.IsBlockingAttack = false;
+            return;
+        }
+
         if (playerCamera == null || Mouse.current == null)
         {
             HideCurrent();
@@ -87,8 +129,24 @@ public class LootPointerController : MonoBehaviour
             return;
         }
 
+        // Курсор над самой панелью лута: не скрываем её и не переключаем цель,
+        // пока игрок ведёт курсор к кнопке «Забрать».
+        if (panel != null && panel.IsVisible && IsPointerOverPanel())
+        {
+            hideTimer = 0f;
+            PointerGuard.IsBlockingAttack = true;
+            if (current == null && panel.CurrentContainer != null)
+            {
+                current = panel.CurrentContainer;
+                SetOutline(current);
+            }
+
+            if (currentOutline != null) currentOutline.Show(true);
+            return;
+        }
+
         Ray ray = playerCamera.ScreenPointToRay(Mouse.current.position.ReadValue());
-        bool hasHit = Physics.Raycast(ray, out RaycastHit hit, maxDistance, rayMask,
+        bool hasHit = Physics.Raycast(ray, out RaycastHit hit, maxDistance, RayMask,
             QueryTriggerInteraction.Collide);
 
         WorldLootContainer container = hasHit
@@ -97,9 +155,7 @@ public class LootPointerController : MonoBehaviour
 
         if (container != null)
         {
-            // Сразу после подхода панель не переоткрываем: игрок только что
-            // нажал «Забрать», и всплывающий список поверх движения мешает.
-            if (IsSuppressed(container))
+            if (!CanShowHover(container))
             {
                 HideCurrent();
                 PointerGuard.IsBlockingAttack = false;
@@ -110,7 +166,7 @@ public class LootPointerController : MonoBehaviour
             return;
         }
 
-        // Курсор над самой панелью лута: EventSystem видит UI, луч — нет.
+        // Курсор над любым другим UI: панель держим, клик не должен уходить в атаку.
         if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
         {
             hideTimer = 0f;
@@ -124,18 +180,17 @@ public class LootPointerController : MonoBehaviour
         if (hideTimer >= hideDelay) HideCurrent();
     }
 
+    private bool IsPointerOverPanel()
+    {
+        if (panel == null || Mouse.current == null) return false;
+        if (!panel.IsVisible) return false;
+        return panel.ContainsScreenPoint(Mouse.current.position.ReadValue());
+    }
+
     private void OnDisable()
     {
         HideCurrent();
         PointerGuard.IsBlockingAttack = false;
-    }
-
-    private bool IsSuppressed(WorldLootContainer container)
-    {
-        if (pickupController == null) return false;
-        if (pickupController.LastInteractedContainer != container) return false;
-
-        return Time.time - pickupController.LastInteractionTime < reopenDelay;
     }
 
     private void Show(WorldLootContainer container)

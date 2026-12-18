@@ -81,6 +81,10 @@ public class AutoMapLootWiringTests
         Assert.That(ReadRef<Inventory>(panel, "inventory"), Is.SameAs(inventory));
         Assert.That(ReadRef<LootPickupController>(panel, "pickupController"), Is.SameAs(pickup));
         Assert.That(ReadRef<Camera>(viewArea, "viewCamera"), Is.SameAs(viewCamera));
+        Assert.That(pointer.RayMask.value, Is.EqualTo(LootLayer.Mask),
+            "Луч указателя должен искать контейнеры только на слое Loot.");
+        Assert.That(viewArea.ContainerMask.value, Is.EqualTo(LootLayer.Mask),
+            "Область просмотра должна собирать контейнеры только со слоя Loot.");
 
         // Повторный вызов не создаёт дублей и сохраняет существующие компоненты.
         Assert.That(AutoMapLootBootstrap.Wire(player, inventory, panel, inventoryPanel,

@@ -12,7 +12,7 @@ GameObject:
   - component: {fileID: 4522856148865140338}
   - component: {fileID: 5037029155595118178}
   - component: {fileID: 8907041230820121625}
-  m_Layer: 0
+  m_Layer: 19
   m_Name: WorldLootContainer
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -76,11 +76,11 @@ SphereCollider:
     serializedVersion: 2
     m_Bits: 0
   m_LayerOverridePriority: 0
-  m_IsTrigger: 0
+  m_IsTrigger: 1
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Radius: 0.7
+  m_Radius: 0.6
   m_Center: {x: 0, y: 0.4, z: 0}
 --- !u!1001 &7951060647793553985
 PrefabInstance:

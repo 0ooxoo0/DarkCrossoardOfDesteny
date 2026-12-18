@@ -90,9 +90,8 @@ public class PlayerInteraction : MonoBehaviour
         if (playerCamera != null && Mouse.current != null)
         {
             Ray lootRay = playerCamera.ScreenPointToRay(Mouse.current.position.ReadValue());
-            int lootMask = ~(1 << gameObject.layer);
 
-            if (Physics.Raycast(lootRay, out RaycastHit lootHit, 100f, lootMask,
+            if (Physics.Raycast(lootRay, out RaycastHit lootHit, 100f, LootLayer.Mask,
                     QueryTriggerInteraction.Collide)
                 && lootHit.collider.GetComponentInParent<WorldLootContainer>() != null)
             {
@@ -127,7 +126,7 @@ public class PlayerInteraction : MonoBehaviour
         {
             Ray ray = playerCamera.ScreenPointToRay(Mouse.current.position.ReadValue());
 
-            if (Physics.Raycast(ray, out RaycastHit hit, 100f, ~(1 << gameObject.layer)))
+            if (Physics.Raycast(ray, out RaycastHit hit, 100f, ~(1 << gameObject.layer) & ~LootLayer.Mask))
             {
                 return hit.point;
             }
