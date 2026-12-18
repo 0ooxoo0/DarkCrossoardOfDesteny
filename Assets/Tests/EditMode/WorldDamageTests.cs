@@ -13,10 +13,19 @@ public class WorldDamageTests
     private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
 
     private readonly List<Object> created = new List<Object>();
+    private float savedTimeScale;
+
+    [SetUp]
+    public void SetUp()
+    {
+        savedTimeScale = Time.timeScale;
+    }
 
     [TearDown]
     public void TearDown()
     {
+        Time.timeScale = savedTimeScale;
+
         for (int i = created.Count - 1; i >= 0; i--)
         {
             if (created[i] != null) Object.DestroyImmediate(created[i]);
@@ -88,6 +97,7 @@ public class WorldDamageTests
         hitbox.Configure(15f, CombatTeam.Player, ownerHost.transform);
         hitbox.RequireLineOfSight = false;
         hitbox.TargetLayers = ~0;
+        hitbox.PeriodicImpacts = true; // без хит-стопа/VFX в EditMode-проверке урона
         hitbox.SetActive(true);
 
         Physics.SyncTransforms();
