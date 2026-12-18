@@ -4873,6 +4873,7 @@ GameObject:
   - component: {fileID: 7125316281377169775}
   - component: {fileID: 3517849316680144806}
   - component: {fileID: 7712345678901234567}
+  - component: {fileID: 8812345678901234567}
   m_Layer: 7
   m_Name: Player
   m_TagString: Player
@@ -5650,3 +5651,18 @@ MonoBehaviour:
   playerController: {fileID: 2797467021992692300}
   aimKey: 31
   cancelKey: 60
+--- !u!114 &8812345678901234567
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4621653112199636550}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 997eddfa418c4a05a86d3100b67816d2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SpellHandVfx
+  handFirePrefab: {fileID: 179617693071064624, guid: 1c915fc3826055a42869a7ddcc4680ee, type: 3}
+  handScale: 0.085
+  castHoldSeconds: 0.5

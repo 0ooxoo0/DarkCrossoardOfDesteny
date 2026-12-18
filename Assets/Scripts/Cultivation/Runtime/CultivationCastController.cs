@@ -207,8 +207,13 @@ public class CultivationCastController : MonoBehaviour
 
         if (technique.VfxPrefab != null)
         {
-            // Эффект смотрит в сторону цели, а не «как повёрнут персонаж».
+            // Эффект смотрит в сторону цели и вылетает из руки (SpellMuzzle), как в AbilitySystem.
             Vector3 spawn = transform.position + Vector3.up * 1f + transform.forward * casterReach;
+            SpellHandAnchor anchor = GetComponent<SpellHandAnchor>();
+            if (anchor == null) anchor = gameObject.AddComponent<SpellHandAnchor>();
+            anchor.EnsureInitialized();
+            if (anchor.TryGetMuzzlePosition(out Vector3 handPoint)) spawn = handPoint;
+
             Vector3 direction = point - spawn;
             Quaternion rotation = direction.sqrMagnitude > 0.0001f
                 ? Quaternion.LookRotation(direction)

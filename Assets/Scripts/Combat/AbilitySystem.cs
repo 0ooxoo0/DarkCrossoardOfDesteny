@@ -73,6 +73,8 @@ public class AbilitySystem : MonoBehaviour
     private PlayerHealth playerHealth;
     private Coroutine activeAbility;
     private Coroutine auraQiRegen;
+    private SpellHandAnchor handAnchor;
+    private SpellHandVfx handVfx;
 
     // Окно генерации Ци от Impact: подписываемся на CombatEvents, пока зона урона жива.
     private Transform impactQiOwner;
@@ -102,6 +104,7 @@ public class AbilitySystem : MonoBehaviour
         if (playerController == null) playerController = GetComponent<PlayerController>();
         EnsureCultivationRefs();
         EnsureAimController();
+        EnsureSpellSystems();
         uiManager = FindFirstObjectByType<UiManager>();
         RebuildSlots();
     }
@@ -111,6 +114,16 @@ public class AbilitySystem : MonoBehaviour
     {
         if (GetComponent<MagicAimController>() != null) return;
         gameObject.AddComponent<MagicAimController>();
+    }
+
+    /// <summary>Якорь руки и огонь в руке создаются лениво на игроке (в т.ч. в тестах без Awake).</summary>
+    private void EnsureSpellSystems()
+    {
+        if (handAnchor == null) handAnchor = GetComponent<SpellHandAnchor>();
+        if (handAnchor == null) handAnchor = gameObject.AddComponent<SpellHandAnchor>();
+
+        if (handVfx == null) handVfx = GetComponent<SpellHandVfx>();
+        if (handVfx == null) handVfx = gameObject.AddComponent<SpellHandVfx>();
     }
 
     private void Update()
@@ -552,6 +565,9 @@ public class AbilitySystem : MonoBehaviour
             yield break;
         }
 
+        EnsureSpellSystems();
+        if (handVfx != null) handVfx.NotifyCast();
+
         yield return new WaitForSeconds(Mathf.Max(0f, ability.vfxDelay));
 
         // Точка считается после задержки: за 0.2 с игрок успевает довернуть камеру,
@@ -634,7 +650,7 @@ public class AbilitySystem : MonoBehaviour
         return point;
     }
 
-    /// <summary>Точка вылета эффекта: на высоте прицела, чуть впереди персонажа.</summary>
+    /// <summary>Точка вылета эффекта: из руки (SpellMuzzle), иначе старый фолбэк впереди персонажа.</summary>
     public Vector3 ResolveMuzzle(AbilityData ability)
     {
         return ResolveMuzzle(ResolveCaster(), ability);
@@ -642,8 +658,25 @@ public class AbilitySystem : MonoBehaviour
 
     private Vector3 ResolveMuzzle(Transform caster, AbilityData ability)
     {
+        SpellHandAnchor anchor = ResolveHandAnchor(caster);
+        if (anchor != null)
+        {
+            anchor.EnsureInitialized();
+            if (anchor.TryGetMuzzlePosition(out Vector3 handPoint)) return handPoint;
+        }
+
         float distance = ability != null ? ability.magicSpawnDistance : 0f;
         return AimResolver.ResolveMuzzle(caster, aimHeight, distance, aimMask);
+    }
+
+    private SpellHandAnchor ResolveHandAnchor(Transform caster)
+    {
+        if (caster == null) return null;
+        if (handAnchor != null && handAnchor.transform == caster) return handAnchor;
+
+        handAnchor = caster.GetComponent<SpellHandAnchor>();
+        if (handAnchor == null) handAnchor = caster.gameObject.AddComponent<SpellHandAnchor>();
+        return handAnchor;
     }
 
     /// <summary>

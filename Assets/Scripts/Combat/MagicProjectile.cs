@@ -54,7 +54,9 @@ public class MagicProjectile : MonoBehaviour
             body.useGravity = false;
         }
 
-        Vector3 start = transform.position;
+        // Снаряд стартует ровно из точки, рассчитанной в MagicSpellSpec (SpellMuzzle руки).
+        Vector3 start = spell.SpawnPoint;
+        transform.position = start;
         Vector3 delta = spell.AimPoint - start;
 
         if (ballistic)
