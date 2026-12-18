@@ -78,7 +78,11 @@ public class LootPointerController : MonoBehaviour
         bool approaching = pickupController != null && pickupController.IsApproaching;
 
         if (keyboardController != null && keyboardController.IsKeyboardActive) return false;
-        if (LootInteractionRules.ResolveMode(LootInteractionRules.CurrentCursorLockMode,
+
+        CursorLockMode lockMode = HudPointerMode.IsActive
+            ? CursorLockMode.None
+            : LootInteractionRules.CurrentCursorLockMode;
+        if (LootInteractionRules.ResolveMode(lockMode,
                 inventoryOpen || approaching, true) != LootInputMode.Pointer)
             return false;
 
@@ -104,8 +108,8 @@ public class LootPointerController : MonoBehaviour
         }
 
         // В Locked-курсоре подбор ведёт клавиатура; луч из центра экрана не должен
-        // перехватывать/гасить её панель.
-        if (LootInteractionRules.CurrentCursorLockMode == CursorLockMode.Locked)
+        // перехватывать/гасить её панель. В Alt-режиме курсор свободен и владеет мышь.
+        if (!HudPointerMode.IsActive && LootInteractionRules.CurrentCursorLockMode == CursorLockMode.Locked)
         {
             if (keyboardController != null && keyboardController.IsKeyboardActive)
                 HideOutlineOnly(); // панель ведёт клавиатура — её не гасим

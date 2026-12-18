@@ -358,15 +358,26 @@ public class GameMenuController : MonoBehaviour
         Cursor.visible = true;
     }
 
+    /// <summary>Зажат Alt или активен режим свободного курсора HUD/карты.</summary>
+    internal static bool CursorRestoreBlockedByAlt =>
+        HudAltModeController.IsHeld || HudPointerMode.IsActive || HudPointerMode.IsMapOverlayActive;
+
     /// <summary>
     /// Возвращает захват курсора, когда стек панелей опустел и меню паузы закрыто.
+    /// Пока зажат Alt (или открыт экран карты/культивации), курсор не захватываем.
     /// </summary>
-    private void RestoreCursorIfIdle()
+    public void RestoreCursorIfIdle()
     {
         if (openPanels.Count > 0) return;
 
         ResolveUiManager();
         if (uiManager != null && uiManager.IsOpen) return;
+        if (CursorRestoreBlockedByAlt) return;
+
+        CultivationUIRoot cultivationUi = CultivationUIRoot.Instance;
+        if (cultivationUi != null && cultivationUi.MeditationScreen != null &&
+            cultivationUi.MeditationScreen.IsOpen)
+            return;
 
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;

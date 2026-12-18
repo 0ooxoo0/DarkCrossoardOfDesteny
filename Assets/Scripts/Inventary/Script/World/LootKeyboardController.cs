@@ -48,6 +48,8 @@ public class LootKeyboardController : MonoBehaviour
     {
         get
         {
+            if (HudPointerMode.IsActive) return false;
+
             bool blocked = pickupController != null && pickupController.IsApproaching;
             if (inventoryPanel != null && inventoryPanel.IsOpen) blocked = true;
 

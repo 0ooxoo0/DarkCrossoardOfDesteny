@@ -81,8 +81,11 @@ public class UiManager : MonoBehaviour
 
         // Не перебиваем паузу, если её держит PauseCoordinator/панель «Знамения».
         if (Time.timeScale <= 0f && PauseCoordinator.CanResumeGameplay()) Time.timeScale = 1f;
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+        if (!HudAltModeController.IsHeld && !HudPointerMode.IsActive)
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
 
         if (playerController != null) playerController.enabled = true;
         if (playerInteraction != null) playerInteraction.enabled = true;

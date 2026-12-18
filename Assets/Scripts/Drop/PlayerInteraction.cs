@@ -68,8 +68,13 @@ public class PlayerInteraction : MonoBehaviour
         nextAttackTime = Time.time + attackCooldown;
     }
 
+    internal bool IsAttackBlockedForTests() => IsAttackBlocked();
+
     private bool IsAttackBlocked()
     {
+        // Alt-режим HUD и открытая полная карта не должны пропускать клик в атаку.
+        if (HudPointerMode.BlocksCombatInput) return true;
+
         // В обычном геймплее курсор захвачен: UI/лут с свободным указателем здесь
         // не должен блокировать удары (иначе застывшая позиция мыши или
         // автовыбор лута полностью отключают атаку).

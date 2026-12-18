@@ -277,9 +277,12 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         HandleAttackPressed();
     }
 
+    internal bool AttackInputBlockedForTests =>
+        SuppressAttackInput || meditationLocked || HudPointerMode.BlocksCombatInput;
+
     private void HandleAttackPressed()
     {
-        if (SuppressAttackInput || meditationLocked) return;
+        if (AttackInputBlockedForTests) return;
         if (playerInteraction != null && !playerInteraction.CanStartAttack(comboWindowOpen))
             return;
 

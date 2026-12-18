@@ -74,6 +74,12 @@ public class MagicAimController : MonoBehaviour
     private void Update()
     {
         ResolveReferences();
+        if (HudPointerMode.BlocksCombatInput)
+        {
+            if (aiming) ExitAim();
+            return;
+        }
+
         if (abilitySystem == null)
         {
             if (aiming) ExitAim();
@@ -268,9 +274,13 @@ public class MagicAimController : MonoBehaviour
         return -1;
     }
 
+    internal bool ShouldBlockInputForTests() => ShouldBlockInput();
+
     /// <summary>Меню, пауза, панель культивации и смерть закрывают прицел.</summary>
     private bool ShouldBlockInput()
     {
+        if (HudPointerMode.BlocksCombatInput) return true;
+
         if (uiManager == null && Time.unscaledTime >= nextUiScan)
         {
             nextUiScan = Time.unscaledTime + 1f;

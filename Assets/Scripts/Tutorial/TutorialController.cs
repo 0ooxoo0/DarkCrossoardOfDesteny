@@ -364,18 +364,25 @@ public sealed class TutorialController : MonoBehaviour
 
         // После обучения возвращаем игровой курсор: он скрыт и захвачен,
         // если поверх игры не осталось открытой панели.
-        if (IsAnyPanelOpen()) KeepTutorialCursorFree();
+        if (IsAnyPanelOpen() || HudAltModeController.IsHeld || HudPointerMode.IsActive) KeepTutorialCursorFree();
         else HideTutorialCursor();
     }
 
     private static void HideTutorialCursor()
     {
+        if (HudAltModeController.IsHeld || HudPointerMode.IsActive) return;
         if (Cursor.lockState != CursorLockMode.Locked) Cursor.lockState = CursorLockMode.Locked;
         if (Cursor.visible) Cursor.visible = false;
     }
 
     private void HideTutorialCursorIfNoPanelOpen()
     {
+        if (HudAltModeController.IsHeld || HudPointerMode.IsActive)
+        {
+            KeepTutorialCursorFree();
+            return;
+        }
+
         TutorialStepDefinition step = progress.IsOpen ? progress.CurrentStep : null;
         bool gameplayStep = step != null && !step.IsInformational;
 
@@ -392,6 +399,7 @@ public sealed class TutorialController : MonoBehaviour
 
         if (pauseMenuRoot != null && pauseMenuRoot.gameObject.activeInHierarchy) return true;
         if (GameMenuController.Instance != null && GameMenuController.Instance.IsAnyPanelOpen) return true;
+        if (HudPointerMode.IsMapOverlayActive) return true;
 
         InventoryPanelUI inventory = Object.FindFirstObjectByType<InventoryPanelUI>(FindObjectsInactive.Include);
         if (inventory != null && inventory.IsOpen) return true;

@@ -31,13 +31,18 @@ public class CultivationUIRoot : MonoBehaviour
     private CultivationCastController caster;
     private UiManager uiManager;
 
-    public bool IsInputBlocked =>
+    /// <summary>Открыта ли любая модальная панель культивации/медитации (без полной карты).</summary>
+    public bool HasAnyOpenPanel =>
         (CultivationPanel != null && CultivationPanel.IsOpen) ||
         (Techniques != null && Techniques.IsOpen) ||
         (Alchemy != null && Alchemy.IsOpen) ||
         (Skills != null && Skills.IsOpen) ||
         (DaoTree != null && DaoTree.IsOpen) ||
-        (BreakthroughPanel != null && BreakthroughPanel.gameObject.activeSelf) ||
+        (MeditationScreen != null && MeditationScreen.IsOpen) ||
+        (BreakthroughPanel != null && BreakthroughPanel.gameObject.activeSelf);
+
+    public bool IsInputBlocked =>
+        HasAnyOpenPanel ||
         (RetentionService.Instance != null && RetentionService.Instance.IsPanelOpen);
 
     public static CultivationUIRoot Create(QiComponent qi, CultivationSystem cultivation, DaoSystem dao,
