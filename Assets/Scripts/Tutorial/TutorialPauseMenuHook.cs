@@ -11,8 +11,6 @@ using UnityEngine.UI;
 public sealed class TutorialPauseMenuHook : MonoBehaviour
 {
     private const string BackdropName = "Background";
-    private const float TutorialButtonX = 450f;
-    private const float TutorialButtonY = -150f;
 
     private Transform buttonContainer;
     private Button tutorialButton;
@@ -53,8 +51,12 @@ public sealed class TutorialPauseMenuHook : MonoBehaviour
             }
         }
 
-        if (tutorialButton != null && !tutorialButton.gameObject.activeSelf)
-            tutorialButton.gameObject.SetActive(true);
+        if (tutorialButton != null)
+        {
+            if (!tutorialButton.gameObject.activeSelf)
+                tutorialButton.gameObject.SetActive(true);
+            ApplyTutorialLayout(tutorialButton);
+        }
     }
 
     private void ResolveContainer()
@@ -80,7 +82,11 @@ public sealed class TutorialPauseMenuHook : MonoBehaviour
         if (existing != null)
         {
             tutorialButton = existing.GetComponent<Button>();
-            if (tutorialButton != null) WireButton(controller);
+            if (tutorialButton != null)
+            {
+                ApplyTutorialLayout(tutorialButton);
+                WireButton(controller);
+            }
             return;
         }
 
@@ -92,26 +98,13 @@ public sealed class TutorialPauseMenuHook : MonoBehaviour
         GameObject clone = Instantiate(template.gameObject, buttonContainer);
         clone.name = TutorialBootstrap.TutorialButtonName;
         clone.SetActive(true);
-
-        var rect = clone.transform as RectTransform;
-        var templateRect = template as RectTransform;
-        if (rect != null)
-        {
-            rect.anchorMin = new Vector2(0.5f, 0.5f);
-            rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = new Vector2(TutorialButtonX, TutorialButtonY);
-            if (templateRect != null) rect.sizeDelta = templateRect.sizeDelta;
-        }
+        ApplyTutorialLayout(clone.GetComponent<Button>());
 
         TextMeshProUGUI label = clone.GetComponentInChildren<TextMeshProUGUI>(true);
         if (label != null) label.text = TutorialBootstrap.TutorialButtonName;
 
         tutorialButton = clone.GetComponent<Button>();
         if (tutorialButton == null) tutorialButton = clone.AddComponent<Button>();
-        tutorialButton.onClick = new Button.ButtonClickedEvent();
-        tutorialButton.interactable = true;
-
         WireButton(controller);
     }
 
@@ -126,11 +119,19 @@ public sealed class TutorialPauseMenuHook : MonoBehaviour
         return null;
     }
 
+    private static void ApplyTutorialLayout(Button button)
+    {
+        if (button == null) return;
+        PauseMenuButtonLayout.Apply(button.transform as RectTransform, PauseMenuButtonLayout.TutorialCenter);
+    }
+
     private void WireButton(TutorialController controller)
     {
-        if (tutorialButton == null || wiredController == controller) return;
+        if (tutorialButton == null) return;
         wiredController = controller;
+        tutorialButton.onClick = new Button.ButtonClickedEvent();
         tutorialButton.onClick.AddListener(HandleClick);
+        tutorialButton.interactable = true;
     }
 
     private void HandleClick()

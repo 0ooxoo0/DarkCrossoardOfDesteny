@@ -10,8 +10,6 @@ using UnityEngine.UI;
 public sealed class RetentionPauseMenuHook : MonoBehaviour
 {
     public const string PauseButtonName = "Знамения";
-    private const float ButtonX = 450f;
-    private const float ButtonY = -220f;
 
     private Transform buttonContainer;
     private Button retentionButton;
@@ -55,6 +53,7 @@ public sealed class RetentionPauseMenuHook : MonoBehaviour
             retentionButton = existing.GetComponent<Button>();
             if (retentionButton != null)
             {
+                ApplyRetentionLayout(retentionButton);
                 WireButton();
                 return;
             }
@@ -69,24 +68,13 @@ public sealed class RetentionPauseMenuHook : MonoBehaviour
         GameObject clone = Instantiate(template.gameObject, buttonContainer);
         clone.name = PauseButtonName;
         clone.SetActive(true);
-
-        var rect = clone.transform as RectTransform;
-        var templateRect = template as RectTransform;
-        if (rect != null)
-        {
-            rect.anchorMin = new Vector2(0.5f, 0.5f);
-            rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = new Vector2(ButtonX, ButtonY);
-            if (templateRect != null) rect.sizeDelta = templateRect.sizeDelta;
-        }
+        ApplyRetentionLayout(clone.GetComponent<Button>());
 
         TextMeshProUGUI label = clone.GetComponentInChildren<TextMeshProUGUI>(true);
         if (label != null) label.text = PauseButtonName;
 
         retentionButton = clone.GetComponent<Button>();
         if (retentionButton == null) retentionButton = clone.AddComponent<Button>();
-        retentionButton.interactable = true;
         WireButton();
     }
 
@@ -100,11 +88,18 @@ public sealed class RetentionPauseMenuHook : MonoBehaviour
         return null;
     }
 
+    private static void ApplyRetentionLayout(Button button)
+    {
+        if (button == null) return;
+        PauseMenuButtonLayout.Apply(button.transform as RectTransform, PauseMenuButtonLayout.RetentionCenter);
+    }
+
     private void WireButton()
     {
         if (retentionButton == null) return;
         retentionButton.onClick = new Button.ButtonClickedEvent();
         retentionButton.onClick.AddListener(HandleClick);
+        retentionButton.interactable = true;
     }
 
     private void HandleClick()

@@ -276,6 +276,45 @@ public class RetentionUiTests
     }
 
     [Test]
+    public void PauseMenuLayout_ExtraButtons_AreSeparate_AndInsideBackground()
+    {
+        Rect tutorial = PauseMenuButtonLayout.GetTutorialRect();
+        Rect retention = PauseMenuButtonLayout.GetRetentionRect();
+
+        Assert.That(tutorial.Overlaps(retention), Is.False, "Кнопки «Обучение» и «Знамения» не должны пересекаться.");
+        Assert.That(PauseMenuButtonLayout.IsInsideBackground(tutorial), Is.True,
+            "«Обучение» должно помещаться внутри фона 1820×980.");
+        Assert.That(PauseMenuButtonLayout.IsInsideBackground(retention), Is.True,
+            "«Знамения» должно помещаться внутри фона 1820×980.");
+
+        // Основная сетка кнопок 200×200: x = -450,-150,150,450; y = ±150.
+        float[] columns = { -450f, -150f, 150f, 450f };
+        float[] rows = { -150f, 150f };
+        for (int i = 0; i < columns.Length; i++)
+        {
+            for (int j = 0; j < rows.Length; j++)
+            {
+                var main = new Rect(columns[i] - 100f, rows[j] - 100f, 200f, 200f);
+                Assert.That(tutorial.Overlaps(main), Is.False, "«Обучение» перекрывает основную кнопку.");
+                Assert.That(retention.Overlaps(main), Is.False, "«Знамения» перекрывают основную кнопку.");
+            }
+        }
+
+        var rectHost = new GameObject("PauseLayoutRect", typeof(RectTransform));
+        try
+        {
+            var rect = (RectTransform)rectHost.transform;
+            PauseMenuButtonLayout.Apply(rect, PauseMenuButtonLayout.RetentionCenter);
+            Assert.That(rect.anchoredPosition, Is.EqualTo(PauseMenuButtonLayout.RetentionCenter));
+            Assert.That(rect.sizeDelta, Is.EqualTo(new Vector2(PauseMenuButtonLayout.ButtonSize, PauseMenuButtonLayout.ButtonSize)));
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(rectHost);
+        }
+    }
+
+    [Test]
     public void RerollLabelsAndClockWarning_AreFormatted()
     {
         RetentionConfig config = MakeConfig();
