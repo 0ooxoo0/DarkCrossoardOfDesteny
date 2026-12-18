@@ -112,3 +112,11 @@
 **Проверка:** `dotnet build DarkCrossroad.Runtime.csproj` — 0 ошибок (1 существующее предупреждение `CS0414` `PlayerController.comboQueued`); `dotnet build DarkCrossroad.EditModeTests.csproj` — 0 ошибок, 0 предупреждений.
 
 **Коммит:** `d5e3db79 fix(tests): исправить ожидания тестов планировщика и печати дня` (в него также включён импортированный Unity `Assets/Scripts/Retention/UI.meta` — метаданные нашей папки UI). Чужие незакоммиченные файлы не затрагивались. Повторный прогон EditMode-тестов в Unity и ручная проверка UI — за оркестратором.
+
+### Повторный Unity-прогон после первого пост-фикса (442/443)
+
+- `RetentionTests.AllFourTasks_GrantsSealBonusOnce` прошёл.
+- `AutoMapGatheringTests.Planner_SkipsWaterAndSteepSlopes` всё ещё падал на проверке склона (`Position.z`): `Expected: greater than 0.0f But was: 0.0f`. **Причина:** несогласованность контракта теста — предикаты считали невалидными только `x < 0` / `z < 0`, поэтому граница `x == 0` / `z == 0` была валидной для планировщика (вода 0, склон 6°), а ассерт требовал строго `> 0`. Планировщик корректен: он выбрал валидную по предикату точку на границе.
+- **Исправление:** в `Assets/Tests/EditMode/AutoMapGatheringTests.cs` вода теперь `x <= 0f`, склон — `z <= 0f`, то есть валидная зона строго `x > 0, z > 0`; проверки воды/склона/высоты для всех точек и станций сохранены без ослабления. Для единообразия контракта в `Assets/Tests/EditMode/AutoMapStationsTests.cs` предикаты также переведены на `x <= origin.x` / `z <= origin.z` при существующих ассертах строго `>` — конфликтов между тестами нет. `WorldContentPlanner` не менялся.
+- **Проверка:** `dotnet build DarkCrossroad.Runtime.csproj` — 0 ошибок (1 существующее предупреждение `CS0414` `PlayerController.comboQueued`); `dotnet build DarkCrossroad.EditModeTests.csproj` — 0 ошибок, 0 предупреждений.
+- **Коммит:** `45c62178 fix(tests): согласовать граничные предикаты планировщика`. Чужие незакоммиченные файлы не затрагивались; повторный прогон в Unity — за оркестратором.
