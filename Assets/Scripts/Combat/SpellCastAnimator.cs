@@ -84,8 +84,8 @@ public class SpellCastAnimator : MonoBehaviour
 
         if (controller == null) return;
 
-        castAimLayerIndex = animator.GetLayerIndex(castAimLayer);
-        castLayerIndex = animator.GetLayerIndex(castLayer);
+        castAimLayerIndex = ResolveLayerIndex(animator, castAimLayer);
+        castLayerIndex = ResolveLayerIndex(animator, castLayer);
         if (castAimLayerIndex < 0 || castLayerIndex < 0)
         {
             castAimLayerIndex = -1;
@@ -136,11 +136,13 @@ public class SpellCastAnimator : MonoBehaviour
         castActive = true;
         castWeight = 1f;
 
-        if (animator != null)
+        if (animator != null && Application.isPlaying)
         {
-            if (Application.isPlaying && castLayerIndex >= 0)
+            if (castLayerIndex >= 0)
+            {
                 animator.Play(castStateHash, castLayerIndex, 0f);
-            animator.SetLayerWeight(castLayerIndex, castWeight);
+                animator.SetLayerWeight(castLayerIndex, castWeight);
+            }
         }
 
         return true;
@@ -182,9 +184,42 @@ public class SpellCastAnimator : MonoBehaviour
 
     private void ApplyWeights()
     {
+        if (!Application.isPlaying) return;
         if (animator == null || castAimLayerIndex < 0 || castLayerIndex < 0) return;
         animator.SetLayerWeight(castAimLayerIndex, aimWeight);
         animator.SetLayerWeight(castLayerIndex, castWeight);
+    }
+
+    /// <summary>
+    /// Индекс слоя по имени. В EditMode Animator ещё не создал playable-граф,
+    /// поэтому есть фолбэк через reflection к layers контроллера (без UnityEditor).
+    /// </summary>
+    private static int ResolveLayerIndex(Animator target, string layerName)
+    {
+        if (target == null || string.IsNullOrEmpty(layerName)) return -1;
+
+        int index = target.GetLayerIndex(layerName);
+        if (index >= 0) return index;
+
+        RuntimeAnimatorController controller = target.runtimeAnimatorController;
+        if (controller == null) return -1;
+
+        System.Reflection.PropertyInfo layersProperty = controller.GetType().GetProperty("layers");
+        if (layersProperty == null) return -1;
+
+        object value = layersProperty.GetValue(controller, null);
+        if (!(value is System.Array layers)) return -1;
+
+        for (int i = 0; i < layers.Length; i++)
+        {
+            object layer = layers.GetValue(i);
+            if (layer == null) continue;
+            System.Reflection.PropertyInfo nameProperty = layer.GetType().GetProperty("name");
+            string name = nameProperty != null ? nameProperty.GetValue(layer, null) as string : null;
+            if (name == layerName) return i;
+        }
+
+        return -1;
     }
 
     private bool IsBlocked()
