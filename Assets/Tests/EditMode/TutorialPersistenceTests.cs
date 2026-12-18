@@ -144,6 +144,30 @@ public class TutorialPersistenceTests
     }
 
     [Test]
+    public void Content_MatchesDaoMeditationAltAndSeedUx()
+    {
+        IReadOnlyList<TutorialStepDefinition> steps = TutorialContent.CreateSteps();
+        string allText = string.Empty;
+        for (int i = 0; i < steps.Count; i++)
+            allText += steps[i].Title + "\n" + steps[i].Body + "\n" + steps[i].Objective + "\n";
+
+        Assert.That(allText, Does.Not.Contain("Промт"));
+        Assert.That(allText, Does.Not.Contain("слот 1–5"));
+        Assert.That(allText, Does.Not.Contain("Навыки"));
+        Assert.That(allText, Does.Contain("Скиллы"));
+        Assert.That(allText, Does.Contain("Изучить"));
+        Assert.That(allText, Does.Contain("слот 4"));
+        Assert.That(allText, Does.Contain("слот 5"));
+        Assert.That(allText, Does.Contain("Семена Дао"));
+        Assert.That(allText, Does.Contain("60"));
+        Assert.That(allText, Does.Contain("Alt"));
+        Assert.That(allText, Does.Contain("Забрать"));
+        Assert.That(allText, Does.Contain("Срыв Ци"));
+        Assert.That(allText, Does.Contain("без штрафа"));
+        Assert.That(allText, Does.Contain("Древо Дао"));
+    }
+
+    [Test]
     public void Content_ExplainsRetentionLoop()
     {
         IReadOnlyList<TutorialStepDefinition> steps = TutorialContent.CreateSteps();
