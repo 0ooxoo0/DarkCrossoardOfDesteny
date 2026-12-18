@@ -54,6 +54,118 @@ public class CombatFeedbackTests
     }
 
     [Test]
+    public void PlayerPrefab_DisablesFullscreenFlash_KeepsShortHitStopAndCombatAudio()
+    {
+        GameObject root = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+        Assert.That(root, Is.Not.Null, "Не найден префаб игрока: " + PlayerPrefabPath);
+
+        PlayerDamageFeedback damageFeedback = root.GetComponent<PlayerDamageFeedback>();
+        Assert.That(damageFeedback, Is.Not.Null);
+        var damageSerialized = new UnityEditor.SerializedObject(damageFeedback);
+        var flashAlpha = damageSerialized.FindProperty("flashAlpha");
+        var flashDuration = damageSerialized.FindProperty("flashDuration");
+        Assert.That(flashAlpha, Is.Not.Null);
+        Assert.That(flashDuration, Is.Not.Null);
+        Assert.That(flashAlpha.floatValue, Is.LessThanOrEqualTo(0.06f),
+            "Полноэкранная красная заливка должна быть выключена/ослаблена.");
+        Assert.That(flashDuration.floatValue, Is.LessThanOrEqualTo(0.15f + 0.0001f),
+            "Вспышка не должна длиться долго.");
+
+        CombatFeedback feedback = root.GetComponent<CombatFeedback>();
+        Assert.That(feedback, Is.Not.Null);
+        var combatSerialized = new UnityEditor.SerializedObject(feedback);
+        var hitStop = combatSerialized.FindProperty("hitStopDuration");
+        Assert.That(hitStop, Is.Not.Null);
+        Assert.That(hitStop.floatValue, Is.InRange(0.03f, 0.045f),
+            "Хит-стоп должен быть коротким (0.035–0.04 с).");
+
+        Assert.That(root.GetComponent<CombatAudio>(), Is.Not.Null,
+            "CombatAudio обязан оставаться на игроке: звук удара нужен на каждом попадании.");
+    }
+
+    [Test]
+    public void ImpactNormalizer_ClampsImpactAndCriticalEffects_DisablesHeavyChildren()
+    {
+        GameObject redPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+            "Assets/Magic/FihtEffect/Red Impact.prefab");
+        GameObject firePrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+            "Assets/Magic/FihtEffect/Fire Impact.prefab");
+        Assert.That(redPrefab, Is.Not.Null, "Не найден Red Impact.prefab.");
+        Assert.That(firePrefab, Is.Not.Null, "Не найден Fire Impact.prefab.");
+
+        Assert.That(ImpactEffectNormalizer.ResolveProfile(true, true, true, true),
+            Is.EqualTo(ImpactVfxProfile.Critical), "Крит важнее добивания.");
+        Assert.That(ImpactEffectNormalizer.ResolveProfile(false, true, true, true),
+            Is.EqualTo(ImpactVfxProfile.Kill));
+        Assert.That(ImpactEffectNormalizer.ResolveProfile(true, true, false, false),
+            Is.EqualTo(ImpactVfxProfile.Impact), "Без префаба крита остаётся обычный impact.");
+
+        GameObject red = Object.Instantiate(redPrefab);
+        try
+        {
+            float lifetime = ImpactEffectNormalizer.Apply(red, ImpactVfxProfile.Impact);
+            Assert.That(lifetime, Is.InRange(0.8f, 1.0f), "Время жизни обычного impact — 0.8–1.0 с.");
+            Assert.That(red.transform.localScale.x, Is.InRange(0.30f, 0.35f),
+                "Обычный impact должен быть уменьшен до 0.30–0.35.");
+            Transform smoke = FindDeep(red.transform, "ImpactSmoke");
+            Assert.That(smoke, Is.Not.Null);
+            Assert.That(smoke.gameObject.activeSelf, Is.False, "Тяжёлый ImpactSmoke должен отключаться.");
+        }
+        finally
+        {
+            Object.DestroyImmediate(red);
+        }
+
+        GameObject fire = Object.Instantiate(firePrefab);
+        try
+        {
+            float lifetime = ImpactEffectNormalizer.Apply(fire, ImpactVfxProfile.Critical);
+            Assert.That(lifetime, Is.InRange(0.6f, 0.8f), "Время жизни крита — 0.6–0.8 с.");
+            Assert.That(fire.transform.localScale.x, Is.InRange(0.18f, 0.22f),
+                "Критический Fire Impact должен быть уменьшен до 0.18–0.22.");
+
+            string[] heavy = { "ImpactGlow", "ImpactGlowLight", "ImpactFlare" };
+            for (int i = 0; i < heavy.Length; i++)
+            {
+                Transform child = FindDeep(fire.transform, heavy[i]);
+                Assert.That(child, Is.Not.Null, "В Fire Impact нет узла " + heavy[i]);
+                Assert.That(child.gameObject.activeSelf, Is.False,
+                    "Тяжёлый узел " + heavy[i] + " не должен гореть на крите.");
+            }
+        }
+        finally
+        {
+            Object.DestroyImmediate(fire);
+        }
+
+        GameObject magic = Object.Instantiate(firePrefab);
+        try
+        {
+            float lifetime = ImpactEffectNormalizer.ApplyMagicImpact(magic);
+            Assert.That(magic.transform.localScale.x, Is.InRange(0.18f, 0.30f),
+                "Взрыв снаряда тоже должен быть локальным (0.18–0.30).");
+            Assert.That(lifetime, Is.LessThanOrEqualTo(2f));
+            Transform glow = FindDeep(magic.transform, "ImpactGlow");
+            Assert.That(glow.gameObject.activeSelf, Is.False);
+        }
+        finally
+        {
+            Object.DestroyImmediate(magic);
+        }
+    }
+
+    private static Transform FindDeep(Transform root, string name)
+    {
+        Transform[] all = root.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (all[i] != null && all[i].name == name) return all[i];
+        }
+
+        return null;
+    }
+
+    [Test]
     public void HitStop_SlowsThenRestoresTimeScale()
     {
         Time.timeScale = 1f;

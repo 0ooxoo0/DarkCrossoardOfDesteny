@@ -14,12 +14,14 @@ public class PlayerDamageFeedback : MonoBehaviour
     private const int FlashSortingOrder = 500;
 
     [Header("Вспышка")]
+    [Tooltip("Полноэкранная заливка по умолчанию выключена: при частых ударах она раздражает. Оставьте локальный фидбек/звук.")]
+    [SerializeField] private bool flashEnabled = false;
     [Tooltip("Цвет вспышки при получении урона.")]
     [SerializeField] private Color flashColor = new Color(1f, 0.15f, 0.12f, 1f);
     [Tooltip("Длительность вспышки, секунд.")]
-    [SerializeField, Min(0.01f)] private float flashDuration = 0.35f;
+    [SerializeField, Min(0.01f)] private float flashDuration = 0.15f;
     [Tooltip("Максимальная прозрачность вспышки: 1 — заливает экран полностью.")]
-    [SerializeField, Range(0f, 1f)] private float flashAlpha = 0.28f;
+    [SerializeField, Range(0f, 1f)] private float flashAlpha = 0f;
 
     [Header("Мигание в i-frames")]
     [Tooltip("Период мигания модели, секунд.")]
@@ -135,6 +137,19 @@ public class PlayerDamageFeedback : MonoBehaviour
     /// </summary>
     private void BuildFlashUI()
     {
+        if (!flashEnabled || flashAlpha <= 0f)
+        {
+            // Полноэкранная заливка выключена: не создаём даже Canvas под неё.
+            if (flashImage != null)
+            {
+                flashImage.raycastTarget = false;
+                flashImage.color = new Color(flashColor.r, flashColor.g, flashColor.b, 0f);
+                flashImage.enabled = false;
+            }
+
+            return;
+        }
+
         if (flashImage == null)
         {
             var canvasObject = new GameObject("PlayerDamageFlashCanvas", typeof(Canvas));
@@ -214,8 +229,20 @@ public class PlayerDamageFeedback : MonoBehaviour
     {
         EnsureInitialized();
 
-        flashRemaining = Mathf.Max(0.01f, flashDuration);
-        RefreshFlashAlpha();
+        if (flashEnabled && flashAlpha > 0f)
+        {
+            flashRemaining = Mathf.Max(0.01f, flashDuration);
+            RefreshFlashAlpha();
+        }
+        else
+        {
+            flashRemaining = 0f;
+            if (flashImage != null)
+            {
+                flashImage.color = new Color(flashColor.r, flashColor.g, flashColor.b, 0f);
+                flashImage.enabled = false;
+            }
+        }
 
         if (invulnerabilityBlinkDuration > 0f)
             StartBlink(invulnerabilityBlinkDuration);

@@ -247,7 +247,8 @@ public class MagicProjectile : MonoBehaviour
         if (spec.ImpactPrefab != null)
         {
             GameObject impact = Instantiate(spec.ImpactPrefab, point, transform.rotation);
-            Destroy(impact, 5f);
+            float lifetime = ImpactEffectNormalizer.ApplyMagicImpact(impact);
+            Destroy(impact, lifetime);
         }
 
         Transform owner = spec.Owner != null ? spec.Owner : transform.root;

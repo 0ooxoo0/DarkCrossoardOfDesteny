@@ -5229,7 +5229,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 64066e94d62e2c84b947e316dfc3580a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: DarkCrossroad.Runtime::CombatFeedback
-  hitStopDuration: 0.055
+  hitStopDuration: 0.04
   hitStopTimeScale: 0.05
   hitStopCooldown: 0.08
   hitStopOnPlayerDamage: 0
@@ -5326,9 +5326,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e5a56ab935d008479d85b0790656d03, type: 3}
   m_Name: 
   m_EditorClassIdentifier: DarkCrossroad.Runtime::PlayerDamageFeedback
+  flashEnabled: 0
   flashColor: {r: 1, g: 0.15, b: 0.12, a: 1}
-  flashDuration: 0.35
-  flashAlpha: 0.28
+  flashDuration: 0.15
+  flashAlpha: 0
   blinkInterval: 0.09
   invulnerabilityBlinkDuration: 0
   playerHealth: {fileID: 0}

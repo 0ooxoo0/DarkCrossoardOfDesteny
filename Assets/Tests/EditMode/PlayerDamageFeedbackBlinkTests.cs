@@ -46,6 +46,18 @@ public class PlayerDamageFeedbackBlinkTests
     }
 
     [Test]
+    public void Damage_DoesNotStartFullscreenFlash()
+    {
+        health.TakeDamage(new DamageInfo(5f, playerInstance, playerInstance.transform.position));
+        feedback.TickForTests(0.05f);
+
+        Assert.That(feedback.IsFlashActiveForTests, Is.False,
+            "Урон по игроку не должен запускать полноэкранную вспышку.");
+        Assert.That(feedback.FlashAlphaForTests, Is.LessThanOrEqualTo(0.06f),
+            "Альфа полноэкранной заливки должна быть нулевой/минимальной.");
+    }
+
+    [Test]
     public void Blink_DoesNotEnableRenderersDisabledAtStart()
     {
         feedback.StartBlink(0.3f);

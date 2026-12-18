@@ -10,7 +10,7 @@ public class CombatFeedback : MonoBehaviour
 {
     [Header("Hit stop")]
     [Tooltip("Замедление времени на попадании: короткая пауза делает удар весомым.")]
-    [SerializeField, Min(0f)] private float hitStopDuration = 0.055f;
+    [SerializeField, Min(0f)] private float hitStopDuration = 0.04f;
     [SerializeField, Range(0.01f, 1f)] private float hitStopTimeScale = 0.05f;
     [SerializeField, Min(0f)] private float hitStopCooldown = 0.08f;
     [Tooltip("Замедлять время, когда урон получает игрок. Выключено: рывок мешает увороту.")]
@@ -220,9 +220,13 @@ public class CombatFeedback : MonoBehaviour
     {
         // Критический удар важнее добивания: огненный эффект должен быть виден и на крит-килле.
         GameObject prefab;
-        if (impact.IsCritical && criticalEffect != null)
+        ImpactVfxProfile profile = ImpactEffectNormalizer.ResolveProfile(
+            impact.IsCritical, impact.Kind == ImpactKind.Killed,
+            criticalEffect != null, killEffect != null);
+
+        if (profile == ImpactVfxProfile.Critical)
             prefab = criticalEffect;
-        else if (impact.Kind == ImpactKind.Killed && killEffect != null)
+        else if (profile == ImpactVfxProfile.Kill)
             prefab = killEffect;
         else
             prefab = impactEffect;
@@ -238,7 +242,11 @@ public class CombatFeedback : MonoBehaviour
         }
 
         GameObject instance = Instantiate(prefab, impact.Point, Quaternion.LookRotation(forward));
-        Object.Destroy(instance, effectLifetime);
+
+        // Red Impact/Fire Impact в исходном размере закрывают экран (глоу 9 м и т.п.).
+        // Приводим каждый профиль к локальному размеру и короткому времени жизни.
+        float lifetime = ImpactEffectNormalizer.Apply(instance, profile, effectLifetime);
+        Object.Destroy(instance, lifetime);
     }
 
     private void SpawnPopup(CombatImpact impact)
