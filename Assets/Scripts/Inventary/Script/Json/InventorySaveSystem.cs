@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -34,6 +35,7 @@ public class EquippedItemSaveData
 /// <summary>
 /// Сохранение инвентаря в JSON. Для восстановления предметов нужен список
 /// allItems: по itemId находится сам ассет. Сетка и экипировка сохраняются вместе.
+/// Запись атомарная (через <see cref="InventorySaveStorage"/>), с резервной копией .bak.
 /// </summary>
 public class InventorySaveSystem : MonoBehaviour
 {
@@ -51,23 +53,141 @@ public class InventorySaveSystem : MonoBehaviour
 
     private string savePath;
 
+    private bool ready;
+    private bool loading;
+    private bool dirty;
+    private float nextSaveTime;
+
     /// <summary>Актуальная версия схемы сохранения.</summary>
     private const int CurrentVersion = 1;
 
+    /// <summary>Минимальный интервал между автосохранениями по изменениям инвентаря.</summary>
+    private const float SaveDebounceSeconds = 2f;
+
+    /// <summary>Путь к файлу сохранения (только чтение).</summary>
+    public string SavePath
+    {
+        get
+        {
+            EnsureSavePath();
+            return savePath;
+        }
+    }
+
+    /// <summary>Есть ли несохранённые изменения инвентаря.</summary>
+    public bool HasPendingChanges => dirty;
+
     private void Awake()
     {
-        savePath = Path.Combine(Application.persistentDataPath, "inventory_save.json");
-        Debug.Log($"Save path: {savePath}");
+        EnsureSavePath();
+        BindInventory();
     }
 
     private void Start()
     {
-        if (loadOnStart) LoadInventory();
+        if (loadOnStart)
+            LoadInventory();
+        else
+            ready = true;
     }
 
-    /// <summary>Собирает слоты, экипировку и оружие в JSON и пишет файл.</summary>
+    private void OnDestroy()
+    {
+        UnbindInventory();
+    }
+
+    /// <summary>
+    /// Рантайм-настройка (AutoMap-бутстрап, тесты). Заполняет базу предметов
+    /// и подписывается на изменения инвентаря.
+    /// </summary>
+    public void Configure(Inventory targetInventory, WeaponManager targetWeaponManager,
+        IEnumerable<ItemData> items, bool loadOnStart,
+        WeaponSlotUI targetWeaponSlot = null, IEnumerable<WeaponData> weapons = null,
+        string savePathOverride = null)
+    {
+        loading = true;
+        try
+        {
+            UnbindInventory();
+            inventory = targetInventory;
+            weaponManager = targetWeaponManager;
+            weaponSlot = targetWeaponSlot;
+            this.loadOnStart = loadOnStart;
+
+            if (!string.IsNullOrWhiteSpace(savePathOverride))
+                savePath = savePathOverride;
+            else
+                EnsureSavePath();
+
+            allItems = new List<ItemData>();
+            if (items != null)
+            {
+                foreach (ItemData item in items)
+                {
+                    if (item != null && !allItems.Contains(item)) allItems.Add(item);
+                }
+            }
+
+            allWeapons = new List<WeaponData>();
+            if (weapons != null)
+            {
+                foreach (WeaponData weapon in weapons)
+                {
+                    if (weapon != null && !allWeapons.Contains(weapon)) allWeapons.Add(weapon);
+                }
+            }
+
+            dirty = false;
+            ready = false;
+            BindInventory();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void BindInventory()
+    {
+        if (inventory != null)
+        {
+            inventory.OnInventoryChanged -= HandleInventoryChanged;
+            inventory.OnInventoryChanged += HandleInventoryChanged;
+        }
+    }
+
+    private void UnbindInventory()
+    {
+        if (inventory != null)
+            inventory.OnInventoryChanged -= HandleInventoryChanged;
+    }
+
+    private void HandleInventoryChanged(Inventory changed)
+    {
+        if (loading) return;
+        dirty = true;
+    }
+
+    private void Update()
+    {
+        if (!dirty || loading) return;
+        if (Time.unscaledTime < nextSaveTime) return;
+
+        SaveNow();
+    }
+
+    private void SaveNow()
+    {
+        dirty = false;
+        nextSaveTime = Time.unscaledTime + SaveDebounceSeconds;
+        SaveInventory();
+    }
+
+    /// <summary>Собирает слоты, экипировку и оружие в JSON и атомарно пишет файл.</summary>
     public void SaveInventory()
     {
+        if (!ready) return;
+        EnsureSavePath();
         if (inventory == null && weaponManager == null && weaponSlot == null) return;
 
         InventorySaveData saveData = ReadExistingSave() ?? new InventorySaveData();
@@ -120,31 +240,35 @@ public class InventorySaveSystem : MonoBehaviour
         if (weaponSlot != null && !weaponSlot.IsDisplayOnly && weaponSlot.OwnedItem != null)
             saveData.weaponSlotItemId = weaponSlot.OwnedItem.itemId;
 
-        string json = JsonUtility.ToJson(saveData, true);
-        File.WriteAllText(savePath, json);
-        Debug.Log("Inventory saved!");
+        if (InventorySaveStorage.Save(savePath, saveData))
+            dirty = false;
     }
 
-    /// <summary>Загружает сохранение: сетка, экипировка, оружие.</summary>
-    public void LoadInventory()
+    /// <summary>
+    /// Загружает сохранение: сетка, экипировка, оружие.
+    /// Возвращает true, если сохранение найдено и применено (в т.ч. из .bak).
+    /// </summary>
+    public bool LoadInventory()
     {
-        if (!File.Exists(savePath))
+        EnsureSavePath();
+        bool loadedFromBackup;
+        InventorySaveData saveData;
+        bool loaded = InventorySaveStorage.Load(savePath, out saveData, out loadedFromBackup);
+
+        if (!loaded || saveData == null)
         {
-            Debug.Log("No save file found");
-            return;
+            Debug.Log("[InventorySave] Сохранение не найдено — используется стартовое состояние.");
+            ready = true;
+            dirty = false;
+            return false;
         }
 
+        if (saveData.slots == null) saveData.slots = new List<InventorySlotSaveData>();
+        if (saveData.equippedItems == null) saveData.equippedItems = new List<EquippedItemSaveData>();
+
+        loading = true;
         try
         {
-            string json = File.ReadAllText(savePath);
-            InventorySaveData saveData = JsonUtility.FromJson<InventorySaveData>(json);
-
-            if (saveData == null)
-            {
-                Debug.LogWarning("Save file is empty or invalid");
-                return;
-            }
-
             if (inventory != null)
             {
                 // Старые сохранения (version 0) писались без сетки инвентаря.
@@ -153,22 +277,19 @@ public class InventorySaveSystem : MonoBehaviour
                 {
                     inventory.ClearAllSlots();
 
-                    if (saveData.slots != null)
+                    for (int i = 0; i < saveData.slots.Count && i < inventory.GetSlotCount(); i++)
                     {
-                        for (int i = 0; i < saveData.slots.Count && i < inventory.GetSlotCount(); i++)
-                        {
-                            InventorySlotSaveData slotData = saveData.slots[i];
-                            if (string.IsNullOrEmpty(slotData.itemId)) continue;
+                        InventorySlotSaveData slotData = saveData.slots[i];
+                        if (slotData == null || string.IsNullOrEmpty(slotData.itemId)) continue;
 
-                            ItemData itemData = FindItemById(slotData.itemId);
-                            if (itemData != null)
-                            {
-                                inventory.AddItem(itemData, slotData.quantity);
-                            }
-                            else
-                            {
-                                Debug.LogWarning($"Item with ID {slotData.itemId} not found!");
-                            }
+                        ItemData itemData = FindItemById(slotData.itemId);
+                        if (itemData != null)
+                        {
+                            inventory.AddItem(itemData, slotData.quantity);
+                        }
+                        else
+                        {
+                            Debug.LogWarning($"Item with ID {slotData.itemId} not found!");
                         }
                     }
                 }
@@ -176,13 +297,16 @@ public class InventorySaveSystem : MonoBehaviour
 
             if (saveData.version >= CurrentVersion) RestoreEquippedItems(saveData);
             RestoreWeapon(saveData);
-
-            Debug.Log("Inventory loaded successfully!");
         }
-        catch (System.Exception e)
+        finally
         {
-            Debug.LogError($"Error loading inventory: {e.Message}");
+            loading = false;
+            dirty = false;
+            ready = true;
         }
+
+        Debug.Log(loadedFromBackup ? "Inventory loaded from backup!" : "Inventory loaded successfully!");
+        return true;
     }
 
     /// <summary>Возвращает экипировку из сохранения и сразу надевает оружие в руки.</summary>
@@ -193,6 +317,8 @@ public class InventorySaveSystem : MonoBehaviour
         for (int i = 0; i < saveData.equippedItems.Count; i++)
         {
             EquippedItemSaveData entry = saveData.equippedItems[i];
+            if (entry == null) continue;
+
             ItemData item = FindItemById(entry.itemId);
             if (item == null) continue;
 
@@ -235,43 +361,47 @@ public class InventorySaveSystem : MonoBehaviour
 
     private ItemData FindItemById(string itemId)
     {
-        if (string.IsNullOrEmpty(itemId) || allItems == null) return null;
-
-        for (int i = 0; i < allItems.Count; i++)
-        {
-            ItemData item = allItems[i];
-            if (item != null && item.itemId == itemId) return item;
-        }
-        return null;
+        return InventoryStarterKit.FindItem(allItems, itemId);
     }
 
     private InventorySaveData ReadExistingSave()
     {
-        if (!File.Exists(savePath)) return null;
-
-        try
-        {
-            return JsonUtility.FromJson<InventorySaveData>(File.ReadAllText(savePath));
-        }
-        catch
-        {
-            return null;
-        }
+        InventorySaveData data;
+        return InventorySaveStorage.TryReadData(savePath, out data) ? data : null;
     }
 
-    // Автосохранение при выходе и сворачивании.
+    private void EnsureSavePath()
+    {
+        if (string.IsNullOrEmpty(savePath))
+            savePath = Path.Combine(Application.persistentDataPath, "inventory_save.json");
+    }
+
+    // Принудительное сохранение при выходе, сворачивании и потере фокуса.
     private void OnApplicationQuit() => SaveInventory();
     private void OnApplicationPause(bool pauseStatus) { if (pauseStatus) SaveInventory(); }
+    private void OnApplicationFocus(bool hasFocus) { if (!hasFocus) SaveInventory(); }
 
-    /// <summary>Удаляет файл сохранения.</summary>
+    /// <summary>Удаляет файл сохранения и его резервные копии.</summary>
     public void DeleteSave()
     {
-        if (!File.Exists(savePath)) return;
-
-        File.Delete(savePath);
+        EnsureSavePath();
+        DeleteIfExists(savePath);
+        DeleteIfExists(savePath + InventorySaveStorage.BackupSuffix);
+        DeleteIfExists(savePath + InventorySaveStorage.CorruptSuffix);
+        dirty = false;
         Debug.Log("Save file deleted");
     }
 
-    /// <summary>Есть ли файл сохранения.</summary>
-    public bool SaveExists() => File.Exists(savePath);
+    private static void DeleteIfExists(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception exception) { Debug.LogWarning("[InventorySave] Не удалось удалить файл: " + exception.Message); }
+    }
+
+    /// <summary>Есть ли файл сохранения (основной или резервная копия).</summary>
+    public bool SaveExists()
+    {
+        EnsureSavePath();
+        return File.Exists(savePath) || File.Exists(savePath + InventorySaveStorage.BackupSuffix);
+    }
 }

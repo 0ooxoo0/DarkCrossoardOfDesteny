@@ -5,6 +5,9 @@ using UnityEngine;
 [Serializable]
 public class CultivationSnapshot
 {
+    public const int CurrentVersion = 5;
+
+    public int version = CurrentVersion;
     public bool hasState;
     public int realmIndex;
     public int stage = 1;
@@ -40,13 +43,16 @@ public class CultivationSnapshot
 
 /// <summary>
 /// Кэш прогресса: сцена меняется — прогресс сохраняется. Дополнительно пишется в PlayerPrefs.
-/// Формат v3 добавляет назначенные техники слотов 4–5, v4 — потраченные на дерево очки Дао;
-/// старые v1/v2 читаются как v4 с пустыми слотами и нулевыми тратами.
+/// Формат v3 добавляет назначенные техники слотов 4–5, v4 — потраченные на дерево очки Дао,
+/// v5 — явную версию снимка и резервную копию PlayerPrefs.
+/// Старые v1–v4 читаются как v5 с пустыми слотами и нулевыми тратами.
 /// Ключ PrefsKey остаётся v2 — иначе старые сейвы потерялись бы.
 /// </summary>
 public static class CultivationStateCache
 {
     private const string PrefsKey = "Cultivation.Save.v2";
+    private const string BackupPrefsKey = "Cultivation.Save.v2.bak";
+    private const string CorruptPrefsKey = "Cultivation.Save.v2.corrupt";
     private const string LegacyPrefsKey = "Cultivation.Save.v1";
 
     private static CultivationSnapshot snapshot = new CultivationSnapshot();
@@ -61,6 +67,7 @@ public static class CultivationStateCache
         if (cultivation == null) return;
 
         if (snapshot == null) snapshot = new CultivationSnapshot();
+        snapshot.version = CultivationSnapshot.CurrentVersion;
         snapshot.hasState = true;
         snapshot.realmIndex = cultivation.CurrentRealmIndex;
         snapshot.stage = cultivation.CurrentStage;
@@ -153,6 +160,14 @@ public static class CultivationStateCache
     public static void SaveToPrefs()
     {
         if (snapshot == null || !snapshot.hasState) return;
+        snapshot.version = CultivationSnapshot.CurrentVersion;
+
+        // Резервная копия — только предыдущее валидное сохранение, не мусор.
+        string previous = PlayerPrefs.GetString(PrefsKey, string.Empty);
+        CultivationSnapshot ignored;
+        if (TryParseSnapshot(previous, out ignored))
+            PlayerPrefs.SetString(BackupPrefsKey, previous);
+
         PlayerPrefs.SetString(PrefsKey, JsonUtility.ToJson(snapshot));
         PlayerPrefs.Save();
     }
@@ -162,29 +177,72 @@ public static class CultivationStateCache
         if (prefsLoaded && !force) return;
         prefsLoaded = true;
 
-        string json = PlayerPrefs.GetString(PrefsKey, string.Empty);
-        if (string.IsNullOrEmpty(json))
-            json = PlayerPrefs.GetString(LegacyPrefsKey, string.Empty);
+        string mainJson = PlayerPrefs.GetString(PrefsKey, string.Empty);
+        CultivationSnapshot parsed;
+        if (TryParseSnapshot(mainJson, out parsed))
+        {
+            snapshot = parsed;
+            return;
+        }
 
-        if (string.IsNullOrEmpty(json)) return;
+        if (!string.IsNullOrEmpty(mainJson))
+        {
+            Debug.LogWarning("[Cultivation] Основное сохранение повреждено — сохраняю копию и пробую резервную.");
+            PlayerPrefs.SetString(CorruptPrefsKey, mainJson);
+            PlayerPrefs.Save();
+        }
+
+        string backupJson = PlayerPrefs.GetString(BackupPrefsKey, string.Empty);
+        if (TryParseSnapshot(backupJson, out parsed))
+        {
+            snapshot = parsed;
+            Debug.LogWarning("[Cultivation] Прогресс восстановлен из резервной копии.");
+            PlayerPrefs.SetString(PrefsKey, backupJson);
+            PlayerPrefs.Save();
+            return;
+        }
+
+        string legacyJson = PlayerPrefs.GetString(LegacyPrefsKey, string.Empty);
+        if (TryParseSnapshot(legacyJson, out parsed))
+        {
+            snapshot = parsed;
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(mainJson))
+            Debug.LogWarning("[Cultivation] Резервная копия недоступна — прогресс не восстановлен.");
+    }
+
+    /// <summary>
+    /// Разбирает JSON снимка с миграцией старых версий (без поля version).
+    /// Используется загрузкой и тестами.
+    /// </summary>
+    internal static bool TryParseSnapshot(string json, out CultivationSnapshot parsed)
+    {
+        parsed = null;
+        if (string.IsNullOrWhiteSpace(json)) return false;
 
         try
         {
-            // v1–v4 — один класс: старый JSON просто оставляет новые поля нулями.
-            var loaded = JsonUtility.FromJson<CultivationSnapshot>(json);
-            if (loaded != null && loaded.hasState)
-            {
-                // Миграция: в старых сейвах полей слотов и трат дерева нет.
-                if (loaded.techniqueSlotIds == null)
-                    loaded.techniqueSlotIds = new string[2];
-                if (loaded.daoSpentPoints == null || loaded.daoSpentPoints.Length != DaoTypeInfo.All.Length)
-                    loaded.daoSpentPoints = new int[DaoTypeInfo.All.Length];
-                snapshot = loaded;
-            }
+            // v1–v5 — один класс: старый JSON просто оставляет новые поля нулями/дефолтами.
+            CultivationSnapshot loaded = JsonUtility.FromJson<CultivationSnapshot>(json);
+            if (loaded == null || !loaded.hasState) return false;
+
+            if (loaded.version <= 0) loaded.version = CultivationSnapshot.CurrentVersion;
+
+            // Миграция: в старых сейвах полей слотов и трат дерева нет.
+            if (loaded.techniqueSlotIds == null)
+                loaded.techniqueSlotIds = new string[2];
+            if (loaded.daoSpentPoints == null || loaded.daoSpentPoints.Length != DaoTypeInfo.All.Length)
+                loaded.daoSpentPoints = new int[DaoTypeInfo.All.Length];
+
+            parsed = loaded;
+            return true;
         }
         catch (Exception exception)
         {
-            Debug.LogWarning("[Cultivation] Не удалось прочитать сохранение: " + exception.Message);
+            Debug.LogWarning("[Cultivation] Не удалось разобрать сохранение: " + exception.Message);
+            return false;
         }
     }
 
@@ -196,6 +254,8 @@ public static class CultivationStateCache
         if (!deletePrefs) return;
         PlayerPrefs.DeleteKey(PrefsKey);
         PlayerPrefs.DeleteKey(LegacyPrefsKey);
+        PlayerPrefs.DeleteKey(BackupPrefsKey);
+        PlayerPrefs.DeleteKey(CorruptPrefsKey);
         PlayerPrefs.Save();
     }
 }

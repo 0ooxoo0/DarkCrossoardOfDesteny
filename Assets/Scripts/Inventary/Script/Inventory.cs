@@ -247,6 +247,7 @@ public class Inventory : MonoBehaviour
     /// <summary>Очищает сетку и экипировку. Нужно загрузке сохранения и тестам.</summary>
     public void ClearAllSlots()
     {
+        EnsureInitialized();
         List<EquipmentSlotType> equippedKeys = new List<EquipmentSlotType>(equipped.Keys);
         for (int i = 0; i < equippedKeys.Count; i++)
         {

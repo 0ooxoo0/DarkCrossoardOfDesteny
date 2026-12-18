@@ -41,8 +41,11 @@ public class CultivationBootstrap : MonoBehaviour
     public CultivationUIRoot UI { get; private set; }
     public Inventory PlayerInventory { get; private set; }
 
+    private const float PeriodicPersistSeconds = 20f;
+
     private float baseMaxQi;
     private float baseQiRegen;
+    private Coroutine persistLoop;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void InitializeOnLoad()
@@ -89,6 +92,11 @@ public class CultivationBootstrap : MonoBehaviour
     private void OnApplicationQuit()
     {
         Persist();
+    }
+
+    private void OnApplicationFocus(bool hasFocus)
+    {
+        if (!hasFocus) Persist();
     }
 
     private void OnDestroy()
@@ -556,6 +564,20 @@ public class CultivationBootstrap : MonoBehaviour
 
         if (Qi != null)
             Qi.OnQiChanged += HandleQiChangedCapture;
+
+        if (persistLoop == null && isActiveAndEnabled)
+            persistLoop = StartCoroutine(PeriodicPersistLoop());
+    }
+
+    /// <summary>Периодическая запись прогресса: страхует от потери при краше/убийстве процесса.</summary>
+    private IEnumerator PeriodicPersistLoop()
+    {
+        var wait = new WaitForSecondsRealtime(PeriodicPersistSeconds);
+        while (true)
+        {
+            yield return wait;
+            Persist();
+        }
     }
 
     private void UnsubscribeStateCapture()
