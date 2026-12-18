@@ -16,7 +16,18 @@
 - [x] Раунд 2B: пост-фикс №1 после Unity-прогона — исправлены оба падения (`AutoMapGatheringTests.Planner_SkipsWaterAndSteepSlopes`: ожидание 14 → 14+2 станции=16 с проверкой станций; `RetentionTests.AllFourTasks_GrantsSealBonusOnce`: во втором блоке теста 8 кастов вместо 1 для `cast_8` и явная проверка `AreAllTasksComplete`); production-код не менялся, тесты не ослаблены; `dotnet build` Runtime + EditModeTests — 0 ошибок; коммит `d5e3db79`; раздел «Пост-фикс после Unity-прогона» добавлен в отчёт.
 - [x] Раунд 2B: пост-фикс №2 после повторного Unity-прогона (442/443) — `AutoMapGatheringTests.Planner_SkipsWaterAndSteepSlopes` падал на `z == 0`: предикаты считали границу валидной (`x < 0` / `z < 0`), а ассерт требовал строго `> 0`; исправлено на `x <= 0f` / `z <= 0f` (валидная зона строго `x > 0, z > 0`), проверки воды/склона/высоты для всех точек и станций сохранены; для единообразия `AutoMapStationsTests` также переведён на `x <= origin.x` / `z <= origin.z` при строгих `>`; production-код не менялся; `dotnet build` Runtime + EditModeTests — 0 ошибок; коммит `45c62178`.
 - [x] Повторный прогон EditMode-тестов в Unity (оркестратор) после пост-фикса №2 — **443/443 passed, 0 failed, 0 skipped** (16.8 c; сцена AutoMap; редактор не фокусировался).
-- [ ] Раунд 3: финальное ревью Критика (2A+2B, удержание, готовность) → `CRITIC_ROUND_3.md`; при необходимости финальный фикс и итог пользователю.
+- [x] Раунд 3: финальное ревью Критика (2A+2B, удержание, готовность) → `CRITIC_ROUND_3.md`; бриф → `FIX_BRIEF_ROUND_3.md`.
+- [x] Раунд 3: Исправлятель → `FIXER_ROUND_3_REPORT.md` — R3-1 Done (лут AutoMap), R3-2 Done (кнопки паузы), R3-3 Done (статус/таймер/онбординг «Знамений»), R3-4 Done (guard `timeScale` + тест паузы); сборка 4 проектов — 0 ошибок.
+- [ ] Раунд 3: прогон EditMode-тестов в Unity (оркестратор) — новые `AutoMapLootWiringTests`, обновлённые `RetentionUiTests`/`TutorialPersistenceTests`/`UiPauseStackTests` + ручная проверка плейтеста; финальный итог пользователю.
+
+## Коммиты Раунда 3
+- `ae2db15d fix(loot): подключить подбор лута в AutoMap рантайм-бутстрапом`
+- `9fcfbc08 fix(loot): не читать параметры аниматора без контроллера`
+- `a145cbb6 fix(ui): развести кнопки «Обучение» и «Знамения» в меню паузы`
+- `ca068526 fix(retention): исправить статус и таймер панели, добавить онбординг «Знамений»`
+- `10dd3b6d fix(tutorial): вынести онбординг «Знамений» в отдельную карточку`
+- `f8d9a5ea fix(ui): уважать владельца паузы и убрать остаточный timeScale`
+- `docs(improvement): отчёт Исправлятеля Раунда 3 и обновление STATE`
 
 ## Коммиты Раунда 2B
 - `dfd73d32 feat(retention): добавить ядро удержания «Знамение Небес»`
@@ -35,6 +46,8 @@
 - `docs(improvement): отчёт Исправлятеля Раунда 2A и обновление STATE`
 
 ## Проверка сборки (dotnet)
+- Финальная 3: `ThirdParty`, `World`, `Runtime`, `EditModeTests` — 0 ошибок (финальный прогон с `-t:Rebuild`; в `Runtime` 1 старое предупреждение `CS0414` `PlayerController.comboQueued`; новые `.cs`/тесты включены в локальные `.csproj`, у новых файлов есть `.meta`).
+  - Ожидается +8 новых EditMode-тестов (3 `AutoMapLootWiringTests`, 3 `RetentionUiTests`, 1 `TutorialPersistenceTests`, 1 `UiPauseStackTests`); Unity-прогон — за оркестратором.
 - Финальная 2B: `ThirdParty`, `World`, `Runtime`, `EditModeTests` — 0 ошибок.
   - `Runtime`: 1 существующее предупреждение `CS0414` (`PlayerController.comboQueued`).
 - Пост-фикс №1 после Unity-прогона: `dotnet build` `Runtime` (0 ошибок, 1 старое предупреждение `CS0414`) и `EditModeTests` (0 ошибок, 0 предупреждений) — успешно.
@@ -50,3 +63,4 @@
 - Недельные опциональные части R2-6 (ротация дневных товаров, офлайн-сводка, тосты) и полная унификация легаси-пауз (N-04) — на следующие раунды.
 - 2B пост-фикс: оба падения Unity-прогона — дефекты тестовых ожиданий/данных, не production-кода. `WorldContentPlanner` уже включает печь и Алтарь (`AddStation`): 14 узлов/манекенов + 2 станции = 16, все соблюдают воду/склон/зазор; `RetentionState.TryClaimSeal` корректен — в тесте не хватало 8 кастов для задания `cast_8` во втором блоке.
 - 2B пост-фикс №2: причина оставшегося падения `Planner_SkipsWaterAndSteepSlopes` — несогласованность границы в тесте (`x < 0` / `z < 0` считали `0` валидным, ассерт требовал `> 0`). Предикаты исправлены на `x <= 0f` / `z <= 0f` в `AutoMapGatheringTests` и на `x <= origin.x` / `z <= origin.z` в `AutoMapStationsTests`; проверки воды/склона/высоты и станций не ослаблены, `WorldContentPlanner` не менялся.
+- 3: R3-1 — новый `AutoMapLootBootstrap` (AfterSceneLoad, только AutoMap, идемпотентный `Wire`, добавление `LootPickupController`/`LootPointerController`, связывание `LootPanelUI`/`LootKeyboardController`/`LootViewArea`, `Configure` в компонентах, тест `AutoMapLootWiringTests`). R3-2 — `PauseMenuButtonLayout` (кнопки 200×200: «Обучение» `(750,150)`, «Знамения» `(750,-150)`), оба хука используют helper, тест геометрии. R3-3 — `RetentionShopStatusModel` + `FormatShopStatusMessage/IsShopStatusSuccess`, статус сбрасывается на Open/SelectTab/Close, ошибка показывает `LastActionReason` выбранного товара, убраны двойные `Refresh`; таймер панели тикает раз в секунду по unscaled-времени без полного Refresh; онбординг — отдельная карточка «Знамения Небес» в `TutorialContent`. R3-4 — `PauseCoordinator.IsPauseActive/CanResumeGameplay` учитывают стек, легаси-панели и открытые «Знамения»; guard в `TutorialController` и `UiManager.CloseUI`, троттлинг ретраев ссылок `RetentionService.Update` (2 с), тест сценария закрытия панели при другом владельце. Прямой `timeScale` остался в `InventoryPanelUI`, `UiManager.OpenUI/OnDestroy`, `PauseMenuController.QuitGame` (осознанно, без большого рефакторинга).
