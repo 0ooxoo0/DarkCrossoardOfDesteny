@@ -920,6 +920,10 @@ PrefabInstance:
       propertyPath: moveSpeed
       value: 8
       objectReference: {fileID: 0}
+    - target: {fileID: 2797467021992692300, guid: 515408867bd7d844691cdde1e3d9b603, type: 3}
+      propertyPath: rotationSpeed
+      value: 50
+      objectReference: {fileID: 0}
     - target: {fileID: 3217953594279070232, guid: 515408867bd7d844691cdde1e3d9b603, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -1054,16 +1058,29 @@ MonoBehaviour:
   bodyRadius: 0.4
   bodyHeight: 2
   fitBodyToCollider: 1
+  mass: 70
+  useFrictionlessMaterial: 1
   snapToGround: 1
   resampleGroundWhenIdle: 1
   maxSlopeDegrees: 45
-  sampleColliderGround: 1
-  groundProbeHeight: 20
   groundMask:
     serializedVersion: 2
     m_Bits: 4294967295
+  groundCheckDistance: 0.4
+  coyoteTime: 0.15
+  groundStickSpeed: 2
+  brakeAcceleration: 40
+  maxSpeed: 30
   sweepStep: 0.25
   stepUpHeight: 0.6
+  stepRiseSpeed: 8
+  enableStepUp: 1
+  kinematicWhenFar: 1
+  farKinematicDistance: 28
+  useProceduralGround: 0
+  groundTileSize: 8
+  groundTileRadius: 4
+  groundTilesPerFrame: 4
 --- !u!1 &51770983
 GameObject:
   m_ObjectHideFlags: 0

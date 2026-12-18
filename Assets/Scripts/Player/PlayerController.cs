@@ -534,7 +534,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
             if (attackDirection.sqrMagnitude > 0.0001f)
             {
                 Quaternion attackRotation = Quaternion.LookRotation(attackDirection);
-                transform.rotation = Quaternion.Slerp(transform.rotation, attackRotation, rotationSpeed * Time.deltaTime);
+                SetFacing(Quaternion.Slerp(transform.rotation, attackRotation, rotationSpeed * Time.deltaTime));
             }
             return;
         }
@@ -546,7 +546,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
             if (direction.sqrMagnitude > 0.0001f)
             {
                 Quaternion targetRotation = Quaternion.LookRotation(direction);
-                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
+                SetFacing(Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime));
             }
             return;
         }
@@ -555,8 +555,18 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         {
             Vector3 moveDir = lastMoveDirection.sqrMagnitude > 0.0001f ? lastMoveDirection : transform.forward;
             Quaternion targetRotation = Quaternion.LookRotation(moveDir);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
+            SetFacing(Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime));
         }
+    }
+
+    /// <summary>
+    /// Разворот модели через Rigidbody: прямое присваивание transform.rotation
+    /// затирается интерполяцией физики при отпускании ввода.
+    /// </summary>
+    private void SetFacing(Quaternion rotation)
+    {
+        if (mover != null) mover.SetRotation(rotation);
+        else transform.rotation = rotation;
     }
 
     private void UpdateAnimation()
@@ -948,7 +958,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         flat.y = 0f;
         if (flat.sqrMagnitude < 0.0001f) return;
 
-        transform.rotation = Quaternion.LookRotation(flat);
+        SetFacing(Quaternion.LookRotation(flat));
     }
 
     private void CancelDodge()

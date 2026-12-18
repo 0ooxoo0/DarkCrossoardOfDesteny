@@ -98,6 +98,23 @@ public class BaseMoveTests
     }
 
     [Test]
+    public void SetRotation_UpdatesBodyAndSurvivesFixedStep()
+    {
+        Quaternion target = Quaternion.Euler(0f, 123f, 0f);
+
+        _mover.SetRotation(target);
+
+        Assert.That(Quaternion.Angle(_mover.Body.rotation, target), Is.LessThan(0.1f),
+            "Физическое тело обязано получить тот же разворот, иначе интерполяция вернёт старый угол.");
+        Assert.That(Quaternion.Angle(_go.transform.rotation, target), Is.LessThan(0.1f));
+
+        _mover.FixedUpdateForTests(0.02f);
+
+        Assert.That(Quaternion.Angle(_go.transform.rotation, target), Is.LessThan(0.1f),
+            "После физического шага разворот не должен откатываться назад.");
+    }
+
+    [Test]
     public void Move_WhenDisabled_DoesNotAccelerate()
     {
         _mover.FixedUpdateForTests(0.02f);

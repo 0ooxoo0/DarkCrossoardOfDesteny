@@ -329,6 +329,23 @@ namespace DarkCrossroad.Movement
             return true;
         }
 
+        /// <summary>
+        /// Поворачивает тело. Rigidbody с интерполяцией перезаписывает transform.rotation
+        /// своей физической позой, поэтому разворот нужно задавать и физическому телу:
+        /// иначе после остановки модель возвращается к старому углу.
+        /// </summary>
+        public void SetRotation(Quaternion rotation)
+        {
+            Initialize();
+            if (_rb != null)
+            {
+                _rb.rotation = rotation;
+                if (_rb.IsSleeping()) _rb.WakeUp();
+            }
+
+            transform.rotation = rotation;
+        }
+
         /// <summary>Гасит горизонтальную скорость. Вертикаль (падение) не трогает.</summary>
         public void Halt()
         {
