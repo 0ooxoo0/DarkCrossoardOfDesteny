@@ -78,8 +78,8 @@ public class LootPointerController : MonoBehaviour
         bool approaching = pickupController != null && pickupController.IsApproaching;
 
         if (keyboardController != null && keyboardController.IsKeyboardActive) return false;
-        if (LootInteractionRules.ResolveMode(Cursor.lockState, inventoryOpen || approaching, true) !=
-            LootInputMode.Pointer)
+        if (LootInteractionRules.ResolveMode(LootInteractionRules.CurrentCursorLockMode,
+                inventoryOpen || approaching, true) != LootInputMode.Pointer)
             return false;
 
         return LootInteractionRules.CanShowHover(container, approaching, inventoryOpen);
@@ -105,7 +105,7 @@ public class LootPointerController : MonoBehaviour
 
         // В Locked-курсоре подбор ведёт клавиатура; луч из центра экрана не должен
         // перехватывать/гасить её панель.
-        if (Cursor.lockState == CursorLockMode.Locked)
+        if (LootInteractionRules.CurrentCursorLockMode == CursorLockMode.Locked)
         {
             HideOutlineOnly();
             PointerGuard.IsBlockingAttack = false;

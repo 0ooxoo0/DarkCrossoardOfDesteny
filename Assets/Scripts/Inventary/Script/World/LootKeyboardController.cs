@@ -51,8 +51,8 @@ public class LootKeyboardController : MonoBehaviour
             bool blocked = pickupController != null && pickupController.IsApproaching;
             if (inventoryPanel != null && inventoryPanel.IsOpen) blocked = true;
 
-            return LootInteractionRules.ResolveMode(Cursor.lockState, blocked, HasPointerController()) ==
-                   LootInputMode.Keyboard;
+            return LootInteractionRules.ResolveMode(LootInteractionRules.CurrentCursorLockMode,
+                       blocked, HasPointerController()) == LootInputMode.Keyboard;
         }
     }
 

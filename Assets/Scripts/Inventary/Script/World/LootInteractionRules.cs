@@ -71,6 +71,13 @@ public enum LootInputMode
 /// </summary>
 public static class LootInteractionRules
 {
+    /// <summary>Подмена состояния курсора в EditMode-тестах (в редакторе Cursor.lockState ненадёжен).</summary>
+    internal static CursorLockMode? CursorLockOverrideForTests;
+
+    /// <summary>Текущее состояние курсора с учётом тестовой подмены.</summary>
+    public static CursorLockMode CurrentCursorLockMode =>
+        CursorLockOverrideForTests ?? Cursor.lockState;
+
     /// <summary>
     /// В Locked-курсоре основной режим — клавиатурный (R/E/стрелки).
     /// При свободном курсоре владение забирает pointer-режим, если контроллер наведения есть.

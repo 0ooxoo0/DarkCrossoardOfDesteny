@@ -14,19 +14,17 @@ public class LootOwnershipTests
     private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
 
     private readonly List<Object> created = new List<Object>();
-    private CursorLockMode savedLockMode;
 
     [SetUp]
     public void SetUp()
     {
-        savedLockMode = Cursor.lockState;
-        Cursor.lockState = CursorLockMode.None;
+        LootInteractionRules.CursorLockOverrideForTests = CursorLockMode.None;
     }
 
     [TearDown]
     public void TearDown()
     {
-        Cursor.lockState = savedLockMode;
+        LootInteractionRules.CursorLockOverrideForTests = null;
         for (int i = created.Count - 1; i >= 0; i--)
         {
             if (created[i] != null) Object.DestroyImmediate(created[i]);
@@ -110,11 +108,11 @@ public class LootOwnershipTests
         host.AddComponent<LootPointerController>();
         LootKeyboardController keyboard = host.AddComponent<LootKeyboardController>();
 
-        Cursor.lockState = CursorLockMode.None;
+        LootInteractionRules.CursorLockOverrideForTests = CursorLockMode.None;
         Assert.That(keyboard.IsKeyboardActive, Is.False,
             "При свободном курсоре клавиатура уступает pointer-режиму.");
 
-        Cursor.lockState = CursorLockMode.Locked;
+        LootInteractionRules.CursorLockOverrideForTests = CursorLockMode.Locked;
         Assert.That(keyboard.IsKeyboardActive, Is.True,
             "В Locked-курсоре клавиатурный подбор основной.");
     }
@@ -146,7 +144,7 @@ public class LootOwnershipTests
         pointer.Configure(camera, panel, null, null, keyboard);
         keyboard.Configure(null, panel, null, null, null);
 
-        Cursor.lockState = CursorLockMode.None;
+        LootInteractionRules.CursorLockOverrideForTests = CursorLockMode.None;
 
         // Мышь показывает панель и владеет ею.
         Invoke(pointer, "Show", container);
@@ -194,7 +192,7 @@ public class LootOwnershipTests
         pointer.Configure(null, null, null, pickup, keyboard);
         keyboard.Configure(null, null, pickup, null, null);
 
-        Cursor.lockState = CursorLockMode.None;
+        LootInteractionRules.CursorLockOverrideForTests = CursorLockMode.None;
         Assert.That(pointer.CanShowHover(container), Is.True,
             "Hover по контейнеру обязан открывать панель каждый раз, без reopenDelay.");
 
