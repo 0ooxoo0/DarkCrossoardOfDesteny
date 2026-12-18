@@ -117,7 +117,9 @@ public class WeaponTrailController : MonoBehaviour
                 : null;
             if (model != null)
             {
-                Vector3 tipLocal = ResolveModelTipLocal(model);
+                Vector3 tipLocal = weapon.useGripCalibration
+                    ? WeaponGripMath.ComputeBladeTipLocal(weapon)
+                    : ResolveModelTipLocal(model);
                 AddTrail("SwordTrail", model, tipLocal);
             }
             else if (hand != null)

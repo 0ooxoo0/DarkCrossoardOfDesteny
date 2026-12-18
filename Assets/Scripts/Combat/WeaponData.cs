@@ -16,6 +16,7 @@ public class WeaponData : ScriptableObject
     public string displayName;
 
     [Header("Animation")]
+    [Tooltip("Устаревший override-контроллер. Не применяется: используется единый PlayerCombat.controller (WeaponMode) и слои каста CastAim/Cast.")]
     public AnimatorOverrideController animatorOverride;
     public WeaponType type;
 
@@ -37,7 +38,28 @@ public class WeaponData : ScriptableObject
     public Vector3 weaponLocalEulerAngles;
     public Vector3 weaponLocalScale = Vector3.one;
 
-    [Header("Sword Hitbox")]
+    [Header("Grip Calibration")]
+    [Tooltip("Включить калибровку хвата/лезвия по полям ниже (для мечей). Иначе используются старые weaponLocal*/hitbox*.")]
+    public bool useGripCalibration;
+    [Tooltip("Точка хвата в локальных координатах модели (центр рукояти).")]
+    public Vector3 gripPointLocal;
+    [Tooltip("Смещение модели в пространстве кисти после выравнивания лезвия.")]
+    public Vector3 gripLocalPosition;
+    [Tooltip("Дополнительный поворот модели (Euler) в локальных осях модели.")]
+    public Vector3 gripLocalEulerAngles;
+    public Vector3 gripLocalScale = Vector3.one;
+    [Tooltip("Ось лезвия в локальных координатах модели (у SM_Wep_Sword_01 — +Y).")]
+    public Vector3 bladeAxis = Vector3.up;
+    [Tooltip("Ось гарды/плоскости клинка в локальных координатах модели.")]
+    public Vector3 guardAxis = Vector3.right;
+    [Tooltip("Начало клинка (гарда) в локальных координатах модели.")]
+    public Vector3 bladeBaseLocal = new Vector3(0f, 0.14f, 0f);
+    [Min(0.05f)] public float bladeLength = 1.15f;
+    [Min(0.01f)] public float bladeRadius = 0.075f;
+    [Tooltip("Дополнительное смещение хитбокса в локальных координатах модели.")]
+    public Vector3 hitboxLocalOffset;
+
+    [Header("Sword Hitbox (legacy fallback)")]
     public Vector3 hitboxLocalPosition;
     public Vector3 hitboxLocalEulerAngles;
     public Vector3 hitboxSize = new Vector3(0.15f, 0.15f, 1.2f);

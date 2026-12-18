@@ -41,6 +41,7 @@ public class WeaponManager : MonoBehaviour
     public GameObject WeaponModelInstance => weaponModelInstance;
     public Transform RightHand => rightHand;
     public Animator Animator => animator;
+    public CombatHitbox SwordHitbox => swordHitbox;
 
     public event Action<WeaponData> OnWeaponEquipped;
 
@@ -370,21 +371,46 @@ public class WeaponManager : MonoBehaviour
         }
 
         weaponModelInstance = Instantiate(weapon.weaponModelPrefab, rightHand);
-        weaponModelInstance.transform.localPosition = weapon.weaponLocalPosition;
-        weaponModelInstance.transform.localEulerAngles = weapon.weaponLocalEulerAngles;
-        weaponModelInstance.transform.localScale = weapon.weaponLocalScale;
+        if (weapon.useGripCalibration)
+        {
+            // Ось лезвия — вдоль кисти (кисть → костяшки), гарда — по линии костяшек:
+            // рукоять ложится в ладонь, клинок смотрит по направлению удара.
+            Vector3 bladeDirection = ResolveHandBladeDirection(rightHand);
+            Vector3 guardDirection = ResolveHandGuardDirection(rightHand, bladeDirection);
+            WeaponGripMath.ComputeModelPose(weapon, bladeDirection, guardDirection,
+                out Vector3 localPosition, out Quaternion localRotation, out Vector3 localScale);
+            weaponModelInstance.transform.localPosition = localPosition;
+            weaponModelInstance.transform.localRotation = localRotation;
+            weaponModelInstance.transform.localScale = localScale;
+        }
+        else
+        {
+            weaponModelInstance.transform.localPosition = weapon.weaponLocalPosition;
+            weaponModelInstance.transform.localEulerAngles = weapon.weaponLocalEulerAngles;
+            weaponModelInstance.transform.localScale = weapon.weaponLocalScale;
+        }
 
         foreach (Collider modelCollider in weaponModelInstance.GetComponentsInChildren<Collider>(true))
             modelCollider.enabled = false;
 
-        GameObject hitboxObject = new GameObject("Hitbox");
+        GameObject hitboxObject = new GameObject(weapon.useGripCalibration ? "BladeHitbox" : "Hitbox");
         hitboxObject.transform.SetParent(weaponModelInstance.transform, false);
-        hitboxObject.transform.localPosition = weapon.hitboxLocalPosition;
-        hitboxObject.transform.localEulerAngles = weapon.hitboxLocalEulerAngles;
 
         BoxCollider box = hitboxObject.AddComponent<BoxCollider>();
         box.isTrigger = true;
-        box.size = weapon.hitboxSize;
+        box.enabled = false;
+        if (weapon.useGripCalibration)
+        {
+            hitboxObject.transform.localPosition = WeaponGripMath.ComputeBladeCenterLocal(weapon);
+            hitboxObject.transform.localRotation = WeaponGripMath.ComputeHitboxLocalRotation(weapon);
+            box.size = WeaponGripMath.ComputeHitboxSize(weapon);
+        }
+        else
+        {
+            hitboxObject.transform.localPosition = weapon.hitboxLocalPosition;
+            hitboxObject.transform.localEulerAngles = weapon.hitboxLocalEulerAngles;
+            box.size = weapon.hitboxSize;
+        }
 
         TrySetTag(hitboxObject, weapon.PrimaryDamageTag);
 
@@ -405,6 +431,57 @@ public class WeaponManager : MonoBehaviour
     {
         if (hitbox == null) return;
         hitbox.ConfigureCritical(criticalChance, criticalDamageMultiplier);
+    }
+
+    /// <summary>
+    /// Направление лезвия в системе кисти: от запястья к костяшкам (или от локтя
+    /// к запястью), fallback — forward кисти. Не зависит от локальных осей кости.
+    /// </summary>
+    private Vector3 ResolveHandBladeDirection(Transform hand)
+    {
+        if (hand == null) return Vector3.forward;
+        if (animator != null)
+        {
+            Transform knuckle = animator.GetBoneTransform(HumanBodyBones.RightMiddleProximal);
+            if (knuckle != null)
+            {
+                Vector3 toKnuckle = knuckle.position - hand.position;
+                if (toKnuckle.sqrMagnitude > 0.000001f) return toKnuckle.normalized;
+            }
+
+            Transform forearm = animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
+            if (forearm != null)
+            {
+                Vector3 along = hand.position - forearm.position;
+                if (along.sqrMagnitude > 0.000001f) return along.normalized;
+            }
+        }
+
+        Vector3 forward = hand.forward;
+        if (forward.sqrMagnitude < 0.000001f) forward = transform.forward;
+        return forward.sqrMagnitude > 0.000001f ? forward.normalized : Vector3.forward;
+    }
+
+    /// <summary>Направление гарды в системе кисти: линия костяшек (указательный → мизинец).</summary>
+    private Vector3 ResolveHandGuardDirection(Transform hand, Vector3 bladeDirection)
+    {
+        if (animator != null && hand != null)
+        {
+            Transform index = animator.GetBoneTransform(HumanBodyBones.RightIndexProximal);
+            Transform little = animator.GetBoneTransform(HumanBodyBones.RightLittleProximal);
+            if (index != null && little != null)
+            {
+                Vector3 line = index.position - little.position;
+                line -= bladeDirection * Vector3.Dot(line, bladeDirection);
+                if (line.sqrMagnitude > 0.000001f) return line.normalized;
+            }
+        }
+
+        Vector3 right = hand != null ? hand.right : transform.right;
+        right -= bladeDirection * Vector3.Dot(right, bladeDirection);
+        if (right.sqrMagnitude < 0.000001f) right = Vector3.Cross(bladeDirection, Vector3.up);
+        if (right.sqrMagnitude < 0.000001f) right = Vector3.right;
+        return right.normalized;
     }
 
     private void ClearWeaponModel()
