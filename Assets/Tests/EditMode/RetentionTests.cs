@@ -231,12 +231,13 @@ public class RetentionTests
 
         var state2 = MakeState("2026-01-10");
         state2.RegisterMeditationSeconds(60f);
-        state2.RegisterAbilityCast();
+        for (int i = 0; i < 8; i++) state2.RegisterAbilityCast();
         state2.RegisterXpDelta(120);
         state2.RegisterCraft();
+        Assert.That(state2.AreAllTasksComplete(), Is.True);
         Assert.That(state2.TryClaimSeal(), Is.True);
         Assert.That(state2.Stones, Is.EqualTo(5 + 12));
-        Assert.That(state2.TryClaimSeal(), Is.False);
+        Assert.That(state2.TryClaimSeal(), Is.False, "Печать дня не выдаётся повторно.");
     }
 
     [Test]

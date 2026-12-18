@@ -219,15 +219,22 @@ public class AutoMapGatheringTests
             waterLevel);
 
         int expected = config.MortalHerbNodes + config.SpiritHerbNodes + config.JadeRockNodes +
-                       config.TreeNodes + config.TrainingDummies;
+                       config.TreeNodes + config.TrainingDummies + 2; // + печь и Алтарь
         Assert.That(placements.Count, Is.EqualTo(expected));
 
+        int stations = 0;
         for (int i = 0; i < placements.Count; i++)
         {
+            if (placements[i].Kind == WorldContentKind.AlchemyStation ||
+                placements[i].Kind == WorldContentKind.Altar)
+            {
+                stations++;
+            }
             Assert.That(placements[i].Position.x, Is.GreaterThan(0f), "Узел не должен спавниться в воде.");
             Assert.That(placements[i].Position.z, Is.GreaterThan(0f), "Узел не должен спавниться на склоне.");
             Assert.That(placements[i].Position.y, Is.EqualTo(50f).Within(0.001f));
         }
+        Assert.That(stations, Is.EqualTo(2), "Печь и Алтарь тоже обязаны избегать воды и склонов.");
     }
 
     [Test]
