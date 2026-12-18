@@ -1,0 +1,452 @@
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+
+/// <summary>
+/// Проверки чистой логики удержания «Знамение Небес»: дни/серия, омены, задания,
+/// магазин, недельные поля и сохранение с резервной копией.
+/// </summary>
+public class RetentionTests
+{
+    private readonly List<Object> created = new List<Object>();
+    private string tempDir;
+
+    [SetUp]
+    public void SetUp()
+    {
+        tempDir = Path.Combine(Path.GetTempPath(), "dcd_retention_" + System.Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        for (int i = created.Count - 1; i >= 0; i--)
+        {
+            if (created[i] != null) Object.DestroyImmediate(created[i]);
+        }
+        created.Clear();
+
+        if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+    }
+
+    private T Track<T>(T value) where T : Object
+    {
+        created.Add(value);
+        return value;
+    }
+
+    private RetentionConfig MakeConfig()
+    {
+        RetentionConfig config = Track(RetentionConfig.CreateDefault());
+        ItemCatalog catalog = AssetDatabase.LoadAssetAtPath<ItemCatalog>("Assets/Resources/Items/ItemCatalog.asset");
+        Assert.That(catalog, Is.Not.Null);
+        config.ResolveMissingItems(catalog);
+        return config;
+    }
+
+    private RetentionState MakeState(string dayKey, int seed = 4242)
+    {
+        return RetentionState.CreateNew(MakeConfig(), seed, dayKey);
+    }
+
+    [Test]
+    public void SameDay_DoesNotResetTasksOrGrantStreakTwice()
+    {
+        var state = MakeState("2026-01-10");
+        Assert.That(state.Streak, Is.EqualTo(1));
+        Assert.That(state.Stones, Is.EqualTo(5), "Первый день серии даёт +5 камней один раз.");
+        Assert.That(state.Data.streakClaimedToday, Is.True);
+
+        state.RegisterMeditationSeconds(30f);
+        state.RegisterAbilityCast();
+        state.RegisterXpDelta(50);
+        int stonesBefore = state.Stones;
+
+        Assert.That(state.Refresh("2026-01-10"), Is.False);
+        Assert.That(state.Streak, Is.EqualTo(1));
+        Assert.That(state.Stones, Is.EqualTo(stonesBefore), "Повторный вход в тот же день не даёт награду серии.");
+        Assert.That(state.GetTaskProgress(0), Is.EqualTo(30));
+        Assert.That(state.GetTaskProgress(1), Is.EqualTo(1));
+        Assert.That(state.GetTaskProgress(2), Is.EqualTo(50));
+    }
+
+    [Test]
+    public void NextDay_ResetsTasks_AndIncrementsStreak_WhenConsecutive()
+    {
+        var state = MakeState("2026-01-10");
+        state.RegisterMeditationSeconds(60f);
+        state.RegisterAbilityCast();
+        state.RegisterXpDelta(120);
+        state.RegisterCraft();
+        Assert.That(state.TryClaimTask(0), Is.True);
+        int stonesAfterClaim = state.Stones;
+        Assert.That(state.DaySealClaimed, Is.False);
+
+        Assert.That(state.Refresh("2026-01-11"), Is.True);
+        Assert.That(state.Streak, Is.EqualTo(2), "Следующий день подряд увеличивает серию.");
+        Assert.That(state.Stones, Is.EqualTo(stonesAfterClaim + 5), "Награда 2-го дня серии = 5.");
+        Assert.That(state.Data.streakClaimedToday, Is.True);
+
+        for (int i = 0; i < state.TaskCount; i++)
+        {
+            Assert.That(state.GetTaskProgress(i), Is.EqualTo(0), "Задания сбрасываются в новый день.");
+            Assert.That(state.IsTaskClaimed(i), Is.False);
+        }
+        Assert.That(state.DaySealClaimed, Is.False);
+        Assert.That(state.OmenRerolledToday, Is.False);
+        Assert.That(state.Omen.Id, Is.EqualTo(RetentionOmens.ComputeOmenId("2026-01-11", 4242)));
+    }
+
+    [Test]
+    public void GapTwoDays_ResetsStreakToOne()
+    {
+        var state = MakeState("2026-01-10");
+        state.Refresh("2026-01-11");
+        Assert.That(state.Streak, Is.EqualTo(2));
+        int stonesBefore = state.Stones;
+
+        state.Refresh("2026-01-13");
+        Assert.That(state.Streak, Is.EqualTo(1), "Пропуск дня сбрасывает серию до 1.");
+        Assert.That(state.Stones, Is.EqualTo(stonesBefore + 5), "Серия 1 даёт награду 5 камней.");
+    }
+
+    [Test]
+    public void ClockRollback_DoesNotGrantRewardsOrDuplicateStreak()
+    {
+        var state = MakeState("2026-01-10");
+        state.RegisterMeditationSeconds(45f);
+        state.Refresh("2026-01-11");
+        int stones = state.Stones;
+        int streak = state.Streak;
+        int meditationProgress = state.GetTaskProgress(0);
+
+        Assert.That(state.Refresh("2026-01-09"), Is.True);
+        Assert.That(state.IsClockRollbackDetected, Is.True, "Откат часов выставляет предупреждение.");
+        Assert.That(state.Stones, Is.EqualTo(stones));
+        Assert.That(state.Streak, Is.EqualTo(streak));
+        Assert.That(state.GetTaskProgress(0), Is.EqualTo(meditationProgress),
+            "Откат часов не должен сбрасывать прогресс дня.");
+        Assert.That(state.DayKey, Is.EqualTo("2026-01-11"));
+
+        Assert.That(state.Refresh("2026-01-11"), Is.True);
+        Assert.That(state.IsClockRollbackDetected, Is.False);
+        Assert.That(state.Stones, Is.EqualTo(stones));
+        Assert.That(state.Streak, Is.EqualTo(streak));
+    }
+
+    [Test]
+    public void Omen_IsDeterministicForDateAndSeed()
+    {
+        Assert.That(RetentionOmens.Fnv1a32(string.Empty), Is.EqualTo(2166136261u));
+        Assert.That(RetentionOmens.Fnv1a32("a"), Is.EqualTo(0xE40C292Cu));
+
+        int a = RetentionOmens.ComputeOmenId("2026-01-10", 1234);
+        int b = RetentionOmens.ComputeOmenId("2026-01-10", 1234);
+        Assert.That(a, Is.EqualTo(b), "Омен детерминирован для даты и seed.");
+        Assert.That(a, Is.InRange(0, RetentionOmens.Count - 1));
+
+        var state = MakeState("2026-01-10", 1234);
+        Assert.That(state.Omen.Id, Is.EqualTo(a));
+        Assert.That(state.HasActiveOmen, Is.True);
+        Assert.That(state.Refresh("2026-01-10"), Is.False);
+        Assert.That(state.Omen.Id, Is.EqualTo(a), "Повторный вызов в тот же день даёт тот же омен.");
+    }
+
+    [Test]
+    public void Reroll_ChangesOmen_Spends20_AndLimitedOncePerDay()
+    {
+        var state = MakeState("2026-01-10", 1234);
+        state.Data.stones = 25;
+        int oldOmen = state.ActiveOmenId;
+
+        Assert.That(state.TryRerollOmen(out string reason), Is.True, reason);
+        Assert.That(state.ActiveOmenId, Is.Not.EqualTo(oldOmen));
+        Assert.That(state.ActiveOmenId, Is.EqualTo(RetentionOmens.ComputeRerolledOmenId(oldOmen, 1234)));
+        Assert.That(state.Stones, Is.EqualTo(5), "Перековка стоит 20 камней.");
+        Assert.That(state.OmenRerolledToday, Is.True);
+
+        Assert.That(state.TryRerollOmen(out reason), Is.False, "Перековка доступна 1 раз в день.");
+        Assert.That(state.Stones, Is.EqualTo(5));
+        Assert.That(state.ActiveOmenId, Is.Not.EqualTo(oldOmen));
+
+        var poor = MakeState("2026-01-10", 1234);
+        poor.Data.stones = 19;
+        int poorOmen = poor.ActiveOmenId;
+        Assert.That(poor.TryRerollOmen(), Is.False, "Недостаточно камней для перековки.");
+        Assert.That(poor.Stones, Is.EqualTo(19));
+        Assert.That(poor.ActiveOmenId, Is.EqualTo(poorOmen));
+    }
+
+    [Test]
+    public void TaskProgress_CapsAtTarget_AndClaimGrantsOnce()
+    {
+        var state = MakeState("2026-01-10");
+        int stonesBefore = state.Stones;
+
+        for (int i = 0; i < 20; i++) state.RegisterAbilityCast();
+        Assert.That(state.GetTaskProgress(1), Is.EqualTo(8), "Прогресс капается целью.");
+
+        state.RegisterXpDelta(-50);
+        Assert.That(state.GetTaskProgress(2), Is.EqualTo(0), "Отрицательная дельта опыта игнорируется.");
+        state.RegisterXpDelta(100);
+        state.RegisterXpDelta(100);
+        Assert.That(state.GetTaskProgress(2), Is.EqualTo(120));
+
+        state.RegisterMeditationSeconds(100f);
+        Assert.That(state.GetTaskProgress(0), Is.EqualTo(60));
+
+        state.RegisterCraft();
+        state.RegisterCraft();
+        Assert.That(state.GetTaskProgress(3), Is.EqualTo(1));
+
+        Assert.That(state.CanClaimTask(1), Is.True);
+        Assert.That(state.TryClaimTask(1), Is.True);
+        Assert.That(state.Stones, Is.EqualTo(stonesBefore + 8));
+        Assert.That(state.TryClaimTask(1), Is.False, "Награда за задание выдаётся один раз.");
+        Assert.That(state.Stones, Is.EqualTo(stonesBefore + 8));
+        Assert.That(state.TryClaimTask("does_not_exist"), Is.False);
+    }
+
+    [Test]
+    public void AllFourTasks_GrantsSealBonusOnce()
+    {
+        var state = MakeState("2026-01-10");
+        state.RegisterMeditationSeconds(60f);
+        state.RegisterAbilityCast();
+        for (int i = 0; i < 7; i++) state.RegisterAbilityCast();
+        state.RegisterXpDelta(120);
+        state.RegisterCraft();
+
+        Assert.That(state.AreAllTasksComplete(), Is.True);
+        Assert.That(state.CanClaimSeal, Is.True);
+        int gained = state.TryClaimAllReady();
+        Assert.That(gained, Is.EqualTo(50), "38 за задания + 12 за печать дня.");
+        Assert.That(state.Stones, Is.EqualTo(5 + 50));
+        Assert.That(state.DaySealClaimed, Is.True);
+        Assert.That(state.TryClaimSeal(), Is.False, "Печать дня выдаётся один раз.");
+        Assert.That(state.TryClaimAllReady(), Is.EqualTo(0));
+
+        var state2 = MakeState("2026-01-10");
+        state2.RegisterMeditationSeconds(60f);
+        state2.RegisterAbilityCast();
+        state2.RegisterXpDelta(120);
+        state2.RegisterCraft();
+        Assert.That(state2.TryClaimSeal(), Is.True);
+        Assert.That(state2.Stones, Is.EqualTo(5 + 12));
+        Assert.That(state2.TryClaimSeal(), Is.False);
+    }
+
+    [Test]
+    public void Shop_InsufficientStonesOrSpace_DoesNotDeductOrAddItem()
+    {
+        RetentionConfig config = MakeConfig();
+        var state = MakeState("2026-01-10");
+        state.Data.stones = 0;
+
+        var host = Track(new GameObject("RetentionInventory"));
+        Inventory inventory = host.AddComponent<Inventory>();
+        RetentionShopEntryConfig qi = config.FindShopEntry("qi_return");
+        Assert.That(qi, Is.Not.Null);
+        Assert.That(qi.item, Is.Not.Null);
+
+        Assert.That(state.TryBuy("qi_return", inventory, out string reason), Is.False);
+        Assert.That(reason, Is.Not.Empty);
+        Assert.That(state.Stones, Is.EqualTo(0));
+        Assert.That(inventory.GetItemCount(qi.item), Is.EqualTo(0));
+
+        // Нет места в инвентаре: камни не списываются, предмет не выдаётся.
+        state.Data.stones = 100;
+        var fillerData = Track(ScriptableObject.CreateInstance<ItemData>());
+        fillerData.itemId = "test_filler";
+        fillerData.itemName = "Filler";
+        fillerData.stackable = false;
+        fillerData.maxStackSize = 1;
+        fillerData.type = ItemType.Misc;
+        int capacity = inventory.GetSlotCount();
+        Assert.That(inventory.AddItem(fillerData, capacity), Is.True);
+        Assert.That(inventory.GetFreeSpace(qi.item), Is.EqualTo(0));
+
+        Assert.That(state.TryBuy("qi_return", inventory, out reason), Is.False);
+        Assert.That(reason, Does.Contain("места"));
+        Assert.That(state.Stones, Is.EqualTo(100));
+        Assert.That(inventory.GetItemCount(qi.item), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void Shop_RespectsDailyWeeklyAndOncePerSaveLimits_AndAddsItem()
+    {
+        RetentionConfig config = MakeConfig();
+        var state = MakeState("2026-01-05", 77);
+        state.Data.stones = 2000;
+
+        var host = Track(new GameObject("RetentionInventory2"));
+        Inventory inventory = host.AddComponent<Inventory>();
+
+        RetentionShopEntryConfig qi = config.FindShopEntry("qi_return");
+        Assert.That(qi, Is.Not.Null);
+        for (int i = 0; i < 3; i++)
+            Assert.That(state.TryBuy("qi_return", inventory, out _), Is.True, "Покупка #" + (i + 1));
+        Assert.That(inventory.GetItemCount(qi.item), Is.EqualTo(3));
+        Assert.That(state.Stones, Is.EqualTo(2000 - 30));
+        Assert.That(state.GetRemainingLimit(qi), Is.EqualTo(0));
+        Assert.That(state.TryBuy("qi_return", inventory, out string reason), Is.False);
+        Assert.That(reason, Does.Contain("Лимит"));
+        Assert.That(state.Stones, Is.EqualTo(2000 - 30));
+        Assert.That(inventory.GetItemCount(qi.item), Is.EqualTo(3));
+
+        // Новый день — дневной лимит сбрасывается.
+        state.Refresh("2026-01-06");
+        Assert.That(state.GetRemainingLimit(qi), Is.EqualTo(3));
+        Assert.That(state.TryBuy("qi_return", inventory, out _), Is.True);
+
+        // Семя Дао — 1 раз на сохранение, не сбрасывается днями/неделями.
+        int stonesBeforeSeed = state.Stones;
+        Assert.That(state.TryBuy("seed_fire", inventory, out _), Is.True);
+        Assert.That(state.Stones, Is.EqualTo(stonesBeforeSeed - 120));
+        Assert.That(state.GetRemainingLimit(config.FindShopEntry("seed_fire")), Is.EqualTo(0));
+        Assert.That(state.TryBuy("seed_fire", inventory, out reason), Is.False);
+        Assert.That(reason, Does.Contain("куплено"));
+        state.Refresh("2026-01-12");
+        Assert.That(state.GetRemainingLimit(config.FindShopEntry("seed_fire")), Is.EqualTo(0));
+        Assert.That(state.TryBuy("seed_fire", inventory, out _), Is.False);
+
+        // Недельный редкий товар — 1 раз в неделю.
+        RetentionShopEntryConfig weekly = config.FindShopEntry("breakthrough_veins");
+        Assert.That(weekly, Is.Not.Null);
+        state.Data.stones = 500;
+        Assert.That(state.GetRemainingLimit(weekly), Is.EqualTo(1));
+        Assert.That(state.TryBuy("breakthrough_veins", inventory, out _), Is.True);
+        Assert.That(state.Stones, Is.EqualTo(410));
+        Assert.That(state.TryBuy("breakthrough_veins", inventory, out reason), Is.False);
+        state.Refresh("2026-01-13");
+        Assert.That(state.TryBuy("breakthrough_veins", inventory, out _), Is.False,
+            "Внутри той же недели редкий товар недоступен повторно.");
+        state.Refresh("2026-01-19");
+        Assert.That(state.GetRemainingLimit(weekly), Is.EqualTo(1),
+            "В новую неделю лимит редкого товара сбрасывается.");
+    }
+
+    [Test]
+    public void WeeklyKey_AndFields_ResetOnMonday_KeepWithinWeek()
+    {
+        Assert.That(RetentionState.GetIsoWeekKey(new System.DateTime(2025, 12, 29)), Is.EqualTo("2026-W01"));
+        Assert.That(RetentionState.GetIsoWeekKey(new System.DateTime(2026, 1, 4)), Is.EqualTo("2026-W01"));
+        Assert.That(RetentionState.GetIsoWeekKey(new System.DateTime(2026, 1, 5)), Is.EqualTo("2026-W02"));
+
+        var state = MakeState("2026-01-05");
+        Assert.That(state.Data.weekKey, Is.EqualTo("2026-W02"));
+        state.Data.weeklyProgress[0] = 100;
+        state.Data.weeklyClaimed[1] = true;
+
+        state.Refresh("2026-01-08");
+        Assert.That(state.Data.weekKey, Is.EqualTo("2026-W02"));
+        Assert.That(state.GetWeeklyProgress(0), Is.EqualTo(100), "Внутри недели прогресс сохраняется.");
+        Assert.That(state.IsWeeklyClaimed(1), Is.True);
+
+        state.Refresh("2026-01-12");
+        Assert.That(state.Data.weekKey, Is.EqualTo("2026-W03"));
+        Assert.That(state.GetWeeklyProgress(0), Is.EqualTo(0), "В понедельник недельный прогресс сбрасывается.");
+        Assert.That(state.IsWeeklyClaimed(1), Is.False);
+        Assert.That(state.Data.weeklyRareBought, Is.False);
+    }
+
+    [Test]
+    public void OmenMultipliers_MatchActiveOmen_AndResetWhenInactive()
+    {
+        var state = MakeState("2026-01-10", 99);
+
+        state.Data.omenDayKey = state.Data.dayKey;
+        state.Data.omenId = RetentionOmens.ClearSky;
+        Assert.That(state.XpMultiplier, Is.EqualTo(1.20f).Within(0.0001f));
+        Assert.That(state.DaoMultiplier, Is.EqualTo(1f));
+        Assert.That(state.ComprehensionMultiplier, Is.EqualTo(1f));
+        Assert.That(state.AlchemyBonus, Is.EqualTo(0f));
+
+        state.Data.omenId = RetentionOmens.QuietDao;
+        Assert.That(state.XpMultiplier, Is.EqualTo(1f));
+        Assert.That(state.DaoMultiplier, Is.EqualTo(1.20f).Within(0.0001f));
+
+        state.Data.omenId = RetentionOmens.Insight;
+        Assert.That(state.ComprehensionMultiplier, Is.EqualTo(1.25f).Within(0.0001f));
+
+        state.Data.omenId = RetentionOmens.HeavenlyFurnace;
+        Assert.That(state.AlchemyBonus, Is.EqualTo(0.10f).Within(0.0001f));
+
+        state.Data.omenDayKey = "2000-01-01";
+        Assert.That(state.HasActiveOmen, Is.False);
+        Assert.That(state.XpMultiplier, Is.EqualTo(1f));
+        Assert.That(state.DaoMultiplier, Is.EqualTo(1f));
+        Assert.That(state.ComprehensionMultiplier, Is.EqualTo(1f));
+        Assert.That(state.AlchemyBonus, Is.EqualTo(0f));
+
+        var host = Track(new GameObject("MeditationMultiplierTest"));
+        MeditationController meditation = host.AddComponent<MeditationController>();
+        meditation.ExternalXpMultiplier = 1.2f;
+        meditation.ExternalDaoMultiplier = 1.2f;
+        meditation.ExternalComprehensionMultiplier = 1.25f;
+        Assert.That(meditation.ExternalXpMultiplier, Is.EqualTo(1.2f).Within(0.0001f));
+        Assert.That(meditation.ExternalDaoMultiplier, Is.EqualTo(1.2f).Within(0.0001f));
+        Assert.That(meditation.ExternalComprehensionMultiplier, Is.EqualTo(1.25f).Within(0.0001f));
+    }
+
+    [Test]
+    public void Store_SaveLoad_RoundTrips_AndFallsBackToBackup()
+    {
+        string path = Path.Combine(tempDir, "retention_save.json");
+        var first = new RetentionSaveData
+        {
+            version = 1,
+            seed = 123,
+            dayKey = "2026-01-10",
+            lastSeenDayKey = "2026-01-10",
+            stones = 42,
+            streak = 3,
+            omenDayKey = "2026-01-10",
+            omenId = 2,
+            omenRerolledToday = true,
+            daySealClaimed = true,
+            streakClaimedToday = true
+        };
+        first.taskProgress[0] = 30;
+        first.taskProgress[1] = 8;
+        first.taskClaimed[1] = true;
+        first.shopDailyBought.Add("qi_return:2");
+        first.daoSeedBought[0] = 1;
+        first.weeklyProgress[1] = 10;
+
+        Assert.That(RetentionStore.Save(first, path), Is.True);
+        RetentionSaveData loaded;
+        bool fromBackup;
+        Assert.That(RetentionStore.Load(path, out loaded, out fromBackup), Is.True);
+        Assert.That(fromBackup, Is.False);
+        Assert.That(loaded.stones, Is.EqualTo(42));
+        Assert.That(loaded.seed, Is.EqualTo(123));
+        Assert.That(loaded.streak, Is.EqualTo(3));
+        Assert.That(loaded.omenId, Is.EqualTo(2));
+        Assert.That(loaded.taskProgress[0], Is.EqualTo(30));
+        Assert.That(loaded.taskClaimed[1], Is.True);
+        Assert.That(loaded.shopDailyBought, Does.Contain("qi_return:2"));
+        Assert.That(loaded.daoSeedBought[0], Is.EqualTo(1));
+        Assert.That(loaded.weeklyProgress[1], Is.EqualTo(10));
+
+        // Вторая запись формирует .bak; при повреждении основного читается .bak.
+        var second = new RetentionSaveData { seed = 123, dayKey = "2026-01-11", stones = 99, streak = 4 };
+        Assert.That(RetentionStore.Save(second, path), Is.True);
+        Assert.That(File.Exists(path + InventorySaveStorage.BackupSuffix), Is.True);
+        File.WriteAllText(path, "{ broken json");
+
+        Assert.That(RetentionStore.Load(path, out loaded, out fromBackup), Is.True);
+        Assert.That(fromBackup, Is.True);
+        Assert.That(loaded.stones, Is.EqualTo(42));
+        Assert.That(loaded.dayKey, Is.EqualTo("2026-01-10"));
+
+        // Повреждение обоих файлов не роняет игру.
+        File.WriteAllText(path, "{ broken");
+        File.WriteAllText(path + InventorySaveStorage.BackupSuffix, "also broken");
+        Assert.That(RetentionStore.Load(path, out loaded, out fromBackup), Is.False);
+        Assert.That(loaded, Is.Null);
+    }
+}

@@ -161,6 +161,7 @@ public class Inventory : MonoBehaviour
     /// <summary>Сколько единиц предмета ещё влезет с учётом стаков и пустых слотов.</summary>
     public int GetFreeSpace(ItemData item)
     {
+        EnsureInitialized();
         if (item == null) return 0;
 
         int space = 0;
@@ -575,6 +576,7 @@ public class Inventory : MonoBehaviour
     /// <summary>Количество слотов в сетке.</summary>
     public int GetSlotCount()
     {
+        EnsureInitialized();
         return slots.Count;
     }
 

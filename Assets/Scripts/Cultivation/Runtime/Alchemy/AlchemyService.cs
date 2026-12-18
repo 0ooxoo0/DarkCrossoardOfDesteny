@@ -19,11 +19,19 @@ public class AlchemyService : MonoBehaviour
     private static ItemData[] itemCache;
     private static AlchemyConfig fallbackConfig;
     private float passiveSuccessBonus;
+    private float externalSuccessBonus;
 
     /// <summary>Прибавка к шансу от пассивных скиллов (0.1 = +10%).</summary>
     public void SetPassiveSuccessBonus(float bonus)
     {
         passiveSuccessBonus = Mathf.Max(0f, bonus);
+    }
+
+    /// <summary>Временная внешняя прибавка к шансу (знамение «Час Небесной Печи» и т.п.).</summary>
+    public float ExternalSuccessBonus
+    {
+        get => externalSuccessBonus;
+        set => externalSuccessBonus = Mathf.Max(0f, value);
     }
 
     /// <summary>Источник случайного числа 0..1. Подменяется тестами и ручной проверкой.</summary>
@@ -56,6 +64,7 @@ public class AlchemyService : MonoBehaviour
                        + (playerRank - requiredRank) * cfg.ChancePerRank
                        + comprehension * cfg.ChancePerComprehension
                        + passiveSuccessBonus
+                       + externalSuccessBonus
                        + (atStation ? cfg.StationBonus : -cfg.PortablePenalty);
 
         return Mathf.Clamp(chance, cfg.MinChance, cfg.MaxChance);

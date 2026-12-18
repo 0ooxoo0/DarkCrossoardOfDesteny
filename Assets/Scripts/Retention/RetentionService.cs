@@ -1,0 +1,456 @@
+using System;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using DarkCrossroad.World;
+
+/// <summary>
+/// Рантайм-служба удержания «Знамение Небес»: загружает/сохраняет состояние,
+/// подписывается на события медитации/способностей/опыта/алхимии, выдаёт омен-множители
+/// и предоставляет действия для UI. Создаётся только в AutoMap.
+/// </summary>
+[DefaultExecutionOrder(-70)]
+public class RetentionService : MonoBehaviour
+{
+    private const string AutoMapSceneName = "AutoMap";
+    private const float BootstrapWaitSeconds = 5f;
+    private const float DateCheckInterval = 30f;
+    private const float SaveThrottleSeconds = 1f;
+
+    private static bool booted;
+
+    public static RetentionService Instance { get; private set; }
+
+    public RetentionState State { get; private set; }
+    public RetentionConfig Config { get; private set; }
+    public Inventory Inventory { get; private set; }
+    public string LastActionReason { get; private set; } = string.Empty;
+    public bool IsInitialized => initialized;
+
+    public event Action OnChanged;
+
+    private CultivationBootstrap bootstrap;
+    private CultivationSystem cultivation;
+    private MeditationController meditation;
+    private AlchemyService alchemy;
+    private AbilitySystem abilitySystem;
+    private ItemCatalog itemCatalog;
+
+    private bool subscribedCultivation;
+    private bool subscribedAlchemy;
+    private bool subscribedAbility;
+    private bool initialized;
+    private bool xpInitialized;
+    private int lastExperienceQi;
+    private float nextDateCheck;
+    private float nextSaveTime;
+    private float meditationAccumulator;
+    private bool dirty;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void InitializeOnLoad()
+    {
+        SceneManager.sceneLoaded -= HandleSceneLoaded;
+        SceneManager.sceneLoaded += HandleSceneLoaded;
+        booted = false;
+        TryBoot();
+    }
+
+    private static void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        booted = false;
+        TryBoot();
+    }
+
+    private static bool IsAutoMapScene()
+    {
+        return SceneManager.GetActiveScene().name == AutoMapSceneName || WorldBootstrap.Active != null;
+    }
+
+    private static void TryBoot()
+    {
+        if (booted || !IsAutoMapScene()) return;
+
+        booted = true;
+        var go = new GameObject("[Retention]");
+        go.AddComponent<RetentionService>();
+    }
+
+    private void Awake()
+    {
+        Instance = this;
+    }
+
+    private IEnumerator Start()
+    {
+        float deadline = Time.realtimeSinceStartup + BootstrapWaitSeconds;
+        while (Time.realtimeSinceStartup < deadline)
+        {
+            bootstrap = CultivationBootstrap.Instance;
+            if (bootstrap != null && bootstrap.Cultivation != null && bootstrap.Player != null) break;
+            yield return null;
+        }
+
+        if (bootstrap == null || bootstrap.Cultivation == null)
+        {
+            Debug.LogWarning("[Retention] CultivationBootstrap не готов — удержание отключено.");
+            Destroy(gameObject);
+            yield break;
+        }
+
+        EnsureReferences();
+        Config = RetentionConfig.Load();
+        if (Config == null)
+        {
+            Debug.LogWarning("[Retention] Не найден Resources/Retention/RetentionConfig — используются встроенные значения.");
+            Config = RetentionConfig.CreateDefault();
+        }
+
+        itemCatalog = ItemCatalog.Load();
+        Config.ResolveMissingItems(itemCatalog);
+
+        string today = RetentionState.TodayKey();
+        State = RetentionStore.LoadOrCreate(Config, today);
+        Subscribe();
+        ApplyOmenMultipliers();
+        initialized = true;
+        nextDateCheck = Time.unscaledTime + DateCheckInterval;
+        nextSaveTime = Time.unscaledTime;
+        Debug.Log("[Retention] Знамение дня: " + State.Omen.Name + ", камни: " + State.Stones +
+                  ", серия: " + State.Streak + ".");
+        OnChanged?.Invoke();
+    }
+
+    private void EnsureReferences()
+    {
+        if (bootstrap == null) bootstrap = CultivationBootstrap.Instance;
+        if (bootstrap == null) return;
+
+        cultivation = bootstrap.Cultivation;
+        meditation = bootstrap.Meditation;
+        alchemy = bootstrap.AlchemyService;
+        if (Inventory == null)
+        {
+            Inventory = bootstrap.PlayerInventory;
+            if (Inventory == null)
+                Inventory = FindFirstObjectByType<Inventory>(FindObjectsInactive.Include);
+        }
+        if (abilitySystem == null && bootstrap.Player != null)
+            abilitySystem = bootstrap.Player.GetComponent<AbilitySystem>();
+    }
+
+    private void Subscribe()
+    {
+        if (cultivation != null && !subscribedCultivation)
+        {
+            cultivation.OnExperienceQiChanged -= HandleExperienceQiChanged;
+            cultivation.OnExperienceQiChanged += HandleExperienceQiChanged;
+            subscribedCultivation = true;
+            lastExperienceQi = cultivation.ExperienceQi;
+            xpInitialized = true;
+        }
+        if (alchemy != null && !subscribedAlchemy)
+        {
+            alchemy.OnCrafted -= HandleCrafted;
+            alchemy.OnCrafted += HandleCrafted;
+            subscribedAlchemy = true;
+        }
+        if (abilitySystem != null && !subscribedAbility)
+        {
+            abilitySystem.OnAbilityActivated -= HandleAbilityActivated;
+            abilitySystem.OnAbilityActivated += HandleAbilityActivated;
+            subscribedAbility = true;
+        }
+    }
+
+    private void Unsubscribe()
+    {
+        if (cultivation != null && subscribedCultivation)
+        {
+            cultivation.OnExperienceQiChanged -= HandleExperienceQiChanged;
+            subscribedCultivation = false;
+        }
+        if (alchemy != null && subscribedAlchemy)
+        {
+            alchemy.OnCrafted -= HandleCrafted;
+            subscribedAlchemy = false;
+        }
+        if (abilitySystem != null && subscribedAbility)
+        {
+            abilitySystem.OnAbilityActivated -= HandleAbilityActivated;
+            subscribedAbility = false;
+        }
+    }
+
+    private void Update()
+    {
+        if (!initialized) return;
+
+        if (!subscribedAlchemy || !subscribedAbility)
+        {
+            EnsureReferences();
+            Subscribe();
+            if (alchemy != null) ApplyOmenMultipliers();
+        }
+
+        if (Time.unscaledTime >= nextDateCheck)
+        {
+            nextDateCheck = Time.unscaledTime + DateCheckInterval;
+            RefreshNow();
+        }
+
+        if (meditation != null && meditation.IsMeditating)
+        {
+            float dt = Time.deltaTime;
+            if (dt > 0f)
+            {
+                meditationAccumulator += dt;
+                int whole = Mathf.FloorToInt(meditationAccumulator);
+                if (whole > 0)
+                {
+                    meditationAccumulator -= whole;
+                    int before = CountCompletedTasks();
+                    if (State.RegisterMeditationSeconds(whole))
+                        AfterProgressChanged(before);
+                }
+            }
+        }
+
+        if (dirty && Time.unscaledTime >= nextSaveTime)
+            SaveNow();
+    }
+
+    private void OnApplicationQuit() => SaveNow();
+    private void OnApplicationPause(bool pauseStatus) { if (pauseStatus) SaveNow(); }
+    private void OnApplicationFocus(bool hasFocus) { if (!hasFocus) SaveNow(); }
+
+    private void OnDisable()
+    {
+        Unsubscribe();
+        ResetExternalMultipliers();
+    }
+
+    private void OnDestroy()
+    {
+        SaveNow();
+        Unsubscribe();
+        ResetExternalMultipliers();
+        if (Instance == this) Instance = null;
+    }
+
+    private void ApplyOmenMultipliers()
+    {
+        int omenId = State != null && State.HasActiveOmen ? State.ActiveOmenId : -1;
+
+        if (meditation != null)
+        {
+            meditation.ExternalXpMultiplier = RetentionOmens.XpMultiplier(omenId);
+            meditation.ExternalDaoMultiplier = RetentionOmens.DaoMultiplier(omenId);
+            meditation.ExternalComprehensionMultiplier = RetentionOmens.ComprehensionMultiplier(omenId);
+        }
+        if (alchemy != null)
+            alchemy.ExternalSuccessBonus = RetentionOmens.AlchemyBonus(omenId);
+    }
+
+    private void ResetExternalMultipliers()
+    {
+        if (meditation != null)
+        {
+            meditation.ExternalXpMultiplier = 1f;
+            meditation.ExternalDaoMultiplier = 1f;
+            meditation.ExternalComprehensionMultiplier = 1f;
+        }
+        if (alchemy != null)
+            alchemy.ExternalSuccessBonus = 0f;
+    }
+
+    private int CountCompletedTasks()
+    {
+        if (State == null) return 0;
+        int count = 0;
+        for (int i = 0; i < State.TaskCount; i++)
+        {
+            if (State.IsTaskComplete(i)) count++;
+        }
+        return count;
+    }
+
+    private void HandleExperienceQiChanged(int current, int max)
+    {
+        if (State == null) return;
+        if (!xpInitialized)
+        {
+            lastExperienceQi = current;
+            xpInitialized = true;
+            return;
+        }
+
+        int delta = current - lastExperienceQi;
+        lastExperienceQi = current;
+        if (delta <= 0) return;
+
+        int before = CountCompletedTasks();
+        if (State.RegisterXpDelta(delta))
+            AfterProgressChanged(before);
+    }
+
+    private void HandleAbilityActivated(int slot, AbilityData ability)
+    {
+        if (State == null) return;
+        int before = CountCompletedTasks();
+        if (State.RegisterAbilityCast())
+            AfterProgressChanged(before);
+    }
+
+    private void HandleCrafted(AlchemyResult result)
+    {
+        if (State == null) return;
+        int before = CountCompletedTasks();
+        if (State.RegisterCraft())
+            AfterProgressChanged(before);
+    }
+
+    private void AfterProgressChanged(int completedBefore)
+    {
+        // Прогресс сохраняется с троттлингом не чаще 1 раза в секунду;
+        // завершение задания тоже проходит через него (SaveNow сработает сразу,
+        // если с прошлой записи прошла секунда).
+        ScheduleSave();
+        OnChanged?.Invoke();
+    }
+
+    private void ScheduleSave()
+    {
+        dirty = true;
+        if (Time.unscaledTime >= nextSaveTime)
+            SaveNow();
+    }
+
+    public void SaveNow()
+    {
+        if (State == null) return;
+        RetentionStore.Save(State.Data);
+        dirty = false;
+        nextSaveTime = Time.unscaledTime + SaveThrottleSeconds;
+    }
+
+    /// <summary>Проверяет смену даты/недели; при изменении сохраняет и обновляет множители.</summary>
+    public bool RefreshNow(string todayKey = null)
+    {
+        if (State == null) return false;
+
+        string today = string.IsNullOrWhiteSpace(todayKey) ? RetentionState.TodayKey() : todayKey;
+        string previousDay = State.DayKey;
+        if (!State.Refresh(today)) return false;
+
+        if (previousDay != State.DayKey) meditationAccumulator = 0f;
+        ApplyOmenMultipliers();
+        SaveNow();
+        OnChanged?.Invoke();
+        return true;
+    }
+
+    // -------------------------------------------------------- Действия для UI
+
+    public bool TryClaimTask(int taskIndex)
+    {
+        if (State == null || !State.TryClaimTask(taskIndex)) return false;
+        AfterActionChanged();
+        return true;
+    }
+
+    public bool TryClaimTask(string taskId)
+    {
+        if (State == null || !State.TryClaimTask(taskId)) return false;
+        AfterActionChanged();
+        return true;
+    }
+
+    public bool TryClaimAllReady()
+    {
+        if (State == null) return false;
+        int gained = State.TryClaimAllReady();
+        if (gained <= 0) return false;
+        AfterActionChanged();
+        return true;
+    }
+
+    public bool TryClaimSeal()
+    {
+        if (State == null || !State.TryClaimSeal()) return false;
+        AfterActionChanged();
+        return true;
+    }
+
+    public bool TryClaimWeekly(int index)
+    {
+        if (State == null || !State.TryClaimWeekly(index)) return false;
+        AfterActionChanged();
+        return true;
+    }
+
+    public bool TryRerollOmen()
+    {
+        LastActionReason = string.Empty;
+        if (State == null) return false;
+
+        string reason;
+        if (!State.TryRerollOmen(out reason))
+        {
+            LastActionReason = reason;
+            return false;
+        }
+
+        AfterActionChanged();
+        return true;
+    }
+
+    public bool TryBuy(string entryId, Inventory inventory = null)
+    {
+        LastActionReason = string.Empty;
+        if (State == null)
+        {
+            LastActionReason = "Служба удержания не инициализирована";
+            return false;
+        }
+
+        Inventory target = inventory != null ? inventory : Inventory;
+        string reason;
+        if (!State.TryBuy(entryId, target, out reason, ResolveShopItem))
+        {
+            LastActionReason = reason;
+            return false;
+        }
+
+        AfterActionChanged();
+
+        // Принудительно сохраняем инвентарь после покупки.
+        AutoMapPersistenceBootstrap persistence = AutoMapPersistenceBootstrap.Instance;
+        if (persistence != null && persistence.SaveSystem != null)
+            persistence.SaveSystem.SaveInventory();
+
+        return true;
+    }
+
+    public bool TryBuy(string entryId, out string reason, Inventory inventory = null)
+    {
+        bool result = TryBuy(entryId, inventory);
+        reason = LastActionReason;
+        return result;
+    }
+
+    private ItemData ResolveShopItem(RetentionShopEntryConfig entry)
+    {
+        if (entry == null) return null;
+        if (entry.item != null) return entry.item;
+        if (itemCatalog == null) itemCatalog = ItemCatalog.Load();
+        return itemCatalog != null ? itemCatalog.FindById(entry.itemId) : null;
+    }
+
+    private void AfterActionChanged()
+    {
+        ApplyOmenMultipliers();
+        SaveNow();
+        OnChanged?.Invoke();
+    }
+}

@@ -1,0 +1,143 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 361e6c22f18c4a0bbc6c41c55008294e, type: 3}
+  m_Name: RetentionConfig
+  m_EditorClassIdentifier: Assembly-CSharp::RetentionConfig
+  defaultSeed: 20261218
+  rerollCost: 20
+  daySealReward: 12
+  tasks:
+  - id: meditate_60
+    target: 60
+    reward: 8
+  - id: cast_8
+    target: 8
+    reward: 8
+  - id: xp_120
+    target: 120
+    reward: 10
+  - id: brew_1
+    target: 1
+    reward: 12
+  shopEntries:
+  - id: qi_return
+    item: {fileID: 11400000, guid: dd65aa1242f1f04408d607a7695e9f0a, type: 2}
+    itemId: pill.qi.return.normal
+    price: 10
+    quantity: 1
+    limit: 3
+    limitKind: 0
+    seedIndex: -1
+  - id: healing
+    item: {fileID: 11400000, guid: 2c40819575a22004ba89ebb340bebe4e, type: 2}
+    itemId: pill.healing.normal
+    price: 12
+    quantity: 1
+    limit: 3
+    limitKind: 0
+    seedIndex: -1
+  - id: herb_mortal
+    item: {fileID: 11400000, guid: 357b7b815a18bb848a01a29d5c966e28, type: 2}
+    itemId: res.herb.mortal
+    price: 6
+    quantity: 2
+    limit: 3
+    limitKind: 0
+    seedIndex: -1
+  - id: herb_spirit
+    item: {fileID: 11400000, guid: d6b5fc8417804224cbb45b2e9304d623, type: 2}
+    itemId: res.herb.spirit
+    price: 16
+    quantity: 1
+    limit: 2
+    limitKind: 0
+    seedIndex: -1
+  - id: ore_jade
+    item: {fileID: 11400000, guid: 0c6956b29fba770468c69c79f55a1b83, type: 2}
+    itemId: res.ore.jade
+    price: 20
+    quantity: 1
+    limit: 2
+    limitKind: 0
+    seedIndex: -1
+  - id: core_beast
+    item: {fileID: 11400000, guid: a45fc26f080c6504abf01c66f6506393, type: 2}
+    itemId: res.core.beast
+    price: 28
+    quantity: 1
+    limit: 2
+    limitKind: 0
+    seedIndex: -1
+  - id: essence_golden
+    item: {fileID: 11400000, guid: 4721057a4eb778248918abb41a78487e, type: 2}
+    itemId: res.essence.golden
+    price: 35
+    quantity: 1
+    limit: 1
+    limitKind: 0
+    seedIndex: -1
+  - id: enlightenment
+    item: {fileID: 11400000, guid: 573aa74f4b6df7b45bfd2ad1dce968e6, type: 2}
+    itemId: pill.enlightenment.normal
+    price: 30
+    quantity: 1
+    limit: 1
+    limitKind: 0
+    seedIndex: -1
+  - id: seed_fire
+    item: {fileID: 11400000, guid: c53660a27e284b4db4b11c94710fa24f, type: 2}
+    itemId: seed_fire
+    price: 120
+    quantity: 1
+    limit: 1
+    limitKind: 2
+    seedIndex: 0
+  - id: seed_body
+    item: {fileID: 11400000, guid: f2c43afb45993474f979113feb7c3f01, type: 2}
+    itemId: seed_body
+    price: 120
+    quantity: 1
+    limit: 1
+    limitKind: 2
+    seedIndex: 1
+  - id: seed_thunder
+    item: {fileID: 11400000, guid: 06b761e00877e0e40a51acfb6327f65f, type: 2}
+    itemId: seed_thunder
+    price: 120
+    quantity: 1
+    limit: 1
+    limitKind: 2
+    seedIndex: 2
+  - id: breakthrough_veins
+    item: {fileID: 11400000, guid: 5fd0dfaf2771a0e4abc2aed6c6af8d1f, type: 2}
+    itemId: pill.breakthrough.veins
+    price: 90
+    quantity: 1
+    limit: 1
+    limitKind: 1
+    seedIndex: -1
+  streakRewards:
+  - 5
+  - 5
+  - 8
+  - 8
+  - 12
+  - 12
+  - 25
+  weeklyTargets:
+  - 600
+  - 40
+  - 3
+  weeklyRewards:
+  - 25
+  - 25
+  - 30

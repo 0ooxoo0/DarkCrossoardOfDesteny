@@ -117,8 +117,35 @@ public class MeditationController : MonoBehaviour
         }
     }
 
-    public float ExperiencePerSecond => tickInterval <= 0f ? 0f : experienceQiPerTick / tickInterval * CurrentMultiplier;
-    public float DaoPointsPerSecond => tickInterval <= 0f ? 0f : daoPointsPerTick / tickInterval * CurrentMultiplier;
+    // Внешние множители (знамение дня/события): временные, не сохраняются в статы.
+    private float externalXpMultiplier = 1f;
+    private float externalDaoMultiplier = 1f;
+    private float externalComprehensionMultiplier = 1f;
+
+    public float ExternalXpMultiplier
+    {
+        get => externalXpMultiplier;
+        set => externalXpMultiplier = Mathf.Max(0f, value);
+    }
+
+    public float ExternalDaoMultiplier
+    {
+        get => externalDaoMultiplier;
+        set => externalDaoMultiplier = Mathf.Max(0f, value);
+    }
+
+    public float ExternalComprehensionMultiplier
+    {
+        get => externalComprehensionMultiplier;
+        set => externalComprehensionMultiplier = Mathf.Max(0f, value);
+    }
+
+    public float ExperiencePerSecond => tickInterval <= 0f
+        ? 0f
+        : experienceQiPerTick / tickInterval * CurrentMultiplier * externalXpMultiplier;
+    public float DaoPointsPerSecond => tickInterval <= 0f
+        ? 0f
+        : daoPointsPerTick / tickInterval * CurrentMultiplier * externalDaoMultiplier;
     public float QiRestorePerSecond => qiRestorePerSecond * CurrentMultiplier;
 
     private void OnEnable()
@@ -348,8 +375,8 @@ public class MeditationController : MonoBehaviour
             if (!IsMeditating) yield break;
 
             float multiplier = CurrentMultiplier;
-            int experience = Mathf.RoundToInt(experienceQiPerTick * multiplier);
-            int points = Mathf.RoundToInt(daoPointsPerTick * multiplier);
+            int experience = Mathf.RoundToInt(experienceQiPerTick * multiplier * externalXpMultiplier);
+            int points = Mathf.RoundToInt(daoPointsPerTick * multiplier * externalDaoMultiplier);
 
             if (cultivation != null)
             {
@@ -365,7 +392,7 @@ public class MeditationController : MonoBehaviour
 
             if (cultivation != null && comprehensionPerMinute > 0f)
             {
-                comprehensionAccumulator += comprehensionPerMinute * (tickInterval / 60f);
+                comprehensionAccumulator += comprehensionPerMinute * externalComprehensionMultiplier * (tickInterval / 60f);
                 int comprehension = Mathf.FloorToInt(comprehensionAccumulator);
                 if (comprehension > 0)
                 {
