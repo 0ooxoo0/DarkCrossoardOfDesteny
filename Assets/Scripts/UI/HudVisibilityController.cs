@@ -75,7 +75,19 @@ public class HudVisibilityController : MonoBehaviour
 
     private void ResetState()
     {
+        if (currentHudHidden) RestoreElementsVisible();
         currentHudHidden = false;
+    }
+
+    private void RestoreElementsVisible()
+    {
+        SetElementActive(vitals, true);
+        SetElementActive(daoBar, true);
+        SetElementActive(debuffs, true);
+        if (abilityBar != null) abilityBar.SetHudHidden(false);
+        if (retentionChip != null && !retentionChip.gameObject.activeSelf)
+            retentionChip.gameObject.SetActive(true);
+        if (worldMap != null) worldMap.SetHudHidden(false);
     }
 
     internal static void ResetForTests()

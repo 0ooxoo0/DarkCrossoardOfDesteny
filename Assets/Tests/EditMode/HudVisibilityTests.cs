@@ -143,10 +143,13 @@ public class HudVisibilityTests
         Assert.That(HudVisibilityController.CurrentHudHidden, Is.True,
             "Активный PauseCoordinator скрывает HUD по правилу.");
 
-        PauseCoordinator.Release("HudVisibilityTest");
-        controller.TickForTests();
+        // Уничтожение скрывающего контроллера не должно оставлять HUD скрытым.
+        Object.DestroyImmediate(host);
+        created.Remove(host);
         Assert.That(HudVisibilityController.CurrentHudHidden, Is.False,
-            "После снятия паузы HUD снова видим.");
+            "При уничтожении контроллер сбрасывает скрытие HUD.");
+
+        PauseCoordinator.Release("HudVisibilityTest");
     }
 
     [Test]
