@@ -26,8 +26,29 @@ public class AbilityBarUI : MonoBehaviour
     private TMP_Text toastLabel;
     private TMP_Text tooltipLabel;
     private RectTransform tooltipRoot;
+    private GameObject panelRoot;
+    private bool hudHidden;
     private float toastTimer;
     private int persistentBlockedSlot = -1;
+
+    /// <summary>Корень панели слотов (для скрытия HUD при открытых меню).</summary>
+    public GameObject PanelRoot => panelRoot;
+
+    /// <summary>Скрывает/показывает панель способностей вместе с подсказкой и тостом.</summary>
+    public void SetHudHidden(bool hidden)
+    {
+        if (hudHidden == hidden) return;
+        hudHidden = hidden;
+
+        if (panelRoot != null && panelRoot.activeSelf == hidden)
+            panelRoot.SetActive(!hidden);
+
+        if (hidden)
+        {
+            if (tooltipRoot != null) tooltipRoot.gameObject.SetActive(false);
+            HideToast();
+        }
+    }
 
     private void Start()
     {
@@ -277,6 +298,12 @@ public class AbilityBarUI : MonoBehaviour
             return;
         }
 
+        if (hudHidden)
+        {
+            if (tooltipRoot != null) tooltipRoot.gameObject.SetActive(false);
+            return;
+        }
+
         EnsureTooltip();
         if (tooltipRoot == null || tooltipLabel == null)
         {
@@ -364,6 +391,8 @@ public class AbilityBarUI : MonoBehaviour
             typeof(ContentSizeFitter));
 
         panel.transform.SetParent(targetCanvas.transform, false);
+        panelRoot = panel;
+        if (hudHidden) panel.SetActive(false);
 
         RectTransform panelRect = panel.GetComponent<RectTransform>();
         panelRect.anchorMin = new Vector2(0.5f, 0f);

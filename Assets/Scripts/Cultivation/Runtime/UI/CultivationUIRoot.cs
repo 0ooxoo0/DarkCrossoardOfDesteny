@@ -213,7 +213,7 @@ public class CultivationUIRoot : MonoBehaviour
 
         bool meditating = meditation != null && meditation.IsMeditating;
         bool suppressed = caster != null && caster.IsSuppressed;
-        bool shouldShow = !meditating && !suppressed;
+        bool shouldShow = !meditating && !suppressed && !HudVisibilityController.CurrentHudHidden;
 
         if (QuickBar.gameObject.activeSelf != shouldShow)
             QuickBar.gameObject.SetActive(shouldShow);
