@@ -8,10 +8,10 @@ using UnityEngine;
 /// </summary>
 public static class DamagePopup
 {
-    private const int FontSize = 6;
+    private const int FontSize = 9;
     private const float Lifetime = 0.85f;
     private const float RiseSpeed = 1.6f;
-    private const float WorldScale = 0.22f;
+    private const float WorldScale = 0.28f;
 
     private static readonly Queue<DamagePopupInstance> Pool = new Queue<DamagePopupInstance>(16);
     private static Transform holder;

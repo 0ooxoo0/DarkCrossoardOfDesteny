@@ -26,6 +26,14 @@ public class EnemyHitReaction : MonoBehaviour
     private BaseMove mover;
     private Coroutine flashRoutine;
 
+    /// <summary>Рантайм-настройка (бутстрап манекенов/тесты): какие рендереры вспыхивают и нужен ли отскок.</summary>
+    public void Configure(Renderer[] renderers, float newKnockbackDistance, float newKnockbackDuration = -1f)
+    {
+        if (renderers != null && renderers.Length > 0) flashRenderers = renderers;
+        knockbackDistance = Mathf.Max(0f, newKnockbackDistance);
+        if (newKnockbackDuration > 0f) knockbackDuration = Mathf.Max(0.01f, newKnockbackDuration);
+    }
+
     private void Awake()
     {
         root = transform;

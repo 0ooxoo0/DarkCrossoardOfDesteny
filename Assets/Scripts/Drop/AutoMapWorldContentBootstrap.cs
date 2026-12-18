@@ -163,11 +163,10 @@ public class AutoMapWorldContentBootstrap : MonoBehaviour
         if (placement.Kind == WorldContentKind.TrainingDummy)
         {
             AddCapsuleCollider(go, 0.4f, 1.8f);
-            EnemyHealth health = go.AddComponent<EnemyHealth>();
-            health.Configure(config.EnemyLoot, 12, true, 0f, 45f);
+            Renderer visualRenderer = AddVisual(go, PrimitiveType.Capsule, new Vector3(0f, 0.9f, 0f),
+                new Vector3(0.6f, 0.9f, 0.6f), new Color(0.72f, 0.6f, 0.4f, 1f));
+            EnemyHealth health = ConfigureTrainingDummy(go, config, visualRenderer);
             health.OnDied += () => HandleDied(slot);
-            AddVisual(go, PrimitiveType.Capsule, new Vector3(0f, 0.9f, 0f), new Vector3(0.6f, 0.9f, 0.6f),
-                new Color(0.72f, 0.6f, 0.4f, 1f));
             return;
         }
 
@@ -286,6 +285,24 @@ public class AutoMapWorldContentBootstrap : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Собирает учебный манекен: 45 HP, таблица лута, world-space HP-бар и реакция на удар
+    /// (вспышка без отскока). Выделено отдельно, чтобы конфигурацию проверяли EditMode-тесты.
+    /// </summary>
+    internal static EnemyHealth ConfigureTrainingDummy(GameObject go, WorldResourceConfig worldConfig,
+        Renderer visualRenderer = null)
+    {
+        EnemyHealth health = go.AddComponent<EnemyHealth>();
+        health.Configure(worldConfig != null ? worldConfig.EnemyLoot : null, 12, true, 0f, 45f);
+
+        EnemyHealthBar healthBar = go.AddComponent<EnemyHealthBar>();
+        healthBar.Initialize(health, go.transform);
+
+        EnemyHitReaction reaction = go.AddComponent<EnemyHitReaction>();
+        reaction.Configure(visualRenderer != null ? new[] { visualRenderer } : null, 0f);
+        return health;
+    }
+
     private static void AddCapsuleCollider(GameObject go, float radius, float height)
     {
         var collider = go.AddComponent<CapsuleCollider>();
@@ -294,7 +311,7 @@ public class AutoMapWorldContentBootstrap : MonoBehaviour
         collider.center = new Vector3(0f, collider.height * 0.5f, 0f);
     }
 
-    private static void AddVisual(GameObject root, PrimitiveType type, Vector3 localPosition,
+    private static Renderer AddVisual(GameObject root, PrimitiveType type, Vector3 localPosition,
         Vector3 localScale, Color color)
     {
         GameObject visual = GameObject.CreatePrimitive(type);
@@ -317,6 +334,8 @@ public class AutoMapWorldContentBootstrap : MonoBehaviour
             Material material = renderer.material;
             if (material != null && material.HasProperty("_Color")) material.color = color;
         }
+
+        return renderer;
     }
 
     private void OnDestroy()

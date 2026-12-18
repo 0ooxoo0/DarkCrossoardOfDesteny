@@ -272,6 +272,50 @@ public class WorldDamageTests
         Assert.That(interval, Is.InRange(8f, 15f));
     }
 
+    [Test]
+    public void TrainingDummy_HasHealthBarReaction_Loot_AndDiesInExpectedHits()
+    {
+        WorldResourceConfig config = Resources.Load<WorldResourceConfig>(WorldResourceConfig.ResourcesPath);
+        Assert.That(config, Is.Not.Null);
+        Assert.That(config.EnemyLoot, Is.Not.Null);
+
+        var dummyHost = Track(new GameObject("TrainingDummyProbe"));
+        dummyHost.transform.position = Vector3.zero;
+        var visual = Track(GameObject.CreatePrimitive(PrimitiveType.Capsule));
+        Renderer visualRenderer = visual.GetComponent<Renderer>();
+        Object.DestroyImmediate(visual.GetComponent<Collider>());
+        visual.transform.SetParent(dummyHost.transform, false);
+
+        EnemyHealth health = AutoMapWorldContentBootstrap.ConfigureTrainingDummy(
+            dummyHost, config, visualRenderer);
+
+        Assert.That(dummyHost.GetComponent<EnemyHealthBar>(), Is.Not.Null,
+            "У манекена обязан быть world-space HP-бар.");
+        Assert.That(dummyHost.GetComponent<EnemyHitReaction>(), Is.Not.Null,
+            "У манекена обязана быть реакция на удар (вспышка).");
+        Assert.That(health.MaxHealth, Is.EqualTo(45f), "Учебный манекен — 45 HP.");
+        Assert.That(health.LootTable, Is.SameAs(config.EnemyLoot), "С манекена выпадает вражеский лут.");
+
+        EnemyHealthBar bar = dummyHost.GetComponent<EnemyHealthBar>();
+        health.TakeDamage(new DamageInfo(20f, dummyHost, Vector3.zero));
+        Assert.That(health.CurrentHealth, Is.EqualTo(25f).Within(0.01f));
+        Assert.That(bar.IsVisibleForTests, Is.True,
+            "После первого урона HP-бар обязан стать видимым.");
+
+        health.TakeDamage(new DamageInfo(20f, dummyHost, Vector3.zero));
+        Assert.That(health.WillDie, Is.False, "После двух ударов мечом (20+20) манекен ещё жив.");
+        health.TakeDamage(new DamageInfo(20f, dummyHost, Vector3.zero));
+        Assert.That(health.WillDie, Is.True, "Третий удар мечом (20) добивает 45 HP манекен.");
+
+        // Второй манекен: два фаербола по 35 убивают 45 HP.
+        var secondHost = Track(new GameObject("TrainingDummyProbe2"));
+        EnemyHealth second = AutoMapWorldContentBootstrap.ConfigureTrainingDummy(secondHost, config);
+        second.TakeDamage(new DamageInfo(35f, secondHost, Vector3.zero));
+        Assert.That(second.WillDie, Is.False, "Один фаербол (35) не убивает 45 HP манекен.");
+        second.TakeDamage(new DamageInfo(35f, secondHost, Vector3.zero));
+        Assert.That(second.WillDie, Is.True, "Два фаербола (35+35) убивают манекен.");
+    }
+
     private static Vector3 Flat(Vector3 value)
     {
         value.y = 0f;
