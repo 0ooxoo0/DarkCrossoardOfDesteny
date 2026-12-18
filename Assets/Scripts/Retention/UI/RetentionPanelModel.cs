@@ -54,6 +54,46 @@ public sealed class RetentionWeeklyRowModel
     public bool Claimed;
 }
 
+public enum RetentionShopStatusKind
+{
+    None,
+    Success,
+    Error
+}
+
+/// <summary>
+/// Статус последнего действия в лавке. Хранит результат покупки до следующего
+/// действия/смены вкладки/закрытия и не даёт общему Refresh затереть его причиной
+/// первой заблокированной строки.
+/// </summary>
+public sealed class RetentionShopStatusModel
+{
+    public const string PurchaseSuccessMessage = "Покупка совершена";
+
+    public RetentionShopStatusKind Kind { get; private set; }
+    public string Message { get; private set; } = string.Empty;
+    public bool HasMessage => Kind != RetentionShopStatusKind.None && !string.IsNullOrEmpty(Message);
+
+    public void Reset()
+    {
+        Kind = RetentionShopStatusKind.None;
+        Message = string.Empty;
+    }
+
+    public void SetPurchaseResult(bool success, string failureReason)
+    {
+        if (success)
+        {
+            Kind = RetentionShopStatusKind.Success;
+            Message = PurchaseSuccessMessage;
+            return;
+        }
+
+        Kind = RetentionShopStatusKind.Error;
+        Message = string.IsNullOrEmpty(failureReason) ? "Не удалось совершить покупку" : failureReason;
+    }
+}
+
 /// <summary>
 /// Чистая логика форматирования UI «Знамение Небес»: строки HUD-чипа, карточка омена,
 /// задания, печать дня, серия, товары лавки и причины недоступности покупки.
@@ -285,6 +325,24 @@ public static class RetentionPanelModel
         if (state == null) return "Нет данных";
         string reason;
         return state.CanRerollOmen(out reason) ? "Новое знамение выпадет детерминированно, 1 раз в день" : reason;
+    }
+
+    public static string FormatShopStatusMessage(RetentionShopStatusModel status, RetentionShopRowModel[] rows)
+    {
+        if (status != null && status.HasMessage) return status.Message;
+        if (rows != null)
+        {
+            for (int i = 0; i < rows.Length; i++)
+            {
+                if (rows[i] != null && !string.IsNullOrEmpty(rows[i].Reason)) return rows[i].Reason;
+            }
+        }
+        return string.Empty;
+    }
+
+    public static bool IsShopStatusSuccess(RetentionShopStatusModel status)
+    {
+        return status != null && status.Kind == RetentionShopStatusKind.Success;
     }
 
     public static RetentionShopRowModel[] BuildShopRows(RetentionState state, Inventory inventory,

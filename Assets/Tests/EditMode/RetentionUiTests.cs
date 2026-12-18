@@ -315,6 +315,69 @@ public class RetentionUiTests
     }
 
     [Test]
+    public void ShopStatus_KeepsActionResult_AndResetsOnReopenOrTabSwitch()
+    {
+        RetentionConfig config = MakeConfig();
+        var invHost = new GameObject("RetentionUiStatusInventory");
+        Inventory inventory = invHost.AddComponent<Inventory>();
+        try
+        {
+            RetentionState state = RetentionState.CreateNew(config, 4242, "2026-01-10");
+            state.Data.stones = 0;
+            RetentionShopRowModel[] rows = RetentionPanelModel.BuildShopRows(state, inventory);
+            Assert.That(rows, Is.Not.Empty);
+            string firstBlockedReason = RetentionPanelModel.FormatShopStatusMessage(null, rows);
+            Assert.That(firstBlockedReason, Does.Contain("Не хватает духовных камней"));
+
+            var status = new RetentionShopStatusModel();
+            Assert.That(status.HasMessage, Is.False);
+
+            status.SetPurchaseResult(true, null);
+            Assert.That(status.Kind, Is.EqualTo(RetentionShopStatusKind.Success));
+            Assert.That(RetentionPanelModel.FormatShopStatusMessage(status, rows),
+                Is.EqualTo(RetentionShopStatusModel.PurchaseSuccessMessage));
+            Assert.That(RetentionPanelModel.IsShopStatusSuccess(status), Is.True);
+
+            // Повторный Refresh сохраняет результат действия, пока статус не сброшен.
+            Assert.That(RetentionPanelModel.FormatShopStatusMessage(status, rows),
+                Is.EqualTo("Покупка совершена"));
+            status.Reset();
+            Assert.That(status.HasMessage, Is.False);
+            Assert.That(RetentionPanelModel.IsShopStatusSuccess(status), Is.False);
+            Assert.That(RetentionPanelModel.FormatShopStatusMessage(status, rows),
+                Is.EqualTo(firstBlockedReason));
+            Assert.That(RetentionPanelModel.FormatShopStatusMessage(status, rows),
+                Is.Not.EqualTo("Покупка совершена"),
+                "После открытия/смены вкладки/закрытия ложное «Покупка совершена» не остаётся.");
+
+            // Ошибка выбранного товара не подменяется причиной первой заблокированной строки.
+            status.SetPurchaseResult(false, "Лимит исчерпан");
+            Assert.That(status.Kind, Is.EqualTo(RetentionShopStatusKind.Error));
+            Assert.That(RetentionPanelModel.IsShopStatusSuccess(status), Is.False);
+            Assert.That(RetentionPanelModel.FormatShopStatusMessage(status, rows), Is.EqualTo("Лимит исчерпан"));
+            Assert.That(RetentionPanelModel.FormatShopStatusMessage(status, rows), Is.Not.EqualTo(firstBlockedReason));
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(invHost);
+            DestroyConfig(config);
+        }
+    }
+
+    [Test]
+    public void ResetCountdown_TicksByMinute_AndCapsAtMidnight()
+    {
+        Assert.That(RetentionPanelModel.FormatResetCountdown(new DateTime(2026, 1, 10, 12, 34, 0)),
+            Is.EqualTo("до 11:26"));
+        Assert.That(RetentionPanelModel.FormatResetCountdown(new DateTime(2026, 1, 10, 12, 34, 30)),
+            Is.EqualTo("до 11:25"));
+        Assert.That(RetentionPanelModel.FormatResetCountdown(new DateTime(2026, 1, 10, 23, 59, 59)),
+            Is.EqualTo("до 00:00"));
+        Assert.That(RetentionPanelModel.FormatResetCountdown(new DateTime(2026, 1, 11, 0, 0, 0)),
+            Is.EqualTo("до 23:59"));
+    }
+
+    [Test]
     public void RerollLabelsAndClockWarning_AreFormatted()
     {
         RetentionConfig config = MakeConfig();

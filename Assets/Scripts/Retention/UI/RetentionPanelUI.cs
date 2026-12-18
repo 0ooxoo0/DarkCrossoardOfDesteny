@@ -17,6 +17,7 @@ public class RetentionPanelUI : MonoBehaviour
     private const float WindowHeight = 650f;
     private const float ContentWidth = 932f;
     private const float ContentHeight = 480f;
+    private const float TimerRefreshIntervalSeconds = 1f;
 
     private sealed class TaskRowWidgets
     {
@@ -79,12 +80,15 @@ public class RetentionPanelUI : MonoBehaviour
     private TextMeshProUGUI shopStonesLabel;
     private TextMeshProUGUI shopStatusLabel;
     private readonly List<ShopRowWidgets> shopRows = new List<ShopRowWidgets>();
+    private readonly RetentionShopStatusModel shopStatus = new RetentionShopStatusModel();
 
     private TextMeshProUGUI weeklyLegendLabel;
     private readonly List<WeeklyRowWidgets> weeklyRows = new List<WeeklyRowWidgets>();
 
     private int currentTab;
     private bool built;
+    private float nextTimerRefreshTime;
+    private string lastTimerText = string.Empty;
 
     public bool IsOpen { get; private set; }
 
@@ -394,6 +398,7 @@ public class RetentionPanelUI : MonoBehaviour
     private void OnDestroy()
     {
         if (service != null) service.OnChanged -= HandleServiceChanged;
+        shopStatus.Reset();
         if (IsOpen)
         {
             IsOpen = false;
@@ -407,17 +412,28 @@ public class RetentionPanelUI : MonoBehaviour
         if (IsOpen) Refresh();
     }
 
+    private void Update()
+    {
+        if (!IsOpen) return;
+        if (Time.unscaledTime < nextTimerRefreshTime) return;
+
+        nextTimerRefreshTime = Time.unscaledTime + TimerRefreshIntervalSeconds;
+        RefreshTimerLabel(DateTime.Now);
+    }
+
     public void Open()
     {
         if (IsOpen) return;
 
         IsOpen = true;
+        shopStatus.Reset();
         gameObject.SetActive(true);
         transform.SetAsLastSibling();
         GameMenuController.Instance?.OpenPanel(gameObject);
         PauseCoordinator.Acquire(PauseOwner);
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
+        nextTimerRefreshTime = Time.unscaledTime + TimerRefreshIntervalSeconds;
         Refresh();
     }
 
@@ -426,6 +442,8 @@ public class RetentionPanelUI : MonoBehaviour
         if (!IsOpen) return;
 
         IsOpen = false;
+        shopStatus.Reset();
+        nextTimerRefreshTime = 0f;
         gameObject.SetActive(false);
         GameMenuController.Instance?.NotifyClosed(gameObject);
         PauseCoordinator.Release(PauseOwner);
@@ -433,6 +451,7 @@ public class RetentionPanelUI : MonoBehaviour
 
     public void SelectTab(int tabIndex)
     {
+        shopStatus.Reset();
         currentTab = Mathf.Clamp(tabIndex, 0, 2);
         if (IsOpen) Refresh();
     }
@@ -441,47 +460,38 @@ public class RetentionPanelUI : MonoBehaviour
     {
         if (service == null) return;
         service.TryClaimTask(index);
-        Refresh();
     }
 
     private void OnClaimSeal()
     {
         if (service == null) return;
         service.TryClaimSeal();
-        Refresh();
     }
 
     private void OnClaimAll()
     {
         if (service == null) return;
         service.TryClaimAllReady();
-        Refresh();
     }
 
     private void OnReroll()
     {
         if (service == null) return;
         service.TryRerollOmen();
-        Refresh();
     }
 
     private void OnClaimWeekly(int index)
     {
         if (service == null) return;
         service.TryClaimWeekly(index);
-        Refresh();
     }
 
     private void OnBuy(string entryId)
     {
-        if (service == null) return;
+        if (service == null || service.State == null) return;
         bool bought = service.TryBuy(entryId);
-        if (shopStatusLabel != null)
-        {
-            shopStatusLabel.text = bought ? "Покупка совершена" : service.LastActionReason;
-            shopStatusLabel.color = bought ? CultivationUIFactory.Success : CultivationUIFactory.Danger;
-        }
-        Refresh();
+        shopStatus.SetPurchaseResult(bought, service.LastActionReason);
+        ApplyShopStatus(RetentionPanelModel.BuildShopRows(service.State, service.Inventory));
     }
 
     public void Refresh()
@@ -541,8 +551,7 @@ public class RetentionPanelUI : MonoBehaviour
             omenDescriptionLabel.text = RetentionPanelModel.FormatOmenDescription(state);
         if (omenEffectLabel != null)
             omenEffectLabel.text = RetentionPanelModel.FormatOmenEffect(state);
-        if (omenTimerLabel != null)
-            omenTimerLabel.text = RetentionPanelModel.FormatResetCountdown(DateTime.Now);
+        RefreshTimerLabel(DateTime.Now);
         if (clockWarningLabel != null)
             clockWarningLabel.text = RetentionPanelModel.FormatClockWarning(state);
 
@@ -603,7 +612,6 @@ public class RetentionPanelUI : MonoBehaviour
             shopStonesLabel.text = RetentionPanelModel.FormatStonesLine(state);
 
         RetentionShopRowModel[] rows = RetentionPanelModel.BuildShopRows(state, service.Inventory);
-        string firstReason = string.Empty;
 
         for (int i = 0; i < shopRows.Count; i++)
         {
@@ -622,15 +630,26 @@ public class RetentionPanelUI : MonoBehaviour
             widgets.Limit.text = row.LimitText;
             widgets.BuyButton.interactable = row.CanBuy;
             if (widgets.BuyLabel != null) widgets.BuyLabel.text = row.ButtonLabel;
-
-            if (string.IsNullOrEmpty(firstReason) && !string.IsNullOrEmpty(row.Reason))
-                firstReason = row.Reason;
         }
 
-        if (shopStatusLabel != null && shopStatusLabel.text != "Покупка совершена")
-        {
-            shopStatusLabel.text = firstReason;
-            shopStatusLabel.color = CultivationUIFactory.Danger;
-        }
+        ApplyShopStatus(rows);
+    }
+
+    private void ApplyShopStatus(RetentionShopRowModel[] rows)
+    {
+        if (shopStatusLabel == null) return;
+        shopStatusLabel.text = RetentionPanelModel.FormatShopStatusMessage(shopStatus, rows);
+        shopStatusLabel.color = RetentionPanelModel.IsShopStatusSuccess(shopStatus)
+            ? CultivationUIFactory.Success
+            : CultivationUIFactory.Danger;
+    }
+
+    private void RefreshTimerLabel(DateTime now)
+    {
+        if (omenTimerLabel == null) return;
+        string text = RetentionPanelModel.FormatResetCountdown(now);
+        if (text == lastTimerText) return;
+        lastTimerText = text;
+        omenTimerLabel.text = text;
     }
 }

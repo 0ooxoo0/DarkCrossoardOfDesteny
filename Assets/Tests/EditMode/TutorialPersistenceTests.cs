@@ -142,4 +142,22 @@ public class TutorialPersistenceTests
         Assert.That(allText, Does.Not.Contain("если она подключена"));
         Assert.That(TutorialContent.CreateSteps()[0].ConfirmLabel, Is.EqualTo("Начать"));
     }
+
+    [Test]
+    public void Content_ExplainsRetentionLoop()
+    {
+        IReadOnlyList<TutorialStepDefinition> steps = TutorialContent.CreateSteps();
+        string allText = string.Empty;
+        for (int i = 0; i < steps.Count; i++)
+            allText += steps[i].Body + "\n" + steps[i].Objective + "\n";
+
+        Assert.That(allText, Does.Contain("Знамения"));
+        Assert.That(allText, Does.Contain("Знамение дня"));
+        Assert.That(allText, Does.Contain("духовные камни"));
+        Assert.That(allText, Does.Contain("Испытания Знамения"));
+        Assert.That(allText, Does.Contain("Печать дня"));
+        Assert.That(allText, Does.Contain("Лавка Скитальца Дао"));
+        Assert.That(allText, Does.Contain("Непрерывность Пути"));
+        Assert.That(allText, Does.Contain("20 духовных камней"));
+    }
 }
