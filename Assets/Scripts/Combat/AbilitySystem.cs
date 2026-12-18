@@ -648,31 +648,25 @@ public class AbilitySystem : MonoBehaviour
         if (ability != null &&
             (ability.delivery == AbilityDelivery.Arc || ability.delivery == AbilityDelivery.Zone))
         {
-            if (!AimResolver.TrySnapToGround(point, 30f, aimMask, caster, out point))
+            if (AimResolver.TrySnapToGround(point, 30f, aimMask, caster, out Vector3 groundPoint))
             {
-                // Над пропастью/в воздухе зона не должна висеть в небе:
-                // ставим её на высоту земли под кастером в той же точке XZ.
-                Vector3 casterGround = caster.position;
-                if (AimResolver.TrySnapToGround(caster.position + Vector3.up * 2f, 10f,
-                        aimMask, caster, out Vector3 ground))
+                point = groundPoint;
+
+                // Прижатие к земле могло увести точку дальше дальности каста:
+                // область не должна появляться за пределом magicRange.
+                Vector3 flat = point - caster.position;
+                flat.y = 0f;
+                if (flat.sqrMagnitude > range * range)
                 {
-                    casterGround = ground;
+                    Vector3 clamped = caster.position + flat.normalized * range;
+                    if (AimResolver.TrySnapToGround(clamped, 30f, aimMask, caster, out Vector3 clampedGround))
+                        point = clampedGround;
+                    else
+                        point = new Vector3(clamped.x, point.y, clamped.z);
                 }
-
-                point = new Vector3(point.x, casterGround.y, point.z);
             }
-
-            // Прижатие к земле могло увести точку дальше дальности каста:
-            // область не должна появляться за пределом magicRange.
-            Vector3 flat = point - caster.position;
-            flat.y = 0f;
-            if (flat.sqrMagnitude > range * range)
-            {
-                Vector3 clamped = caster.position + flat.normalized * range;
-                if (!AimResolver.TrySnapToGround(clamped, 30f, aimMask, caster, out clamped))
-                    clamped = new Vector3(clamped.x, caster.position.y, clamped.z);
-                point = clamped;
-            }
+            // Нет опоры под точкой (небо/пропасть) — не подменяем её землёй под
+            // кастером: оставляем точку на луче, а превью скроет кольцо зоны.
         }
 
         return point;

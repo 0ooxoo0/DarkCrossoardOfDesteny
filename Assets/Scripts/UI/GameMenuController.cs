@@ -260,6 +260,14 @@ public class GameMenuController : MonoBehaviour
         if (InputRemapManager.IsRebinding || InputRemapManager.EscapeConsumedThisFrame)
             return;
 
+        // Приоритет прицела магии: Esc в прицеле отменяет прицел и не открывает паузу.
+        MagicAimController magicAim = FindFirstObjectByType<MagicAimController>();
+        if (magicAim != null && magicAim.IsAiming)
+        {
+            magicAim.TryCancelAim();
+            return;
+        }
+
         CultivationUIRoot cultivationUi = CultivationUIRoot.Instance;
         if (cultivationUi != null && cultivationUi.MeditationScreen != null &&
             cultivationUi.MeditationScreen.IsOpen)

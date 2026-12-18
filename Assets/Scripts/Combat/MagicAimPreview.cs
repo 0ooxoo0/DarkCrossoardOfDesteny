@@ -105,23 +105,49 @@ public class MagicAimPreview : MonoBehaviour
         pathLine.gameObject.SetActive(showPath);
         if (showPath) DrawPath(spec, color, impact, impactTime);
 
-        ringLine.gameObject.SetActive(showRing);
+        // Кольцо наземной зоны рисуем только при честной опоре под точкой попадания:
+        // в небе/над пропастью зона отключается, путь и крестик остаются.
+        LayerMask groundMask = spec.ResolveCollisionLayers;
+        Vector3 groundPoint = impact;
+        bool hasGround = false;
+        float heightDelta = 0f;
         if (showRing)
         {
-            LayerMask groundMask = spec.ResolveCollisionLayers;
-            bool projectToGround = mode == MagicAimMode.GroundArea ||
-                                   IsNearGround(impact, groundMask);
-            DrawRing(impact, Mathf.Max(0.25f, spec.Radius), color, groundMask, projectToGround);
+            hasGround = AimResolver.TrySnapToGround(impact, RingGroundProbeHeight, groundMask,
+                transform.root, out groundPoint);
+            if (hasGround)
+            {
+                heightDelta = Mathf.Abs(groundPoint.y - impact.y);
+                if (mode == MagicAimMode.GroundArea)
+                    hasGround = HasGroundSupport(impact, Mathf.Max(0.25f, spec.Radius), groundMask, groundPoint);
+            }
         }
+
+        bool ringVisible = showRing && MagicAimPreviewPolicy.RingVisibility(mode, hasGround, heightDelta);
+        ringLine.gameObject.SetActive(ringVisible);
+        if (ringVisible)
+            DrawRing(impact, Mathf.Max(0.25f, spec.Radius), color, groundMask, true, groundPoint);
 
         UpdateLabel(ability, status, canCast, blocked, color);
     }
 
-    /// <summary>Кольцо на земле рисуем только если взрыв действительно у поверхности.</summary>
-    private bool IsNearGround(Vector3 point, LayerMask mask)
+    private const float RingGroundProbeHeight = 6f;
+
+    /// <summary>Под зоной GroundArea должна быть опора не только в центре, но и в радиусе.</summary>
+    private bool HasGroundSupport(Vector3 center, float radius, LayerMask mask, Vector3 centerGround)
     {
-        Vector3 ground = AimResolver.SnapToGround(point, 6f, mask, transform.root);
-        return Mathf.Abs(ground.y - point.y) <= 0.75f;
+        int support = 1;
+        for (int i = 0; i < 4; i++)
+        {
+            float angle = Mathf.PI * 0.5f * i;
+            Vector3 sample = center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (radius * 0.5f);
+            if (!AimResolver.TrySnapToGround(sample, RingGroundProbeHeight, mask, transform.root,
+                    out Vector3 snapped)) continue;
+            if (Mathf.Abs(snapped.y - centerGround.y) > 2f) continue;
+            support++;
+        }
+
+        return support >= 2;
     }
 
     private void EnsureBuilt()
@@ -328,14 +354,12 @@ public class MagicAimPreview : MonoBehaviour
     }
 
     private void DrawRing(Vector3 center, float radius, Color color, LayerMask groundMask,
-        bool projectToGround)
+        bool projectToGround, Vector3 groundPoint)
     {
         if (ringLine == null) return;
 
         ApplyLineColor(ringLine, color);
-        Vector3 flatCenter = projectToGround
-            ? AimResolver.SnapToGround(center, 6f, groundMask, transform.root)
-            : center;
+        Vector3 flatCenter = projectToGround ? groundPoint : center;
         flatCenter += Vector3.up * 0.03f;
 
         for (int i = 0; i < RingSamples; i++)
@@ -345,13 +369,19 @@ public class MagicAimPreview : MonoBehaviour
 
             if (projectToGround)
             {
-                Vector3 snapped = AimResolver.SnapToGround(point, 4f, groundMask, transform.root);
+                if (AimResolver.TrySnapToGround(point, 4f, groundMask, transform.root, out Vector3 snapped))
+                {
+                    // Не даём кольцу заползать на высокие стены: это уже не земля.
+                    if (Mathf.Abs(snapped.y - flatCenter.y) > 3f)
+                        snapped = new Vector3(snapped.x, flatCenter.y, snapped.z);
 
-                // Не даём кольцу заползать на высокие стены: это уже не земля.
-                if (Mathf.Abs(snapped.y - flatCenter.y) > 3f)
-                    snapped = new Vector3(snapped.x, flatCenter.y, snapped.z);
-
-                point = snapped;
+                    point = snapped;
+                }
+                else
+                {
+                    // Нет опоры под сегментом — не рисуем кольцо в воздухе.
+                    point = new Vector3(point.x, flatCenter.y, point.z);
+                }
             }
 
             ringPoints[i] = point + Vector3.up * 0.03f;
@@ -413,5 +443,30 @@ public class MagicAimPreview : MonoBehaviour
         if (ringLine != null) Destroy(ringLine.gameObject);
         if (lineMaterial != null) Destroy(lineMaterial);
         if (canvas != null) Destroy(canvas.gameObject);
+    }
+}
+
+/// <summary>
+/// Чистая политика видимости кольца прицела: кольцо рисуется только при наличии
+/// опоры; для Crosshair/Arc точка взрыва должна быть у земли (|ΔY| ≤ 0.9 м),
+/// для GroundArea достаточно найденной опоры в радиусе зоны.
+/// </summary>
+public static class MagicAimPreviewPolicy
+{
+    public const float NearGroundTolerance = 0.9f;
+
+    public static bool RingVisibility(MagicAimMode mode, bool hasGround, float heightDelta)
+    {
+        if (!hasGround) return false;
+        switch (mode)
+        {
+            case MagicAimMode.GroundArea:
+                return true;
+            case MagicAimMode.Crosshair:
+            case MagicAimMode.Arc:
+                return Mathf.Abs(heightDelta) <= NearGroundTolerance;
+            default:
+                return false;
+        }
     }
 }

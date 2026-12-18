@@ -30,6 +30,8 @@ public class MagicAimController : MonoBehaviour
 
     public bool IsAiming => aiming;
 
+    internal Key CancelKeyForTests => cancelKey;
+
     /// <summary>Для тестов камеры: переключает состояние прицела без ввода.</summary>
     internal void SetAimingForTests(bool value)
     {
@@ -43,8 +45,20 @@ public class MagicAimController : MonoBehaviour
 
     private void Awake()
     {
+        // InputSystem Key.Escape == 60; сырой 0/None в старых префабах чиним на Escape.
+        if (cancelKey == Key.None) cancelKey = Key.Escape;
         ResolveReferences();
         EnsurePreview();
+    }
+
+    /// <summary>
+    /// Отменяет прицел по Esc до открытия паузы. Возвращает true, если прицел был активен.
+    /// </summary>
+    public bool TryCancelAim()
+    {
+        if (!aiming) return false;
+        ExitAim();
+        return true;
     }
 
     private void OnEnable()
