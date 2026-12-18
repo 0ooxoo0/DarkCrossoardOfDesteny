@@ -99,6 +99,7 @@ namespace DarkCrossroad.Movement
 
         private bool _initialized;
         private bool _isPlayer;
+        private bool _isAnimal;
 
         private Vector3 _desiredDirection;
         private float _desiredSpeed;
@@ -208,6 +209,7 @@ namespace DarkCrossroad.Movement
 
             if (fitBodyToCollider) FitFromCollider();
             _isPlayer = gameObject.CompareTag("Player");
+            _isAnimal = GetComponent<AnimalAI>() != null;
             EnsureBody();
 
             _selfColliders = GetComponentsInChildren<Collider>(true);
@@ -807,6 +809,14 @@ namespace DarkCrossroad.Movement
 
         private void UpdateFarMode()
         {
+            // Животные без коллайдера всегда идут kinematic-путём по рельефу:
+            // динамика без опоры уронила бы их под землю.
+            if (_isAnimal)
+            {
+                if (!_farKinematic && snapToGround) SetFarKinematic(true);
+                return;
+            }
+
             if (!kinematicWhenFar || _isPlayer)
             {
                 if (_farKinematic) SetFarKinematic(false);
@@ -953,16 +963,31 @@ namespace DarkCrossroad.Movement
             _rb.mass = Mathf.Max(1f, mass);
             _rb.linearDamping = 0f;
             _rb.angularDamping = 0.05f;
-            _rb.useGravity = true;
-            _rb.isKinematic = false;
             _rb.constraints = RigidbodyConstraints.FreezeRotation;
             _rb.interpolation = RigidbodyInterpolation.Interpolate;
-            _rb.collisionDetectionMode = _isPlayer
-                ? CollisionDetectionMode.ContinuousDynamic
-                : CollisionDetectionMode.ContinuousSpeculative;
             _rb.maxDepenetrationVelocity = 5f;
             _rb.maxLinearVelocity = Mathf.Max(10f, maxSpeed * 1.5f);
             _rb.sleepThreshold = 0.01f;
+
+            if (_isAnimal)
+            {
+                // У животных нет коллайдера: динамическое тело без опоры провалилось бы
+                // сквозь рельеф. Ведём их kinematic-шагом по HeightField, как дальних существ.
+                _rb.isKinematic = true;
+                _rb.useGravity = false;
+                _rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
+                _farKinematic = true;
+                _grounded = true;
+                _lastGroundedTime = Time.time;
+            }
+            else
+            {
+                _rb.useGravity = true;
+                _rb.isKinematic = false;
+                _rb.collisionDetectionMode = _isPlayer
+                    ? CollisionDetectionMode.ContinuousDynamic
+                    : CollisionDetectionMode.ContinuousSpeculative;
+            }
 
             Collider[] colliders = GetComponentsInChildren<Collider>(true);
             bool hasSolid = false;
@@ -970,11 +995,15 @@ namespace DarkCrossroad.Movement
             {
                 Collider collider = colliders[i];
                 if (collider == null || collider.isTrigger) continue;
+                if (!collider.enabled || !collider.gameObject.activeInHierarchy) continue;
                 hasSolid = true;
                 break;
             }
 
-            if (!hasSolid)
+            // Животным коллайдер не нужен: они не должны быть твёрдым телом
+            // и блокировать игрока/камеру. Игроку и прочим юнитам без коллайдера
+            // капсула добавляется как раньше.
+            if (!hasSolid && !_isAnimal)
             {
                 CapsuleCollider created = gameObject.AddComponent<CapsuleCollider>();
                 created.direction = 1;

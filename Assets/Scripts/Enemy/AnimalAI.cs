@@ -46,6 +46,11 @@ public class AnimalAI : MonoBehaviour
 
         if (health == null) health = GetComponent<HarvestableObject>();
 
+        // Животное не должно иметь коллайдеров: они блокируют игрока и цепляют камеру.
+        // Убираем до добавления BaseMove, чтобы он не подхватил старую коробку
+        // как размер тела и не создал капсулу.
+        StripColliders();
+
         // Движение ведёт BaseMove: высота, склоны и статика — данные мира. Агент выключен,
         // иначе он перетягивал бы трансформ на навмеш и спорил с движением.
         mover = GetComponent<BaseMove>();
@@ -53,6 +58,19 @@ public class AnimalAI : MonoBehaviour
 
         NavMeshAgent legacyAgent = GetComponent<NavMeshAgent>();
         if (legacyAgent != null) legacyAgent.enabled = false;
+    }
+
+    private void StripColliders()
+    {
+        Collider[] colliders = GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < colliders.Length; i++)
+        {
+            Collider collider = colliders[i];
+            if (collider == null) continue;
+            collider.enabled = false;
+            if (Application.isPlaying) Destroy(collider);
+            else DestroyImmediate(collider);
+        }
     }
 
     private void OnEnable()
@@ -180,7 +198,9 @@ public class AnimalAI : MonoBehaviour
         if (mover != null) mover.Move(direction, step);
         else transform.position += direction * step;
 
-        transform.rotation = Quaternion.LookRotation(direction);
+        Quaternion facing = Quaternion.LookRotation(direction);
+        if (mover != null) mover.SetRotation(facing);
+        else transform.rotation = facing;
     }
 
     private void StopMoving()
