@@ -136,6 +136,96 @@ public class CameraOcclusionDissolveTests
         Assert.AreEqual("Custom/CameraOcclusionDissolve", right.sharedMaterial.shader.name);
     }
 
+    [Test]
+    public void GroundClamp_IgnoresVerticalWallBesidePlayer()
+    {
+        Material template = AssetDatabase.LoadAssetAtPath<Material>(TemplatePath);
+        Assert.IsNotNull(template);
+
+        GameObject target = Create("Target");
+        target.transform.position = Vector3.zero;
+
+        GameObject rig = Create("OcclusionRig");
+        rig.SetActive(false);
+
+        GameObject cameraObject = Create("Camera", rig.transform);
+        Camera camera = cameraObject.AddComponent<Camera>();
+        camera.transform.position = new Vector3(0f, 4f, 4f);
+        camera.transform.LookAt(target.transform.position);
+
+        // Вертикальная стена между целью и камерой на слое земли (Default).
+        GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        wall.name = "Wall";
+        wall.layer = 0;
+        wall.transform.position = new Vector3(0f, 2f, 1.5f);
+        wall.transform.localScale = new Vector3(3f, 6f, 0.5f);
+        created.Add(wall);
+
+        CameraOcclusionDissolve dissolve = rig.AddComponent<CameraOcclusionDissolve>();
+        SerializedObject serialized = new SerializedObject(dissolve);
+        serialized.FindProperty("target").objectReferenceValue = target.transform;
+        serialized.FindProperty("cameraTransform").objectReferenceValue = camera.transform;
+        serialized.FindProperty("templateMaterial").objectReferenceValue = template;
+        serialized.FindProperty("occluderMask").intValue = 1 << OccluderLayer;
+        serialized.FindProperty("groundMask").intValue = 1;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+
+        rig.SetActive(true);
+        Invoke(dissolve, "Awake");
+        Physics.SyncTransforms();
+
+        Vector3 before = camera.transform.position;
+        Invoke(dissolve, "ApplyGroundClamp", new Vector3(0f, 0.5f, 0f));
+
+        Assert.That(Vector3.Distance(before, camera.transform.position), Is.LessThan(0.01f),
+            "Вертикальная грань стены не должна считаться землёй и подтягивать камеру вниз.");
+    }
+
+    [Test]
+    public void GroundClamp_IgnoresColliderOverlappingAnchor()
+    {
+        Material template = AssetDatabase.LoadAssetAtPath<Material>(TemplatePath);
+        Assert.IsNotNull(template);
+
+        GameObject target = Create("Target");
+        target.transform.position = Vector3.zero;
+
+        GameObject rig = Create("OcclusionRig");
+        rig.SetActive(false);
+
+        GameObject cameraObject = Create("Camera", rig.transform);
+        Camera camera = cameraObject.AddComponent<Camera>();
+        camera.transform.position = new Vector3(0f, 4f, 4f);
+        camera.transform.LookAt(target.transform.position);
+
+        // Коллайдер, перекрывающий точку старта сферы: SphereCast вернёт distance = 0.
+        GameObject blocker = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        blocker.name = "Blocker";
+        blocker.layer = 0;
+        blocker.transform.position = new Vector3(0f, 0.5f, 0f);
+        blocker.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);
+        created.Add(blocker);
+
+        CameraOcclusionDissolve dissolve = rig.AddComponent<CameraOcclusionDissolve>();
+        SerializedObject serialized = new SerializedObject(dissolve);
+        serialized.FindProperty("target").objectReferenceValue = target.transform;
+        serialized.FindProperty("cameraTransform").objectReferenceValue = camera.transform;
+        serialized.FindProperty("templateMaterial").objectReferenceValue = template;
+        serialized.FindProperty("occluderMask").intValue = 1 << OccluderLayer;
+        serialized.FindProperty("groundMask").intValue = 1;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+
+        rig.SetActive(true);
+        Invoke(dissolve, "Awake");
+        Physics.SyncTransforms();
+
+        Vector3 before = camera.transform.position;
+        Invoke(dissolve, "ApplyGroundClamp", new Vector3(0f, 0.5f, 0f));
+
+        Assert.That(Vector3.Distance(before, camera.transform.position), Is.LessThan(0.01f),
+            "Перекрытие сферы на старте не должно прижимать камеру к точке игрока.");
+    }
+
     private GameObject Create(string name, Transform parent = null)
     {
         GameObject gameObject = new GameObject(name);
@@ -161,10 +251,10 @@ public class CameraOcclusionDissolveTests
         return field.GetValue(target);
     }
 
-    private static void Invoke(object target, string name)
+    private static void Invoke(object target, string name, params object[] arguments)
     {
         MethodInfo method = target.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.IsNotNull(method, "Не найден метод " + name);
-        method.Invoke(target, null);
+        method.Invoke(target, arguments);
     }
 }

@@ -171,7 +171,18 @@ public class CameraOcclusionDissolve : MonoBehaviour
             if (hit.collider == null) continue;
             if (IsChildOfTarget(hit.collider.transform)) continue;
 
+            // Нулевая дистанция — сфера стартует внутри коллайдера (дерево/камень
+            // рядом с игроком). Это не поверхность земли впереди, прижимать к ней
+            // камеру нельзя: иначе она рывком опускается и дрожит на каждом шаге.
+            if (hit.distance <= 0.001f) continue;
+
             bool isTerrain = hit.collider is TerrainCollider;
+
+            // Слои Default/CameraOccluder общие для земли, стволов, камней и стен.
+            // Опорой камеры считается только верхняя (обращённая вверх) поверхность:
+            // вертикальные грани препятствий не должны подтягивать камеру вниз.
+            if (!isTerrain && hit.normal.y < groundNormalThreshold) continue;
+
             if (!CameraOcclusionMath.IsGround(
                     isTerrain,
                     hit.collider.gameObject.layer,
