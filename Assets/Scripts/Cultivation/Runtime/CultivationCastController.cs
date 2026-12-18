@@ -132,7 +132,7 @@ public class CultivationCastController : MonoBehaviour
         cooldowns[index] = technique.Cooldown;
 
         if (meditation != null && meditation.IsMeditating)
-            meditation.Interrupt();
+            meditation.ExitMeditation();
 
         SpawnVfx(technique);
         ApplyDamage(technique);

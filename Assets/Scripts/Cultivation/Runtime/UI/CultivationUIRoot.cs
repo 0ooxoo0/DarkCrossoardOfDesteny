@@ -154,13 +154,17 @@ public class CultivationUIRoot : MonoBehaviour
                             (InputRemapManager.Instance == null && CultivationInput.Pressed(Key.C, KeyCode.C));
         if (panelPressed)
         {
-            if (Techniques != null && Techniques.IsOpen) Techniques.Close();
-            CultivationPanel.Toggle();
+            // Tab закрывает только верхнюю панель: дочерние оверлеи не должны
+            // оставаться открытыми, пока родитель закрыт и игра продолжается.
+            if (DaoTree != null && DaoTree.IsOpen) DaoTree.Close();
+            else if (Skills != null && Skills.IsOpen) Skills.Close();
+            else if (Techniques != null && Techniques.IsOpen) Techniques.Close();
+            else CultivationPanel.Toggle();
         }
 
-        if (CultivationInput.Pressed(InputActionIds.Meditation, Key.M, KeyCode.M) && !IsInputBlocked && meditation != null)
+        if (CultivationInput.Pressed(InputActionIds.Meditation, Key.B, KeyCode.B) && !IsInputBlocked && meditation != null)
         {
-            if (meditation.IsMeditating) meditation.ExitMeditation();
+            if (meditation.IsMeditating) meditation.RequestManualStop();
             else meditation.EnterMeditation();
         }
 

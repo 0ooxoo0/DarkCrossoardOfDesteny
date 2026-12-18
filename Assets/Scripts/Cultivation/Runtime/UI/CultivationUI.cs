@@ -22,7 +22,8 @@ public class CultivationUI : MonoBehaviour
     private SkillListUI skills;
     private DaoTreeUI tree;
     private UiManager uiManager;
-    private bool pausedByUs;
+
+    private const string PauseOwner = "CultivationUI";
 
     private TextMeshProUGUI realmLabel;
     private TextMeshProUGUI stageLabel;
@@ -355,6 +356,12 @@ public class CultivationUI : MonoBehaviour
     public void Close()
     {
         if (!IsOpen) return;
+
+        // Сначала закрываем дочерние оверлеи, чтобы не оставить их поверх игры.
+        if (tree != null && tree.IsOpen) tree.Close();
+        if (skills != null && skills.IsOpen) skills.Close();
+        if (techniqueList != null && techniqueList.IsOpen) techniqueList.Close();
+
         IsOpen = false;
         gameObject.SetActive(false);
         GameMenuController.Instance?.NotifyClosed(gameObject);
@@ -370,19 +377,12 @@ public class CultivationUI : MonoBehaviour
 
     private void PauseGame()
     {
-        if (Time.timeScale <= 0f) return;
-        Time.timeScale = 0f;
-        pausedByUs = true;
+        PauseCoordinator.Acquire(PauseOwner);
     }
 
     private void ResumeGame()
     {
-        if (!pausedByUs) return;
-        pausedByUs = false;
-
-        // Не снимаем паузу, если открыт другой UI (UiManager).
-        if (uiManager == null || !uiManager.IsOpen)
-            Time.timeScale = 1f;
+        PauseCoordinator.Release(PauseOwner);
     }
 
     private void Update()
@@ -514,7 +514,7 @@ public class CultivationUI : MonoBehaviour
 
         if (meditation.IsMeditating)
         {
-            meditation.ExitMeditation();
+            meditation.RequestManualStop();
             return;
         }
 

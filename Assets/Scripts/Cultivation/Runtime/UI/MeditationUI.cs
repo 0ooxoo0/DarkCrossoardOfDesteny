@@ -130,7 +130,7 @@ public class MeditationUI : MonoBehaviour
 
     private void StopMeditation()
     {
-        if (meditation != null) meditation.Interrupt();
+        if (meditation != null) meditation.RequestManualStop();
     }
 
     private void Update()

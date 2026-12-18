@@ -277,6 +277,25 @@ public class MeditationController : MonoBehaviour
         OnMeditationStopped?.Invoke();
     }
 
+    /// <summary>
+    /// Единая ручная остановка медитации (клавиша B, кнопки UI):
+    /// в безопасной зоне — мягкий выход, вне зоны — прерывание со штрафом.
+    /// </summary>
+    public void RequestManualStop()
+    {
+        if (!IsMeditating) return;
+
+        if (ManualStopAppliesPenalty(IsInSafeZone))
+            Interrupt(MeditationInterruptionReason.Manual);
+        else
+            ExitMeditation();
+    }
+
+    internal static bool ManualStopAppliesPenalty(bool isInSafeZone)
+    {
+        return !isInSafeZone;
+    }
+
     /// <summary>Прервать медитацию по урону (совместимость со старым API).</summary>
     public void Interrupt()
     {

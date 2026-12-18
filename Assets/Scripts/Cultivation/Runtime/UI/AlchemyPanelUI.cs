@@ -38,7 +38,8 @@ public class AlchemyPanelUI : MonoBehaviour
     private AlchemyRecipe selected;
     private bool atStation;
     private bool craftingInProgress;
-    private bool pausedByUs;
+
+    private const string PauseOwner = "AlchemyPanelUI";
 
     public bool IsOpen { get; private set; }
 
@@ -135,6 +136,7 @@ public class AlchemyPanelUI : MonoBehaviour
     private void OnDisable()
     {
         IsOpen = false;
+        PauseCoordinator.Release(PauseOwner);
     }
 
     /// <summary>Открывает окно у печи: все рецепты и бонус станции.</summary>
@@ -165,13 +167,7 @@ public class AlchemyPanelUI : MonoBehaviour
         selected = null;
         GameMenuController.Instance?.NotifyClosed(gameObject);
         gameObject.SetActive(false);
-
-        if (pausedByUs)
-        {
-            pausedByUs = false;
-            UiManager manager = FindFirstObjectByType<UiManager>();
-            if (manager == null || !manager.IsOpen) Time.timeScale = 1f;
-        }
+        PauseCoordinator.Release(PauseOwner);
     }
 
     /// <summary>Подсказка у печи. Пустая строка скрывает её.</summary>
@@ -190,9 +186,8 @@ public class AlchemyPanelUI : MonoBehaviour
         GameMenuController.Instance?.OpenPanel(gameObject);
         SetHint(string.Empty);
 
-        // Походный крафт у печи открывается без меню: мир нужно остановить.
-        pausedByUs = Time.timeScale > 0f;
-        if (pausedByUs) Time.timeScale = 0f;
+        // Панель держит паузу через общий координатор (не сбрасывает чужую паузу).
+        PauseCoordinator.Acquire(PauseOwner);
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         RebuildList(recipes);

@@ -278,7 +278,7 @@ public class MeditationScreenUI : MonoBehaviour
 
         if (meditation.IsMeditating)
         {
-            meditation.Interrupt();
+            meditation.RequestManualStop();
             return;
         }
 

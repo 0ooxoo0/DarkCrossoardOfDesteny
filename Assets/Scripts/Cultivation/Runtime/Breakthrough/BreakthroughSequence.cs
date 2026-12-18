@@ -77,7 +77,7 @@ public class BreakthroughSequence : MonoBehaviour
 
         var meditation = GetComponent<MeditationController>();
         if (meditation != null && meditation.IsMeditating)
-            meditation.Interrupt();
+            meditation.ExitMeditation();
 
         LastChance = cultivation.ComputeSuccessChance();
         Progress = 0f;

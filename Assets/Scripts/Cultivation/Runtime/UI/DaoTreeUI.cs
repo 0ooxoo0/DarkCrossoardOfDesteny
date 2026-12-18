@@ -26,7 +26,8 @@ public class DaoTreeUI : MonoBehaviour
 
     private DaoType selectedDao = DaoType.Sword;
     private float hintTimer;
-    private bool pausedByUs;
+
+    private const string PauseOwner = "DaoTreeUI";
 
     public bool IsOpen { get; private set; }
 
@@ -81,6 +82,7 @@ public class DaoTreeUI : MonoBehaviour
 
     private void OnDestroy()
     {
+        ResumeGame();
         Unsubscribe();
     }
 
@@ -142,14 +144,14 @@ public class DaoTreeUI : MonoBehaviour
         Rebuild();
     }
 
-    /// <summary>Открытие из панели культивации: паузу уже держит она.</summary>
+    /// <summary>Открытие из панели культивации: родитель держит паузу, владелец тоже регистрируется.</summary>
     public void OpenFromPanel()
     {
         IsOpen = true;
         gameObject.SetActive(true);
         GameMenuController.Instance?.OpenPanel(gameObject);
         transform.SetAsLastSibling();
-        pausedByUs = false;
+        PauseGame();
         Rebuild();
     }
 
@@ -177,16 +179,12 @@ public class DaoTreeUI : MonoBehaviour
 
     private void PauseGame()
     {
-        if (Time.timeScale <= 0f) return;
-        Time.timeScale = 0f;
-        pausedByUs = true;
+        PauseCoordinator.Acquire(PauseOwner);
     }
 
     private void ResumeGame()
     {
-        if (!pausedByUs) return;
-        pausedByUs = false;
-        Time.timeScale = 1f;
+        PauseCoordinator.Release(PauseOwner);
     }
 
     private void Update()

@@ -46,6 +46,21 @@ namespace DarkCrossroad.World
         private long _nativeMemoryMb;
         private long _managedMemoryMb;
 
+        // По умолчанию HUD скрыт и не перехватывает ввод; включается осознанно по F9.
+        private bool _visible;
+
+        public bool IsVisible => _visible;
+
+        public void SetVisible(bool visible)
+        {
+            _visible = visible;
+        }
+
+        public void ToggleVisibility()
+        {
+            _visible = !_visible;
+        }
+
         /// <summary>Снимок памяти за прошлое обновление: счётчики памяти в Update не аллоцируют.</summary>
         private void RefreshMemory()
         {
@@ -58,6 +73,9 @@ namespace DarkCrossroad.World
         /// <summary>Кэширует строки статистики раз в интервал обновления.</summary>
         private void Update()
         {
+            if (Input.GetKeyDown(KeyCode.F9)) ToggleVisibility();
+            if (!_visible) return;
+
             _frames++;
             _fpsTimer += Time.unscaledDeltaTime;
             if (_fpsTimer >= _refreshInterval)
@@ -212,6 +230,8 @@ namespace DarkCrossroad.World
         /// <summary>Рисует строки статистики и кнопки без аллокаций.</summary>
         private void OnGUI()
         {
+            if (!_visible) return;
+
             GUI.Label(new Rect(10f, 10f, 520f, 260f), _cachedText);
 
             if (_bootstrap != null && GUI.Button(new Rect(10f, 280f, 140f, 24f), "Regenerate"))

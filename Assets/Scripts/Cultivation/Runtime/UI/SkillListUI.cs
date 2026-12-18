@@ -31,7 +31,8 @@ public class SkillListUI : MonoBehaviour
     private Image[] tabBackgrounds;
 
     private int tabIndex;
-    private bool pausedByUs;
+
+    private const string PauseOwner = "SkillListUI";
 
     public bool IsOpen { get; private set; }
 
@@ -97,6 +98,7 @@ public class SkillListUI : MonoBehaviour
 
     private void OnDestroy()
     {
+        ResumeGame();
         Unsubscribe();
     }
 
@@ -273,31 +275,26 @@ public class SkillListUI : MonoBehaviour
         ResumeGame();
     }
 
-    /// <summary>Открытие из панели культивации: паузу уже держит она — не перезаписываем её.</summary>
+    /// <summary>Открытие из панели культивации: родитель держит паузу, владелец тоже регистрируется.</summary>
     public void OpenFromPanel()
     {
         IsOpen = true;
         gameObject.SetActive(true);
         GameMenuController.Instance?.OpenPanel(gameObject);
         transform.SetAsLastSibling();
-        pausedByUs = false;
+        PauseGame();
         Rebuild();
         ResetScrollToTop();
     }
 
-    /// <summary>Ставит паузу, как CultivationUI: иначе можно умереть в открытом меню.</summary>
     private void PauseGame()
     {
-        if (Time.timeScale <= 0f) return;
-        Time.timeScale = 0f;
-        pausedByUs = true;
+        PauseCoordinator.Acquire(PauseOwner);
     }
 
     private void ResumeGame()
     {
-        if (!pausedByUs) return;
-        pausedByUs = false;
-        Time.timeScale = 1f;
+        PauseCoordinator.Release(PauseOwner);
     }
 
     public void Toggle()
