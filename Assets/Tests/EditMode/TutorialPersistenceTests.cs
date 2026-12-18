@@ -156,7 +156,7 @@ public class TutorialPersistenceTests
         Assert.That(allText, Does.Contain("духовные камни"));
         Assert.That(allText, Does.Contain("Испытания Знамения"));
         Assert.That(allText, Does.Contain("Печать дня"));
-        Assert.That(allText, Does.Contain("Лавка Скитальца Дао"));
+        Assert.That(allText, Does.Contain("Лавке Скитальца Дао"));
         Assert.That(allText, Does.Contain("Непрерывность Пути"));
         Assert.That(allText, Does.Contain("20 духовных камней"));
     }
