@@ -39,6 +39,20 @@ namespace DarkCrossroad.World
         /// </summary>
         public void Place(Vector3 basePosition, float radius, float height)
         {
+            // Низ призмы — на земле, поэтому центр поднимается на половину высоты.
+            // Поворот ствола не важен: квадрат в плане одинаков со всех сторон.
+            PlaceBox(basePosition + Vector3.up * (height * 0.5f), Quaternion.identity,
+                new Vector3(radius * 2f, height, radius * 2f));
+        }
+
+        /// <summary>
+        /// Ставит коллайдер по готовым мировым центру, повороту и размеру: так камень
+        /// получает коробку по фактическим габаритам модели, включая смещение и поворот.
+        /// </summary>
+        public void PlaceBox(Vector3 worldCenter, Quaternion rotation, Vector3 size)
+        {
+            if (size.x <= 0f || size.y <= 0f || size.z <= 0f) return;
+
             BoxCollider collider;
             if (_active < _pool.Count)
             {
@@ -52,12 +66,9 @@ namespace DarkCrossroad.World
                 _pool.Add(collider);
             }
 
-            // Низ призмы — на земле, поэтому центр поднимается на половину высоты.
-            // Поворот ствола не важен: квадрат в плане одинаков со всех сторон.
-            collider.transform.SetPositionAndRotation(
-                basePosition + Vector3.up * (height * 0.5f), Quaternion.identity);
+            collider.transform.SetPositionAndRotation(worldCenter, rotation);
             collider.center = Vector3.zero;
-            collider.size = new Vector3(radius * 2f, height, radius * 2f);
+            collider.size = size;
             if (!collider.gameObject.activeSelf) collider.gameObject.SetActive(true);
             _active++;
         }

@@ -33,6 +33,7 @@ namespace DarkCrossroad.World
         private readonly List<ChunkCoord> _releaseBuffer = new List<ChunkCoord>();
         private readonly List<GameObject> _prefabObjects = new List<GameObject>();
         private readonly List<VegetationKind> _prefabKinds = new List<VegetationKind>();
+        private readonly List<Bounds> _prefabBounds = new List<Bounds>();
 
         /// <summary>Координаты чанков с включённым рендером; набор принадлежит ChunkManager.</summary>
         private HashSet<ChunkCoord> _visibleChunks;
@@ -733,16 +734,35 @@ namespace DarkCrossroad.World
                         InstanceData instance = chunk.Instances[i];
                         int prefabIndex = instance.PrefabIndex;
                         if (prefabIndex < 0 || prefabIndex >= _prefabs.Length) continue;
-                        if (_prefabKinds[prefabIndex] != VegetationKind.Tree) continue;
+
+                        VegetationKind kind = _prefabKinds[prefabIndex];
+                        if (kind != VegetationKind.Tree && kind != VegetationKind.Rock) continue;
+
+                        var position = new Vector3(origin.x + instance.Position.x, instance.Position.y, origin.z + instance.Position.z);
+                        if ((position - focus).sqrMagnitude > sqrRadius) continue;
+
+                        if (kind == VegetationKind.Rock)
+                        {
+                            // Камни рисуются инстансами и не имеют GameObject, поэтому без
+                            // физической коробки персонаж проходит сквозь них. Берём габариты
+                            // префаба: они совпадают с видимой моделью и учитывают масштаб с поворотом.
+                            if (prefabIndex >= _prefabBounds.Count) continue;
+                            Bounds local = _prefabBounds[prefabIndex];
+                            if (local.size.sqrMagnitude <= 1e-6f) continue;
+
+                            Vector3 scale = new Vector3(instance.Scale.x, instance.Scale.y, instance.Scale.z);
+                            Vector3 size = Vector3.Scale(local.size, scale);
+                            Quaternion rotation = ToQuaternion(instance.Rotation);
+                            Vector3 worldCenter = position + rotation * Vector3.Scale(local.center, scale);
+                            _colliders.PlaceBox(worldCenter, rotation, size);
+                            continue;
+                        }
 
                         // Радиус ствола, а не габарит кроны: иначе вокруг дерева появляется
                         // невидимая стена шириной в несколько метров.
                         float trunkRadius = _prefabs[prefabIndex].ObstacleRadius;
                         float trunkHeight = _prefabs[prefabIndex].ObstacleHeight;
                         if (trunkRadius <= 0f || trunkHeight <= 0.1f) continue;
-
-                        var position = new Vector3(origin.x + instance.Position.x, instance.Position.y, origin.z + instance.Position.z);
-                        if ((position - focus).sqrMagnitude > sqrRadius) continue;
 
                         float horizontalScale = Mathf.Max(instance.Scale.x, instance.Scale.z);
                         _colliders.Place(position, trunkRadius * horizontalScale, trunkHeight * instance.Scale.y);
@@ -925,7 +945,54 @@ namespace DarkCrossroad.World
                 // структура уходит в NativeArray, и ссылочное поле сделало бы её не blittable.
                 _prefabObjects.Add(prefab.Prefab);
                 _prefabKinds.Add(prefab.Kind);
+                _prefabBounds.Add(MeasurePrefabBounds(prefab.Prefab));
             }
+        }
+
+        /// <summary>
+        /// Локальные габариты префаба относительно его корня: по ним ставится коробка камня.
+        /// Пустые рендереры дают нулевой размер, такой префаб не получает коллайдер.
+        /// </summary>
+        internal static Bounds MeasurePrefabBounds(GameObject prefab)
+        {
+            if (prefab == null) return default;
+
+            Renderer[] renderers = prefab.GetComponentsInChildren<Renderer>(true);
+            Transform root = prefab.transform;
+            bool hasBounds = false;
+            Bounds result = default;
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null) continue;
+
+                Bounds world = renderer.bounds;
+                if (world.size.sqrMagnitude <= 1e-6f) continue;
+
+                Vector3 min = world.min;
+                Vector3 max = world.max;
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    var point = new Vector3(
+                        (corner & 1) == 0 ? min.x : max.x,
+                        (corner & 2) == 0 ? min.y : max.y,
+                        (corner & 4) == 0 ? min.z : max.z);
+                    Vector3 local = root.InverseTransformPoint(point);
+
+                    if (!hasBounds)
+                    {
+                        result = new Bounds(local, Vector3.zero);
+                        hasBounds = true;
+                    }
+                    else
+                    {
+                        result.Encapsulate(local);
+                    }
+                }
+            }
+
+            return hasBounds ? result : default;
         }
 
         /// <summary>

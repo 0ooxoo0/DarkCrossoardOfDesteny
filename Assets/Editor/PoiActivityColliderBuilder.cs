@@ -57,6 +57,7 @@ public static class PoiActivityColliderBuilder
     private static readonly string[] SkipTokens =
     {
         "Cloud", "BackgroundHill", "Plant_", "Grass", "Fern", "Vine", "Moss",
+        // Tree_ обрабатывается отдельно: ствол получает капсулу, крона не блокирует.
         "Grunge", "Shoreline", "Tree_", "Noose", "Gallows", "Body_", "Bone_",
         "Skull_", "Candle_", "Lantern", "Lamp_Hanging", "Papers", "Book",
         "Meat_Bucket", "Animal_Dead", "Rubble", "Boarded", "Flag", "Helmet",
@@ -248,6 +249,11 @@ public static class PoiActivityColliderBuilder
                 AddCollidersFor(filter, root.transform.position.y);
             }
 
+            // 3b. Деревья на активности: коллайдер по стволу, а не по кроне.
+            // Раньше все Tree_ меши пропускались как декор, и сквозь стволы
+            // на кладбище можно было проходить насквозь.
+            significant += AddMissingTreeTrunkColliders(root);
+
             // 4. Страховка: слой у всех коллайдеров.
             foreach (var collider in root.GetComponentsInChildren<Collider>(true))
             {
@@ -352,6 +358,120 @@ public static class PoiActivityColliderBuilder
         var sphere = collider as SphereCollider;
         if (sphere != null) return sphere.radius <= 0.02f;
         return false;
+    }
+
+    /// <summary>
+    /// Добавляет недостающие коллайдеры стволов деревьям активности (меши Tree_*).
+    /// Возвращает число добавленных коллайдеров. Идемпотентно: узлы с готовым
+    /// коллайдером пропускаются.
+    /// </summary>
+    public static int AddMissingTreeTrunkColliders(GameObject root)
+    {
+        if (root == null) return 0;
+
+        int added = 0;
+        var filters = root.GetComponentsInChildren<MeshFilter>(true);
+        for (int i = 0; i < filters.Length; i++)
+        {
+            var filter = filters[i];
+            if (filter == null || filter.sharedMesh == null) continue;
+            if (!IsTreeMeshName(filter.sharedMesh.name)) continue;
+            if (!filter.gameObject.activeInHierarchy) continue;
+            if (filter.GetComponents<Collider>().Length > 0) continue;
+
+            AddTreeTrunkCollider(filter);
+            added++;
+        }
+
+        return added;
+    }
+
+    private static bool IsTreeMeshName(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
+        return name.IndexOf("Tree_", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    /// <summary>
+    /// Ствол дерева: вертикальная капсула по нижней части меша (без крон и ветвей).
+    /// Низкие поваленные стволы/коряги получают коробку по габаритам меша.
+    /// </summary>
+    private static void AddTreeTrunkCollider(MeshFilter filter)
+    {
+        var go = filter.gameObject;
+        var mesh = filter.sharedMesh;
+        Bounds bounds = mesh.bounds;
+
+        // Низкий ствол/коряга: коробка по габаритам точнее капсулы.
+        if (bounds.size.y <= 2f)
+        {
+            AddBox(go, bounds);
+            go.layer = ActivityLayer;
+            return;
+        }
+
+        var snapshot = Snapshot(mesh);
+        if (snapshot == null || !snapshot.Valid || snapshot.Vertices == null || snapshot.Vertices.Length == 0)
+        {
+            AddTreeFallbackCapsule(go, bounds);
+            go.layer = ActivityLayer;
+            return;
+        }
+
+        float minY = float.MaxValue;
+        float maxY = float.MinValue;
+        for (int i = 0; i < snapshot.Vertices.Length; i++)
+        {
+            float y = snapshot.Vertices[i].y;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+
+        float height = maxY - minY;
+        float bandTop = minY + height * 0.10f;
+        float minX = float.MaxValue, maxX = float.MinValue;
+        float minZ = float.MaxValue, maxZ = float.MinValue;
+        int count = 0;
+        for (int i = 0; i < snapshot.Vertices.Length; i++)
+        {
+            Vector3 v = snapshot.Vertices[i];
+            if (v.y > bandTop) continue;
+            count++;
+            if (v.x < minX) minX = v.x;
+            if (v.x > maxX) maxX = v.x;
+            if (v.z < minZ) minZ = v.z;
+            if (v.z > maxZ) maxZ = v.z;
+        }
+
+        if (count < 3)
+        {
+            AddTreeFallbackCapsule(go, bounds);
+            go.layer = ActivityLayer;
+            return;
+        }
+
+        float radius = Mathf.Max((maxX - minX) * 0.5f, (maxZ - minZ) * 0.5f) * 0.9f;
+        radius = Mathf.Max(0.15f, radius);
+        var capsule = go.AddComponent<CapsuleCollider>();
+        capsule.direction = 1;
+        capsule.center = new Vector3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f);
+        capsule.radius = radius;
+        capsule.height = Mathf.Max(height, radius * 2f);
+        capsule.isTrigger = false;
+        capsule.enabled = true;
+        go.layer = ActivityLayer;
+    }
+
+    private static void AddTreeFallbackCapsule(GameObject go, Bounds bounds)
+    {
+        float radius = Mathf.Max(0.15f, Mathf.Min(bounds.extents.x, bounds.extents.z));
+        var capsule = go.AddComponent<CapsuleCollider>();
+        capsule.direction = 1;
+        capsule.center = bounds.center;
+        capsule.radius = radius;
+        capsule.height = Mathf.Max(bounds.size.y, radius * 2f);
+        capsule.isTrigger = false;
+        capsule.enabled = true;
     }
 
     private static bool IsSignificant(Mesh mesh, Transform transform, Renderer renderer)

@@ -45,6 +45,24 @@ public class VegetationObstacleHeightTests
     }
 
     [Test]
+    public void MeasurePrefabBounds_UsesModelBoundsForRockCollider()
+    {
+        _root = new GameObject("Rock");
+        GameObject rock = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        rock.transform.SetParent(_root.transform, false);
+        rock.transform.localPosition = new Vector3(0.5f, 0.6f, 0f);
+        rock.transform.localScale = new Vector3(2f, 1.2f, 1f);
+
+        Bounds bounds = VegetationSpawner.MeasurePrefabBounds(_root);
+
+        Assert.That(bounds.size.x, Is.EqualTo(2f).Within(0.01f));
+        Assert.That(bounds.size.y, Is.EqualTo(1.2f).Within(0.01f));
+        Assert.That(bounds.size.z, Is.EqualTo(1f).Within(0.01f));
+        Assert.That(bounds.center.x, Is.EqualTo(0.5f).Within(0.01f),
+            "Смещение модели от корня должно учитываться коллайдером.");
+    }
+
+    [Test]
     public void TreeTop_OnTerrain_BecomesSupportAndBlocksBody()
     {
         // Подошва на рельефе 5 м, высота модели 5 м: верх 10 м.
