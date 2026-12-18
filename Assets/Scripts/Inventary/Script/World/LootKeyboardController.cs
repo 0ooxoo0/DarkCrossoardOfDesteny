@@ -32,6 +32,7 @@ public class LootKeyboardController : MonoBehaviour
 
     private readonly List<WorldLootContainer> candidates = new List<WorldLootContainer>();
     private WorldLootContainer selected;
+    private OutlineTarget currentOutline;
     private int selectedIndex = -1;
     private float lastMouseActivityTime = float.NegativeInfinity;
     private float lostSelectionTime = float.NegativeInfinity;
@@ -43,6 +44,12 @@ public class LootKeyboardController : MonoBehaviour
 
     /// <summary>Выбранный контейнер или null.</summary>
     public WorldLootContainer Selected => selected;
+
+    /// <summary>Владеет ли клавиатурный подбор этим контуром (чтобы мышь не погасила его).</summary>
+    public bool OwnsOutline(OutlineTarget outline)
+    {
+        return outline != null && currentOutline == outline;
+    }
 
     /// <summary>Связывает клавиатурный подбор с областью обзора, панелью и контроллерами.</summary>
     public void Configure(LootViewArea targetViewArea, LootPanelUI targetPanel,
@@ -60,6 +67,11 @@ public class LootKeyboardController : MonoBehaviour
     {
         if (pickupController == null) pickupController = GetComponent<LootPickupController>();
         if (playerController == null) playerController = GetComponent<PlayerController>();
+    }
+
+    private void OnDisable()
+    {
+        SetOutline(null);
     }
 
     private void Update()
@@ -199,6 +211,7 @@ public class LootKeyboardController : MonoBehaviour
     {
         selected = container;
         candidates.Clear();
+        SetOutline(container);
 
         if (viewArea != null && viewArea.Visible != null)
             candidates.AddRange(viewArea.Visible);
@@ -224,9 +237,25 @@ public class LootKeyboardController : MonoBehaviour
         selectedIndex = -1;
         candidates.Clear();
         lostSelectionTime = float.NegativeInfinity;
+        SetOutline(null);
 
         if (playerController != null) playerController.SuppressArrowMove = false;
         if (panel != null && panel.IsVisible) panel.Hide();
+    }
+
+    /// <summary>Золотой контур на выбранном клавиатурой контейнере (том же, что и в панели подбора).</summary>
+    private void SetOutline(WorldLootContainer container)
+    {
+        if (currentOutline != null)
+        {
+            currentOutline.Show(false);
+            currentOutline = null;
+        }
+
+        if (container == null) return;
+
+        currentOutline = container.GetComponent<OutlineTarget>();
+        if (currentOutline != null) currentOutline.Show(true);
     }
 
     private static bool MovePressed()

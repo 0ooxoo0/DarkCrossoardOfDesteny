@@ -27,6 +27,8 @@ public static partial class BookSetup
     private const string CoverMaterialPath = MaterialsFolder + "/Book_Cover.mat";
     private const string PagesMaterialPath = MaterialsFolder + "/Book_Pages.mat";
     private const string ClaspMaterialPath = MaterialsFolder + "/Book_Clasp.mat";
+    private const string SharedOutlineMaterialPath = "Assets/Scripts/Inventary/Materials/OutlineMaterial.mat";
+    private const string FallbackOutlineMaterialPath = MaterialsFolder + "/Book_Outline.mat";
     private const int ItemDataVersion = 1;
     private const int IconSize = 128;
 
@@ -56,6 +58,7 @@ public static partial class BookSetup
             new Color(0.86f, 0.80f, 0.67f, 1f), 0f, 0.10f);
         Material claspMaterial = CreateOrUpdateMaterial(ClaspMaterialPath,
             new Color(0.72f, 0.56f, 0.30f, 1f), 0.65f, 0.52f);
+        Material outlineMaterial = ResolveOutlineMaterial();
 
         var entries = new List<BookCatalogEntry>();
         GameObject basePrefab = null;
@@ -68,10 +71,10 @@ public static partial class BookSetup
             ItemData item = CreateOrUpdateItem(spec, icon);
             entries.Add(new BookCatalogEntry { book = book, item = item });
 
-            CreateBookPrefab("Book_" + spec.Slug, book, item, coverMaterial, pagesMaterial, claspMaterial);
+            CreateBookPrefab("Book_" + spec.Slug, book, item, coverMaterial, pagesMaterial, claspMaterial, outlineMaterial);
 
             if (i == 0)
-                basePrefab = CreateBookPrefab("Book_Cube", book, item, coverMaterial, pagesMaterial, claspMaterial);
+                basePrefab = CreateBookPrefab("Book_Cube", book, item, coverMaterial, pagesMaterial, claspMaterial, outlineMaterial);
         }
 
         SaveBookCatalog(entries);
@@ -220,10 +223,40 @@ public static partial class BookSetup
         return material;
     }
 
+    private static Material ResolveOutlineMaterial()
+    {
+        Material shared = AssetDatabase.LoadAssetAtPath<Material>(SharedOutlineMaterialPath);
+        if (shared != null) return shared;
+
+        Shader shader = Shader.Find("Inventory/Outline");
+        if (shader == null)
+        {
+            Debug.LogWarning("[BookSetup] Не найден шейдер Inventory/Outline — книги будут без контура подсветки.");
+            return null;
+        }
+
+        EnsureFolder(MaterialsFolder);
+        Material fallback = AssetDatabase.LoadAssetAtPath<Material>(FallbackOutlineMaterialPath);
+        if (fallback == null)
+        {
+            fallback = new Material(shader);
+            AssetDatabase.CreateAsset(fallback, FallbackOutlineMaterialPath);
+        }
+        else
+        {
+            fallback.shader = shader;
+        }
+
+        fallback.SetColor("_OutlineColor", new Color(1f, 0.82f, 0.3f, 1f));
+        fallback.SetFloat("_OutlineWidth", 0.06f);
+        EditorUtility.SetDirty(fallback);
+        return fallback;
+    }
+
     // ---------------------------------------------------------------- Префабы
 
     private static GameObject CreateBookPrefab(string prefabName, BookDefinition book, ItemData item,
-        Material coverMaterial, Material pagesMaterial, Material claspMaterial)
+        Material coverMaterial, Material pagesMaterial, Material claspMaterial, Material outlineMaterial)
     {
         string path = PrefabsFolder + "/" + prefabName + ".prefab";
 
@@ -242,6 +275,7 @@ public static partial class BookSetup
             box.isTrigger = false;
 
             BookPickup pickup = root.AddComponent<BookPickup>();
+            OutlineTarget outlineTarget = root.AddComponent<OutlineTarget>();
 
             // Кубическая книга из примитивов: обложка сверху/снизу, корешок, блок страниц и застёжка.
             GameObject coverTop = CreateCube("Cover Top", root.transform, preview, coverMaterial,
@@ -265,6 +299,11 @@ public static partial class BookSetup
             SetBool(serialized, "openReaderAfterPickup", true);
             SetString(serialized, "coverColorProperty", "_BaseColor");
             serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            // Контур подсветки: тот же Inventory/Outline, что у контейнеров лута.
+            var outlineSerialized = new SerializedObject(outlineTarget);
+            SetObject(outlineSerialized, "outlineMaterial", outlineMaterial);
+            outlineSerialized.ApplyModifiedPropertiesWithoutUndo();
 
             GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, path);
             if (saved == null)

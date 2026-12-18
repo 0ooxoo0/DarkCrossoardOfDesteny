@@ -456,6 +456,7 @@ GameObject:
   - component: {fileID: 3148423053344422443}
   - component: {fileID: 5146381967936704065}
   - component: {fileID: 3879340077759673420}
+  - component: {fileID: 1713212484129761131}
   m_Layer: 0
   m_Name: Book_FoxAndImmortal
   m_TagString: Untagged
@@ -524,3 +525,16 @@ MonoBehaviour:
   openReaderAfterPickup: 1
   coverRenderer: {fileID: 8779166747502132598}
   coverColorProperty: _BaseColor
+--- !u!114 &1713212484129761131
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9018307175878487849}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f19d804312dbb61af5e4fa3a361d6378, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DarkCrossroad.Runtime::OutlineTarget
+  outlineMaterial: {fileID: 2100000, guid: eb01a7887456f4443a3771eef3d841d2, type: 2}

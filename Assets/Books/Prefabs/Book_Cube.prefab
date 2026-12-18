@@ -456,6 +456,7 @@ GameObject:
   - component: {fileID: 7615320779843383241}
   - component: {fileID: 1472656568462688899}
   - component: {fileID: 2741752860805006300}
+  - component: {fileID: 5333620389501496864}
   m_Layer: 0
   m_Name: Book_Cube
   m_TagString: Untagged
@@ -524,3 +525,16 @@ MonoBehaviour:
   openReaderAfterPickup: 1
   coverRenderer: {fileID: 7898846204062201911}
   coverColorProperty: _BaseColor
+--- !u!114 &5333620389501496864
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7824638136011881722}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f19d804312dbb61af5e4fa3a361d6378, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DarkCrossroad.Runtime::OutlineTarget
+  outlineMaterial: {fileID: 2100000, guid: eb01a7887456f4443a3771eef3d841d2, type: 2}

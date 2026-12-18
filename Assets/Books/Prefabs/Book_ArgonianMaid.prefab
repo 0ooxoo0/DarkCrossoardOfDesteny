@@ -367,6 +367,7 @@ GameObject:
   - component: {fileID: 910402859779770489}
   - component: {fileID: 4536495954958218742}
   - component: {fileID: 4561752329448120707}
+  - component: {fileID: 1682160797858094630}
   m_Layer: 0
   m_Name: Book_ArgonianMaid
   m_TagString: Untagged
@@ -435,6 +436,19 @@ MonoBehaviour:
   openReaderAfterPickup: 1
   coverRenderer: {fileID: 8726805314048617855}
   coverColorProperty: _BaseColor
+--- !u!114 &1682160797858094630
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5419185213570320545}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f19d804312dbb61af5e4fa3a361d6378, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DarkCrossroad.Runtime::OutlineTarget
+  outlineMaterial: {fileID: 2100000, guid: eb01a7887456f4443a3771eef3d841d2, type: 2}
 --- !u!1 &8349009168155323814
 GameObject:
   m_ObjectHideFlags: 0

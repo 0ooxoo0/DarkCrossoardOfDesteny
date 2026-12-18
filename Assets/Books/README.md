@@ -40,6 +40,18 @@
 зарегистрирована в общем стеке `Esc` (`GameMenuController`). Повторное открытие книги показывает
 на титуле отметку **«ПРОЧИТАНО»** (хранится в `PlayerPrefs` через `BookReadTracker`).
 
+## Подсветка целей взаимодействия
+
+Книга, которая сейчас доступна для подбора (та же, что названа в подсказке `[E]`), получает
+золотой контур — `OutlineTarget` с материалом `Assets/Scripts/Inventary/Materials/OutlineMaterial.mat`.
+Контур загорается при входе в радиус `Pickup Range`, переключается на более близкую книгу и
+гаснет, когда игрок отошёл, открыл читалку/меню или подобрал книгу.
+
+Контейнеры лута используют тот же контур: при наведении мыши его включает `LootPointerController`,
+а при выборе без мыши (клавиатурой) — `LootKeyboardController` на выбранном контейнере.
+Одновременно горит только одна цель подбора: при переходе на клавиатурный выбор мышь отдаёт
+контур, а при движении мыши — наоборот.
+
 ## Что где лежит
 
 | Путь | Назначение |
@@ -48,7 +60,7 @@
 | `Assets/Scripts/Books/BookDefinition.cs` | ScriptableObject книги: титул, аннотация, цвет обложки, страницы |
 | `Assets/Scripts/Books/BookCatalog.cs` | Каталог соответствий «книга ↔ предмет инвентаря» |
 | `Assets/Scripts/Books/BookReadTracker.cs` | Отметки прочитанных книг в `PlayerPrefs` |
-| `Assets/Scripts/Books/BookPickup.cs` | Куб книги в мире: радиус, подбор в `Inventory`, покраска обложки |
+| `Assets/Scripts/Books/BookPickup.cs` | Куб книги в мире: радиус, подбор в `Inventory`, покраска обложки, включение контура |
 | `Assets/Scripts/Books/BookRuntimeBootstrap.cs` | Автозапуск: подсказка у ближайшей книги, подбор, чтение из инвентаря |
 | `Assets/Scripts/Books/BookReaderUI.cs` | Рантайм-читалка: разворот, пергамент, листание, пауза, стек `Esc` |
 | `Assets/Scripts/Books/BookWorldHintUI.cs` | Нижняя подсказка «[E] Прочитать „…“» и уведомления |
@@ -60,7 +72,9 @@
 | `Assets/Books/Materials/`, `Assets/Books/Prefabs/` | Материалы и префабы-кубы книг |
 | `Assets/Resources/Books/BookCatalog.asset` | Каталог книг, загружается через `Resources` |
 | `Assets/Resources/Items/ItemCatalog.asset` | Общий каталог предметов; генератор дописывает сюда книги |
-| `Assets/Tests/EditMode/BookSystemTests.cs` | EditMode-тесты каталогов, префабов и подбора |
+| `Assets/Scripts/Inventary/Script/World/OutlineTarget.cs` | Контур подсветки (вывернутые копии мешей, материал `Inventory/Outline`) |
+| `Assets/Tests/EditMode/BookSystemTests.cs` | EditMode-тесты каталогов, префабов, подбора и контура книг |
+| `Assets/Tests/EditMode/InteractionHighlightTests.cs` | EditMode-тесты подсветки книг и выбранного контейнера лута |
 
 ## Как добавить свою книгу
 

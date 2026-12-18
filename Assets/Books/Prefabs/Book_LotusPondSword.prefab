@@ -278,6 +278,7 @@ GameObject:
   - component: {fileID: 4623609616647749664}
   - component: {fileID: 8300380651979061492}
   - component: {fileID: 6334222667343755432}
+  - component: {fileID: 3070004933082662628}
   m_Layer: 0
   m_Name: Book_LotusPondSword
   m_TagString: Untagged
@@ -346,6 +347,19 @@ MonoBehaviour:
   openReaderAfterPickup: 1
   coverRenderer: {fileID: 3714018997176663545}
   coverColorProperty: _BaseColor
+--- !u!114 &3070004933082662628
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5482676121568564423}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f19d804312dbb61af5e4fa3a361d6378, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DarkCrossroad.Runtime::OutlineTarget
+  outlineMaterial: {fileID: 2100000, guid: eb01a7887456f4443a3771eef3d841d2, type: 2}
 --- !u!1 &6594805122673286349
 GameObject:
   m_ObjectHideFlags: 0

@@ -132,6 +132,12 @@ public class BookSystemTests
         Assert.That(pickup.Book, Is.Not.Null, "У BookPickup не назначена книга.");
         Assert.That(pickup.InventoryItem, Is.Not.Null, "У книги нет предмета для инвентаря.");
 
+        OutlineTarget baseOutline = basePrefab.GetComponent<OutlineTarget>();
+        Assert.That(baseOutline, Is.Not.Null, "На префабе книги должен быть OutlineTarget для подсветки.");
+        var outlineSerialized = new SerializedObject(baseOutline);
+        Assert.That(outlineSerialized.FindProperty("outlineMaterial").objectReferenceValue, Is.Not.Null,
+            "У OutlineTarget книги не назначен материал контура.");
+
         Transform coverTop = basePrefab.transform.Find("Cover Top");
         Transform pages = basePrefab.transform.Find("Pages");
         Assert.That(coverTop, Is.Not.Null, "У префаба нет куба обложки Cover Top.");
@@ -152,7 +158,48 @@ public class BookSystemTests
             Assert.That(prefabPickup.Book, Is.SameAs(entry.book), "Префаб " + path + " ссылается на другую книгу.");
             Assert.That(prefabPickup.InventoryItem, Is.SameAs(entry.item),
                 "Префаб " + path + " ссылается на другой предмет инвентаря.");
+
+            OutlineTarget prefabOutline = prefab.GetComponent<OutlineTarget>();
+            Assert.That(prefabOutline, Is.Not.Null, "В префабе " + path + " нет OutlineTarget.");
+            var prefabOutlineSerialized = new SerializedObject(prefabOutline);
+            Assert.That(prefabOutlineSerialized.FindProperty("outlineMaterial").objectReferenceValue, Is.Not.Null,
+                "В префабе " + path + " не назначен материал контура.");
         }
+    }
+
+    [Test]
+    public void BookPickup_SetHighlighted_TogglesVisibleOutline()
+    {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabFolder + "/Book_Cube.prefab");
+        Assert.That(prefab, Is.Not.Null);
+
+        var instance = Track((GameObject)PrefabUtility.InstantiatePrefab(prefab));
+        BookPickup pickup = instance.GetComponent<BookPickup>();
+        OutlineTarget outline = instance.GetComponent<OutlineTarget>();
+        Assert.That(pickup, Is.Not.Null);
+        Assert.That(outline, Is.Not.Null);
+
+        Transform coverTop = instance.transform.Find("Cover Top");
+        Assert.That(coverTop, Is.Not.Null);
+
+        pickup.SetHighlighted(true);
+
+        Assert.That(pickup.IsHighlighted, Is.True);
+        Assert.That(outline.IsVisible, Is.True, "Подсвеченная книга должна показывать контур.");
+        Assert.That(outline.CopyCount, Is.GreaterThan(0), "OutlineTarget должен построить копии мешей книги.");
+
+        Transform copy = coverTop.Find("Outline");
+        Assert.That(copy, Is.Not.Null, "У куба обложки должна появиться вывернутая копия контура.");
+        Assert.That(copy.gameObject.activeSelf, Is.True);
+
+        int copiesBefore = outline.CopyCount;
+        pickup.SetHighlighted(true);
+        Assert.That(outline.CopyCount, Is.EqualTo(copiesBefore), "Повторная подсветка не должна пересоздавать копии мешей книги.");
+
+        pickup.SetHighlighted(false);
+        Assert.That(pickup.IsHighlighted, Is.False);
+        Assert.That(outline.IsVisible, Is.False, "После снятия подсветки контур должен погаснуть.");
+        Assert.That(copy.gameObject.activeSelf, Is.False);
     }
 
     [Test]

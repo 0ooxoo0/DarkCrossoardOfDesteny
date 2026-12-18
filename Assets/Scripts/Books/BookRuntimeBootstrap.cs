@@ -30,6 +30,7 @@ public class BookRuntimeBootstrap : MonoBehaviour
     private PlayerHealth playerHealth;
     private Inventory subscribedInventory;
     private BookWorldHintUI worldHint;
+    private BookPickup highlightedBook;
     private float inventorySearchDeadline;
 
     private bool ready;
@@ -75,6 +76,7 @@ public class BookRuntimeBootstrap : MonoBehaviour
     private void OnDestroy()
     {
         Unsubscribe();
+        HideHighlight();
         if (worldHint != null) worldHint.Hide();
         if (instance == this) instance = null;
     }
@@ -141,12 +143,14 @@ public class BookRuntimeBootstrap : MonoBehaviour
         if (Reader.IsOpen)
         {
             HideHint();
+            HideHighlight();
             return;
         }
 
         if (IsWorldInteractBlocked())
         {
             HideHint();
+            HideHighlight();
             return;
         }
 
@@ -154,6 +158,7 @@ public class BookRuntimeBootstrap : MonoBehaviour
         if (player == null)
         {
             HideHint();
+            HideHighlight();
             return;
         }
 
@@ -173,10 +178,12 @@ public class BookRuntimeBootstrap : MonoBehaviour
         if (nearest == null)
         {
             HideHint();
+            HideHighlight();
             return;
         }
 
         ShowHint("[" + GetInteractKeyLabel() + "] Прочитать «" + nearest.Book.Title + "»", false);
+        ShowHighlight(nearest);
 
         if (WasInteractPressed(nearest))
             HandleInteract(nearest);
@@ -185,6 +192,7 @@ public class BookRuntimeBootstrap : MonoBehaviour
     private void OnDisable()
     {
         HideHint();
+        HideHighlight();
     }
 
     private void ResolvePlayer()
@@ -227,6 +235,7 @@ public class BookRuntimeBootstrap : MonoBehaviour
         {
             case BookPickupResult.PickedUp:
                 HideHint();
+                HideHighlight();
                 if (pickedBook != null && target.OpenReaderAfterPickup)
                 {
                     noticeText = null;
@@ -335,5 +344,24 @@ public class BookRuntimeBootstrap : MonoBehaviour
         shownHintText = null;
         hintShown = false;
         if (worldHint != null) worldHint.Hide();
+    }
+
+    /// <summary>Подсвечивает книгу, с которой сейчас можно взаимодействовать (ту же, что и в подсказке [E]).</summary>
+    private void ShowHighlight(BookPickup target)
+    {
+        if (ReferenceEquals(highlightedBook, target)) return;
+
+        BookPickup previous = highlightedBook;
+        highlightedBook = target;
+
+        if (previous != null) previous.SetHighlighted(false);
+        if (target != null) target.SetHighlighted(true);
+    }
+
+    private void HideHighlight()
+    {
+        BookPickup previous = highlightedBook;
+        highlightedBook = null;
+        if (previous != null) previous.SetHighlighted(false);
     }
 }

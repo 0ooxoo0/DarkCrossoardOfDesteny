@@ -456,6 +456,7 @@ GameObject:
   - component: {fileID: 7427804791142850633}
   - component: {fileID: 2809295466210146167}
   - component: {fileID: 6714820807832774646}
+  - component: {fileID: 4745499735198055507}
   m_Layer: 0
   m_Name: Book_HermitHerbal
   m_TagString: Untagged
@@ -524,3 +525,16 @@ MonoBehaviour:
   openReaderAfterPickup: 1
   coverRenderer: {fileID: 564428389042631656}
   coverColorProperty: _BaseColor
+--- !u!114 &4745499735198055507
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9188897001042886791}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f19d804312dbb61af5e4fa3a361d6378, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DarkCrossroad.Runtime::OutlineTarget
+  outlineMaterial: {fileID: 2100000, guid: eb01a7887456f4443a3771eef3d841d2, type: 2}

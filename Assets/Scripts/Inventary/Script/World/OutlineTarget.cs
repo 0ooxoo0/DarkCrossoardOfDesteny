@@ -17,6 +17,12 @@ public class OutlineTarget : MonoBehaviour
     private bool built;
     private bool warnedNoMaterial;
 
+    /// <summary>Показан ли контур прямо сейчас.</summary>
+    public bool IsVisible { get; private set; }
+
+    /// <summary>Сколько вывернутых копий построено (для тестов и диагностики).</summary>
+    public int CopyCount => copies.Count;
+
     private void Awake()
     {
         EnsureBuilt();
@@ -26,6 +32,9 @@ public class OutlineTarget : MonoBehaviour
     public void Show(bool visible)
     {
         EnsureBuilt();
+        if (IsVisible == visible) return;
+
+        IsVisible = visible;
 
         for (int i = 0; i < copies.Count; i++)
         {

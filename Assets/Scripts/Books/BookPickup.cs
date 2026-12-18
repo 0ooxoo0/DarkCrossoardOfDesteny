@@ -58,6 +58,8 @@ public class BookPickup : MonoBehaviour
     private static MaterialPropertyBlock colorBlock;
 
     private bool pickedUp;
+    private bool highlighted;
+    private OutlineTarget outlineTarget;
 
     /// <summary>Активные книги в сцене. Список нужен для поиска ближайшей цели и тестов.</summary>
     public static IReadOnlyList<BookPickup> ActiveBooks => Active;
@@ -68,6 +70,7 @@ public class BookPickup : MonoBehaviour
     public bool DestroyAfterPickup => destroyAfterPickup;
     public bool OpenReaderAfterPickup => openReaderAfterPickup;
     public bool IsPickedUp => pickedUp;
+    public bool IsHighlighted => highlighted;
     public bool CanInteract => !pickedUp && isActiveAndEnabled && book != null && book.PageCount > 0;
 
     /// <summary>Предмет для инвентаря: явно заданный или найденный в BookCatalog по книге.</summary>
@@ -90,6 +93,8 @@ public class BookPickup : MonoBehaviour
 
     private void Awake()
     {
+        outlineTarget = GetComponent<OutlineTarget>();
+        if (outlineTarget != null) outlineTarget.Show(false);
         ApplyCoverColor();
     }
 
@@ -101,6 +106,27 @@ public class BookPickup : MonoBehaviour
     private void OnDisable()
     {
         Active.Remove(this);
+        SetOutlineVisible(false);
+        highlighted = false;
+    }
+
+    /// <summary>
+    /// Включает или выключает золотой контур. Контур есть у префабов книг;
+    /// если его нет, вызов безопасно игнорируется.
+    /// </summary>
+    public void SetHighlighted(bool value)
+    {
+        if (highlighted == value && IsOutlineVisible == value) return;
+        highlighted = value;
+        SetOutlineVisible(value);
+    }
+
+    private bool IsOutlineVisible => outlineTarget != null && outlineTarget.IsVisible;
+
+    private void SetOutlineVisible(bool value)
+    {
+        if (outlineTarget == null) outlineTarget = GetComponent<OutlineTarget>();
+        if (outlineTarget != null) outlineTarget.Show(value);
     }
 
     /// <summary>Красит обложку цветом из BookDefinition. Можно вызвать из контекстного меню в редакторе.</summary>

@@ -189,6 +189,7 @@ GameObject:
   - component: {fileID: 3120550742126733521}
   - component: {fileID: 5602452235777164694}
   - component: {fileID: 4675842924648041392}
+  - component: {fileID: 3092441480841934560}
   m_Layer: 0
   m_Name: Book_JadeMountainLament
   m_TagString: Untagged
@@ -257,6 +258,19 @@ MonoBehaviour:
   openReaderAfterPickup: 1
   coverRenderer: {fileID: 6040222872000303610}
   coverColorProperty: _BaseColor
+--- !u!114 &3092441480841934560
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4104374146403862984}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f19d804312dbb61af5e4fa3a361d6378, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DarkCrossroad.Runtime::OutlineTarget
+  outlineMaterial: {fileID: 2100000, guid: eb01a7887456f4443a3771eef3d841d2, type: 2}
 --- !u!1 &4584927217776230593
 GameObject:
   m_ObjectHideFlags: 0

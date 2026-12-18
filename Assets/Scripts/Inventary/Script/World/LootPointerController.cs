@@ -57,6 +57,9 @@ public class LootPointerController : MonoBehaviour
         // для клика по панели, а не для простого наличия выбранного контейнера.
         if (keyboardController != null && keyboardController.IsKeyboardActive)
         {
+            // Клавиатура ведёт выбор: её контейнер подсвечивает LootKeyboardController,
+            // а контур от мыши убираем, чтобы на экране не горели две цели сразу.
+            HideOutlineOnly();
             PointerGuard.IsBlockingAttack = false;
             return;
         }
@@ -166,14 +169,21 @@ public class LootPointerController : MonoBehaviour
 
     private void HideCurrent()
     {
-        current = null;
-
-        if (currentOutline != null)
-        {
-            currentOutline.Show(false);
-            currentOutline = null;
-        }
+        HideOutlineOnly();
 
         if (panel != null) panel.Hide();
+    }
+
+    private void HideOutlineOnly()
+    {
+        current = null;
+        if (currentOutline == null) return;
+
+        // Если этот же контур уже ведёт клавиатурный подбор, просто отдаём ему владение:
+        // гасить его здесь нельзя, иначе подсветка выбранного контейнера пропадёт.
+        bool keyboardOwns = keyboardController != null && keyboardController.IsKeyboardActive &&
+                            keyboardController.OwnsOutline(currentOutline);
+        if (!keyboardOwns) currentOutline.Show(false);
+        currentOutline = null;
     }
 }

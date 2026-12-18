@@ -278,6 +278,7 @@ GameObject:
   - component: {fileID: 7056325209343911609}
   - component: {fileID: 4612726512843021003}
   - component: {fileID: 8484712517733730100}
+  - component: {fileID: 789489048466729637}
   m_Layer: 0
   m_Name: Book_DaoEmptyJar
   m_TagString: Untagged
@@ -346,6 +347,19 @@ MonoBehaviour:
   openReaderAfterPickup: 1
   coverRenderer: {fileID: 83928688023547556}
   coverColorProperty: _BaseColor
+--- !u!114 &789489048466729637
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4153854760120334302}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f19d804312dbb61af5e4fa3a361d6378, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DarkCrossroad.Runtime::OutlineTarget
+  outlineMaterial: {fileID: 2100000, guid: eb01a7887456f4443a3771eef3d841d2, type: 2}
 --- !u!1 &7320851190915052452
 GameObject:
   m_ObjectHideFlags: 0
