@@ -19,7 +19,7 @@ public class LootPointerController : MonoBehaviour
 
     [Header("Луч")]
     [Tooltip("Слои, по которым ищем контейнер под курсором. По умолчанию только слой Loot.")]
-    [SerializeField] private LayerMask rayMask = LootLayer.Mask;
+    [SerializeField] private LayerMask rayMask = LootLayer.FallbackMask;
     [SerializeField] private float maxDistance = 100f;
 
     [Header("Скрытие")]

@@ -9,6 +9,8 @@ public static class LootLayer
 {
     public const string Name = "Loot";
     public const int FallbackIndex = 19;
+    /// <summary>Маска слоя Loot для инициализаторов полей (NameToLayer нельзя звать в конструкторе MonoBehaviour).</summary>
+    public const int FallbackMask = 1 << FallbackIndex;
 
     public static int Index
     {

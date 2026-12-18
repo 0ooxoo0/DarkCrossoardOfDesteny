@@ -24,7 +24,7 @@ public class LootViewArea : MonoBehaviour
     [SerializeField, Min(0.5f)] private float nearHalfExtent = 2f;
 
     [Header("Слои")]
-    [SerializeField] private LayerMask containerMask = LootLayer.Mask;
+    [SerializeField] private LayerMask containerMask = LootLayer.FallbackMask;
 
     private static readonly Collider[] Buffer = new Collider[64];
     private readonly List<WorldLootContainer> visible = new List<WorldLootContainer>();
