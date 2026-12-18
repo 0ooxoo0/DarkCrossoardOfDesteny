@@ -8,7 +8,7 @@
 - [x] Раунд 1: Критик — полный аудит → `CRITIC_ROUND_1.md`.
 - [x] Раунд 1: бриф → `FIX_BRIEF_ROUND_1.md`.
 - [x] Раунд 1: Исправлятель → `FIXER_ROUND_1_REPORT.md` (R1-0, R1-1, R1-3, R1-4, R1-5, R1-7 — Done; R1-2/R1-6 вне рамок).
-- [ ] Раунд 1: прогон EditMode-тестов в Unity (оркестратор) — проверить новые тесты и базовые 3.
+- [x] Раунд 1: прогон EditMode-тестов в Unity (оркестратор) — **400/400 passed, 0 failed** (15.3 c; 369 базовых + 31 новый; 3 базовых падения починены). Unity импортировал новые `.meta`/`ItemCatalog.asset`; редактор остался в фоне (`is_focused:false`).
 - [ ] Раунд 2: повторное ревью Критика → `CRITIC_ROUND_2.md`.
 - [ ] Раунд 2: бриф + Исправлятель (в т.ч. R1-2: добыча/манекены/печь/Алтарь в AutoMap; R1-6: удержание «Знамение Небес»).
 - [ ] Финальная проверка и итог пользователю.
@@ -25,7 +25,8 @@
 ## Проверка сборки (dotnet)
 - Финальная: `ThirdParty`, `World`, `Runtime`, `EditModeTests` — 0 ошибок.
   - `Runtime`: 1 существующее предупреждение `CS0414` (`PlayerController.comboQueued`).
-- `dotnet test` не запускает Unity Test Framework; EditMode-тесты проверены компиляцией. Очередь на прогон в Unity Test Runner (EditMode): 369 базовых + новые `PersistenceTests`, `TechniquePersistenceTests`, `CultivationRulesTests`, `UiPauseStackTests`, `TutorialPersistenceTests`.
+- `dotnet test` не запускает Unity Test Framework; EditMode-тесты проверены компиляцией.
+- **Unity EditMode (MCP): 400/400 passed, 0 failed** (18.12.2026, 15.3 c). Новые `PersistenceTests`, `TechniquePersistenceTests`, `CultivationRulesTests`, `UiPauseStackTests`, `TutorialPersistenceTests` прошли; 3 базовых падения починены. Unity сгенерировал `.meta` для папок `Assets/Resources/Items` и `Assets/Scripts/Combat/Testing` (закоммичены).
 - `.csproj` генерируемые/gitignored: локально новые `.cs` добавлены для `dotnet build`; в git — `.cs` + `.meta` + `Assets/Resources/Items/ItemCatalog.asset`.
 
 ## Заметки
