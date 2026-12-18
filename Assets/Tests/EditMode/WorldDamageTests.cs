@@ -176,7 +176,7 @@ public class WorldDamageTests
         spiderHost.transform.localScale = Vector3.one * 0.28f;
         var spider = spiderHost.AddComponent<SwarmSpider>();
         Invoke(spider, "Awake");
-        Invoke(spider, "Initialize", null, null, 0.9f, 45f);
+        spider.Initialize(null, null, 0.9f, 45f);
 
         CapsuleCollider capsule = spiderHost.GetComponent<CapsuleCollider>();
         Assert.That(capsule, Is.Not.Null);
