@@ -106,8 +106,15 @@ namespace DarkCrossroad.World
 
         /// <summary>Предел стороны текстуры: SetPixelData принимает не больше 2 ГБ, но 512² уже 1 МБ.</summary>
         private const int MaxTextureSide = 512;
-        /// <summary>Сторона маркера игрока на экране, пиксели.</summary>
-        private const float ArrowSize = 14f;
+        /// <summary>Сторона маркера игрока на миникарте, пиксели. Ширина треугольника — 44% стороны.</summary>
+        private const float ArrowSize = 18f;
+        /// <summary>Во сколько раз маркер может вырасти на полной карте: на большой карте 18 px не видно.</summary>
+        private const float ArrowMaxScale = 1.8f;
+        /// <summary>
+        /// Насколько центр масс треугольника ниже центра его квадрата, в долях стороны.
+        /// Ось вращения ставится туда, иначе маркер при повороте камеры «облетает» точку игрока.
+        /// </summary>
+        private const float ArrowCentroidBelowCenter = 0.177f;
 
         private static Texture2D _arrow;
         private Camera _viewCamera;
@@ -246,28 +253,36 @@ namespace DarkCrossroad.World
         }
 
         /// <summary>
-        /// Маркер игрока поверх слоя: стрелка, повёрнутая по направлению взгляда. Позиция считается
-        /// по области ГОТОВОЙ текстуры, поэтому при пересчёте маркер не прыгает вместе со сборкой.
+        /// Маркер игрока поверх слоя: вытянутая стрелка с подсвеченным остриём, повёрнутая по
+        /// направлению взгляда. Позиция считается по области ГОТОВОЙ текстуры, поэтому при
+        /// пересчёте маркер не прыгает вместе со сборкой.
         /// </summary>
         private void DrawPlayerMarker(Layer layer, Rect rect, Transform target)
         {
-            float size = layer.DisplayArea.Size;
-            if (size <= 0f) return;
+            float areaSize = layer.DisplayArea.Size;
+            if (areaSize <= 0f) return;
 
             Vector3 world = target.position;
-            float u = (world.x - layer.DisplayArea.MinX) / size;
-            float v = (world.z - layer.DisplayArea.MinZ) / size;
+            float u = (world.x - layer.DisplayArea.MinX) / areaSize;
+            float v = (world.z - layer.DisplayArea.MinZ) / areaSize;
             if (u < 0f || u > 1f || v < 0f || v > 1f) return;
 
             var center = new Vector2(rect.x + u * rect.width, rect.y + (1f - v) * rect.height);
             float angle = ResolveHeadingAngle(target);
 
+            // На миникарте маркер фиксированный, на полной карте растёт вместе с ней до ArrowMaxScale.
+            float markerSize = Mathf.Clamp(rect.width * 0.06f, ArrowSize, ArrowSize * ArrowMaxScale);
+
             Color previous = GUI.color;
             Matrix4x4 previousMatrix = GUI.matrix;
-            GUI.color = new Color(1f, 0.25f, 0.2f, 1f);
-            GUIUtility.RotateAroundPivot(angle, center);
-            GUI.DrawTexture(new Rect(center.x - ArrowSize * 0.5f, center.y - ArrowSize * 0.5f, ArrowSize, ArrowSize),
-                ArrowTexture());
+            GUI.color = Color.white;
+
+            // Крутим вокруг центра масс треугольника, а не центра квадрата: тогда маркер
+            // вращается на месте и остриё честно показывает направление.
+            var pivot = new Vector2(center.x, center.y + markerSize * ArrowCentroidBelowCenter);
+            GUIUtility.RotateAroundPivot(angle, pivot);
+            GUI.DrawTexture(new Rect(center.x - markerSize * 0.5f, center.y - markerSize * 0.5f,
+                markerSize, markerSize), ArrowTexture());
             GUI.matrix = previousMatrix;
             GUI.color = previous;
         }
@@ -311,14 +326,26 @@ namespace DarkCrossroad.World
         }
 
         /// <summary>
-        /// Текстура стрелки: треугольник остриём вверх, общий на все слои. Создаётся лениво,
+        /// Текстура стрелки: вытянутый треугольник остриём вверх, общий на все слои. Создаётся лениво,
         /// потому что только в OnGUI известно, что карта вообще рисуется.
         /// </summary>
         private static Texture2D ArrowTexture()
         {
             if (_arrow != null) return _arrow;
 
-            const int side = 16;
+            const int side = 32;
+
+            // Высота — во всю текстуру, ширина — 44% высоты: остриё читается с первого взгляда,
+            // а не сливается с квадратом при повороте.
+            const float halfWidth = side * 0.22f;
+            // Передняя треть — светлая: на 18 px у самого острия пометка была бы тоньше пикселя.
+            const float noseStart = 0.62f;
+
+            var empty = new Color32(0, 0, 0, 0);
+            var body = new Color32(226, 54, 44, 255);
+            var nose = new Color32(255, 247, 232, 255);
+            var contour = new Color32(18, 12, 10, 200);
+
             _arrow = new Texture2D(side, side, TextureFormat.RGBA32, false)
             {
                 wrapMode = TextureWrapMode.Clamp,
@@ -328,14 +355,36 @@ namespace DarkCrossroad.World
             };
 
             var pixels = new Color32[side * side];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = empty;
+
+            // Маска нужна контуру: соседний с треугольником пиксель затемняется.
+            var inside = new bool[side * side];
+            float centerX = (side - 1) * 0.5f;
+
             for (int y = 0; y < side; y++)
             {
-                // Ширина строки растёт от острия к основанию: треугольник с остриём вверху.
-                float half = (side - y) * 0.5f;
+                // Ширина строки падает от широкого основания к острию: передняя сторона — вверху.
+                float t = y / (float)(side - 1);
+                float half = halfWidth * (1f - t);
                 for (int x = 0; x < side; x++)
                 {
-                    bool inside = Mathf.Abs(x - (side - 1) * 0.5f) <= half;
-                    pixels[y * side + x] = inside ? new Color32(255, 255, 255, 255) : new Color32(0, 0, 0, 0);
+                    if (Mathf.Abs(x - centerX) > half) continue;
+
+                    int i = y * side + x;
+                    inside[i] = true;
+                    // Пометка на передней стороне: светлый нос, по нему видно, куда смотрит игрок.
+                    pixels[i] = t >= noseStart ? nose : body;
+                }
+            }
+
+            for (int y = 1; y < side - 1; y++)
+            {
+                for (int x = 1; x < side - 1; x++)
+                {
+                    int i = y * side + x;
+                    if (inside[i]) continue;
+                    if (!inside[i - 1] && !inside[i + 1] && !inside[i - side] && !inside[i + side]) continue;
+                    pixels[i] = contour;
                 }
             }
 
