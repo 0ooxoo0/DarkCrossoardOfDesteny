@@ -77,6 +77,7 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
         BuildIfNeeded();
         Subscribe();
         RefreshAll();
+        SetStatus(string.Empty, false);
 
         if (blocker != null && (manager == null || !manager.IsRebindingActive))
             blocker.gameObject.SetActive(false);
@@ -157,6 +158,16 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
             panelObject.transform.SetParent(transform, false);
             panel = panelObject.transform;
         }
+
+        // Старая ручная разметка панели больше не используется: новый список строится ниже.
+        Transform legacyScroll = panel.Find("Scroll View");
+        if (legacyScroll != null) legacyScroll.gameObject.SetActive(false);
+
+        Transform legacyTitle = transform.Find("Text (TMP) (1)");
+        if (legacyTitle != null) legacyTitle.gameObject.SetActive(false);
+
+        Transform legacyBack = transform.Find("Назад (1)");
+        if (legacyBack != null) legacyBack.gameObject.SetActive(false);
 
         Transform oldRoot = panel.Find("Remap Content");
         if (oldRoot != null) Destroy(oldRoot.gameObject);
@@ -330,19 +341,28 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
         statusText = CreateText(root, "Status", string.Empty, 20f, TextAlignmentOptions.Left, textColor);
         RectTransform statusRect = statusText.rectTransform;
         statusRect.anchorMin = new Vector2(0f, 0f);
-        statusRect.anchorMax = new Vector2(0.72f, 0f);
+        statusRect.anchorMax = new Vector2(0.62f, 0f);
         statusRect.pivot = new Vector2(0f, 0f);
         statusRect.anchoredPosition = new Vector2(16f, 10f);
         statusRect.sizeDelta = new Vector2(0f, 40f);
         statusText.margin = new Vector4(4f, 0f, 0f, 0f);
 
-        Button resetButton = CreateTextButton(root, "Reset All", "Сбросить всё", 250f, 44f);
+        Button backButton = CreateTextButton(root, "Back", "Назад", 160f, 44f);
+        RectTransform backRect = (RectTransform)backButton.transform;
+        backRect.anchorMin = new Vector2(1f, 0f);
+        backRect.anchorMax = new Vector2(1f, 0f);
+        backRect.pivot = new Vector2(1f, 0f);
+        backRect.anchoredPosition = new Vector2(-224f, 8f);
+        backRect.sizeDelta = new Vector2(160f, 44f);
+        backButton.onClick.AddListener(Close);
+
+        Button resetButton = CreateTextButton(root, "Reset All", "Сбросить всё", 200f, 44f);
         RectTransform resetRect = (RectTransform)resetButton.transform;
         resetRect.anchorMin = new Vector2(1f, 0f);
         resetRect.anchorMax = new Vector2(1f, 0f);
         resetRect.pivot = new Vector2(1f, 0f);
         resetRect.anchoredPosition = new Vector2(-16f, 8f);
-        resetRect.sizeDelta = new Vector2(250f, 44f);
+        resetRect.sizeDelta = new Vector2(200f, 44f);
         resetButton.onClick.AddListener(OnResetAll);
     }
 

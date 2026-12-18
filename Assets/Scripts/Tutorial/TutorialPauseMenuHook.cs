@@ -11,8 +11,8 @@ using UnityEngine.UI;
 public sealed class TutorialPauseMenuHook : MonoBehaviour
 {
     private const string BackdropName = "Background";
-    private const float TutorialButtonX = 300f;
-    private const float TutorialButtonY = 150f;
+    private const float TutorialButtonX = 450f;
+    private const float TutorialButtonY = -150f;
 
     private Transform buttonContainer;
     private Button tutorialButton;

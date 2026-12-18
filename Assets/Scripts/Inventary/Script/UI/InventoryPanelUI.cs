@@ -106,12 +106,6 @@ public class InventoryPanelUI : MonoBehaviour
         if (Keyboard.current[toggleKey].wasPressedThisFrame)
         {
             Toggle();
-            return;
-        }
-
-        if (isOpen && Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
-            Close();
         }
     }
 

@@ -114,13 +114,30 @@ public class AudioSettingsPanel : MonoBehaviour
         BindChannel(AudioChannel.Music, "Музыка", -97f);
 
         BindToggle();
-        if (!BindButton("Проверить", PlayTest)) CloneButton("Проверить", new Vector2(150f, 60f), PlayTest);
-        if (!BindButton("Сброс", ResetAll)) CloneButton("Сброс", new Vector2(150f, 20f), ResetAll);
+        if (!BindButton("Проверить", PlayTest)) CloneButton("Проверить", new Vector2(-170f, -245f), PlayTest);
+        if (!BindButton("Сброс", ResetAll)) CloneButton("Сброс", new Vector2(170f, -245f), ResetAll);
         BindButton("Назад", Close);
+        BindButton("Назад (1)", Close);
         BindButton("Закрыть", Close);
+        PlaceBackInsidePanel();
 
         if (bindings.Count == 0 && muteToggle == null)
             Debug.LogWarning("[AudioSettings] на панели нет виджетов. Дети: " + CollectNames(transform));
+    }
+
+    private void PlaceBackInsidePanel()
+    {
+        Transform back = FindDeep(transform, "Назад (1)") ?? FindDeep(transform, "Назад");
+        if (back == null) return;
+
+        if (back is RectTransform rect)
+        {
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = new Vector2(0f, -245f);
+            rect.sizeDelta = new Vector2(160f, 44f);
+        }
     }
 
     private void BindChannel(AudioChannel channel, string rowName, float fallbackY)
@@ -147,6 +164,7 @@ public class AudioSettingsPanel : MonoBehaviour
         slider.minValue = 0f;
         slider.maxValue = 1f;
         slider.wholeNumbers = false;
+        EnsureHandle(slider);
         slider.SetValueWithoutNotify(AudioSettingsStore.Get(channel));
         slider.onValueChanged.RemoveAllListeners();
         slider.onValueChanged.AddListener(value =>
@@ -165,6 +183,32 @@ public class AudioSettingsPanel : MonoBehaviour
 
         bindings.Add(binding);
         UpdateValueLabel(binding);
+    }
+
+    /// <summary>
+    /// В нарисованной панели у слайдеров не задан HandleRect — ползунок не виден.
+    /// Создаём ручку в рантайме, чтобы слайдер выглядел и ощущался как слайдер.
+    /// </summary>
+    private static void EnsureHandle(Slider slider)
+    {
+        if (slider == null || slider.handleRect != null) return;
+
+        var handleObject = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+        handleObject.transform.SetParent(slider.transform, false);
+
+        var rect = (RectTransform)handleObject.transform;
+        rect.anchorMin = new Vector2(0f, 0.18f);
+        rect.anchorMax = new Vector2(0f, 0.82f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(14f, 0f);
+
+        var image = handleObject.GetComponent<Image>();
+        image.color = new Color(0.95f, 0.91f, 0.82f, 1f);
+        image.raycastTarget = true;
+
+        slider.handleRect = rect;
+        if (slider.targetGraphic == null) slider.targetGraphic = image;
+        handleObject.transform.SetAsLastSibling();
     }
 
     private Transform CloneRow(string rowName, float y)
@@ -252,7 +296,14 @@ public class AudioSettingsPanel : MonoBehaviour
         clone.name = label;
 
         var rect = clone.transform as RectTransform;
-        if (rect != null) rect.anchoredPosition = position;
+        if (rect != null)
+        {
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = new Vector2(160f, 44f);
+        }
 
         var labels = clone.GetComponentsInChildren<TMPro.TextMeshProUGUI>(true);
         for (int i = 0; i < labels.Length; i++) labels[i].text = label;
@@ -303,7 +354,12 @@ public class AudioSettingsPanel : MonoBehaviour
 
         TextMeshProUGUI[] tmpTexts = row.GetComponentsInChildren<TextMeshProUGUI>(true);
         for (int i = 0; i < tmpTexts.Length; i++)
+        {
             tmpTexts[i].text = value;
+            tmpTexts[i].enableAutoSizing = true;
+            tmpTexts[i].fontSizeMin = 14f;
+            tmpTexts[i].fontSizeMax = Mathf.Min(tmpTexts[i].fontSize, 30f);
+        }
 
         Text[] legacyTexts = row.GetComponentsInChildren<Text>(true);
         for (int i = 0; i < legacyTexts.Length; i++)

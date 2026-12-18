@@ -54,6 +54,14 @@ public class GameMenuController : MonoBehaviour
         }
 
         Instance = this;
+        ResolveUiManager();
+        WirePauseButtons();
+    }
+
+    private void Start()
+    {
+        ResolveUiManager();
+        WirePauseButtons();
     }
 
     private void OnDestroy()
@@ -92,7 +100,7 @@ public class GameMenuController : MonoBehaviour
         {
             openPanels.Add(panel);
             AudioService.EnsureExists().Play("ui.open");
-            if (MusicDirector.Instance != null) MusicDirector.Instance.SetDucked(true);
+            RefreshAudioState();
         }
     }
 
@@ -105,7 +113,42 @@ public class GameMenuController : MonoBehaviour
         if (!removed) return;
 
         AudioService.EnsureExists().Play("ui.close");
-        if (openPanels.Count == 0 && MusicDirector.Instance != null) MusicDirector.Instance.SetDucked(false);
+        RefreshAudioState();
+        RestoreCursorIfIdle();
+    }
+
+    /// <summary>
+    /// Открывает подпанель паузы и регистрирует её в стеке Esc.
+    /// Панели с собственным OnEnable (звук, управление, графика) сами вызывают OpenPanel,
+    /// поэтому повторной регистрации и лишнего звука не будет.
+    /// </summary>
+    public void OpenSubpanel(GameObject panel)
+    {
+        if (panel == null) return;
+
+        if (!panel.activeSelf) panel.SetActive(true);
+        UnlockCursorForUi();
+
+        if (!openPanels.Contains(panel))
+        {
+            openPanels.Add(panel);
+            AudioService.EnsureExists().Play("ui.open");
+            RefreshAudioState();
+        }
+    }
+
+    /// <summary>Закрывает конкретную подпанель и возвращает управление паузе/игре.</summary>
+    public void CloseSubpanel(GameObject panel)
+    {
+        if (panel == null) return;
+
+        if (panel.activeSelf)
+            panel.SendMessage("Close", SendMessageOptions.DontRequireReceiver);
+        if (panel.activeSelf) panel.SetActive(false);
+
+        if (openPanels.Contains(panel))
+            NotifyClosed(panel);
+
         RestoreCursorIfIdle();
     }
 
@@ -114,16 +157,38 @@ public class GameMenuController : MonoBehaviour
     {
         if (openPanels.Count == 0) return;
 
-        int last = openPanels.Count - 1;
-        GameObject panel = openPanels[last];
-        openPanels.RemoveAt(last);
+        GameObject panel = openPanels[openPanels.Count - 1];
 
-        if (panel == null) return;
+        if (panel == null)
+        {
+            openPanels.RemoveAt(openPanels.Count - 1);
+            RefreshAudioState();
+            RestoreCursorIfIdle();
+            return;
+        }
 
-        // У панелей разный Close (инвентарь, культивация, скиллы, алхимия).
+        // У панелей разный Close (инвентарь, культивация, скиллы, алхимия, настройки).
         panel.SendMessage("Close", SendMessageOptions.DontRequireReceiver);
         if (panel != null && panel.activeSelf) panel.SetActive(false);
+
+        // Если у панели не было Close(), NotifyClosed снимает её со стеком,
+        // играет звук закрытия и пересчитывает приглушение музыки.
+        if (panel != null && openPanels.Contains(panel))
+            NotifyClosed(panel);
+
         RestoreCursorIfIdle();
+    }
+
+    /// <summary>
+    /// Приглушает музыку, только пока открыта пауза или любая панель поверх неё.
+    /// Вызывается также из UiManager при открытии/закрытии паузы.
+    /// </summary>
+    public void RefreshAudioState()
+    {
+        ResolveUiManager();
+        bool shouldDuck = openPanels.Count > 0 || (uiManager != null && uiManager.IsOpen);
+        if (MusicDirector.Instance != null)
+            MusicDirector.Instance.SetDucked(shouldDuck);
     }
 
     /// <summary>Esc: закрыть верхнюю панель или переключить меню паузы.</summary>
@@ -182,6 +247,15 @@ public class GameMenuController : MonoBehaviour
         ClosePauseForPanel();
         CultivationUIRoot ui = CultivationUIRoot.Instance;
         if (ui != null && ui.Alchemy != null) ui.Alchemy.OpenPortable();
+    }
+
+    /// <summary>Закрывает паузу и открывает инвентарь как отдельную панель со своим стеком.</summary>
+    public void OpenInventory()
+    {
+        ClosePauseForPanel();
+        InventoryPanelUI inventory = FindFirstObjectByType<InventoryPanelUI>(FindObjectsInactive.Include);
+        if (inventory != null) inventory.Open();
+        else Debug.LogWarning(name + ": InventoryPanelUI не найден в сцене.", this);
     }
 
     /// <summary>
