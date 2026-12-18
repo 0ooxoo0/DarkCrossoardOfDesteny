@@ -241,7 +241,13 @@ public sealed class InputRemapManager : MonoBehaviour
 
         InputActionRegistry source = RegistryOverride != null ? RegistryOverride : registryAsset;
         if (source == null) source = Resources.Load<InputActionRegistry>("InputActionRegistry");
-        if (source == null) source = InputActionRegistry.CreateDefault();
+
+        bool sourceCreatedByUs = false;
+        if (source == null)
+        {
+            source = InputActionRegistry.CreateDefault();
+            sourceCreatedByUs = true;
+        }
 
         var seenIds = new HashSet<string>(StringComparer.Ordinal);
 
@@ -262,16 +268,62 @@ public sealed class InputRemapManager : MonoBehaviour
                 continue;
             }
 
-            InputActionDefinition clone = definition.Clone();
-            definitions.Add(clone);
-
-            actions.Add(clone.id, new RuntimeAction
-            {
-                Definition = clone,
-                Primary = clone.defaultPrimary,
-                Secondary = clone.defaultSecondary
-            });
+            RegisterDefinition(definition.Clone());
         }
+
+        // Старый или частичный ассет не должен отнимать управление:
+        // дополняем реестр недостающими действиями по умолчанию, не сбрасывая уже загруженные.
+        if (!sourceCreatedByUs)
+        {
+            InputActionRegistry defaults = InputActionRegistry.CreateDefault();
+            var missingIds = new List<string>();
+            for (int i = 0; i < defaults.Actions.Count; i++)
+            {
+                InputActionDefinition definition = defaults.Actions[i];
+                if (definition == null || string.IsNullOrWhiteSpace(definition.id)) continue;
+
+                if (!definition.IsValid(out string error))
+                {
+                    Debug.LogWarning("[InputRemap] Пропущено действие по умолчанию: " + error);
+                    continue;
+                }
+
+                if (seenIds.Contains(definition.id)) continue;
+
+                seenIds.Add(definition.id);
+                missingIds.Add(definition.id);
+                RegisterDefinition(definition.Clone());
+            }
+
+            if (missingIds.Count > 0)
+            {
+                Debug.LogWarning("[InputRemap] В реестре «" + source.name + "» не хватает действий: " +
+                                 string.Join(", ", missingIds) + " — добавлены значения по умолчанию.");
+            }
+
+            DestroyRegistryInstance(defaults);
+        }
+
+        if (sourceCreatedByUs) DestroyRegistryInstance(source);
+    }
+
+    private void RegisterDefinition(InputActionDefinition clone)
+    {
+        definitions.Add(clone);
+
+        actions.Add(clone.id, new RuntimeAction
+        {
+            Definition = clone,
+            Primary = clone.defaultPrimary,
+            Secondary = clone.defaultSecondary
+        });
+    }
+
+    private static void DestroyRegistryInstance(InputActionRegistry registry)
+    {
+        if (registry == null) return;
+        if (Application.isPlaying) Destroy(registry);
+        else DestroyImmediate(registry);
     }
 
     private void RebuildAllActions()

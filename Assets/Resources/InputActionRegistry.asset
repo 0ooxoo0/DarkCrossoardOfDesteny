@@ -9,69 +9,69 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: 7795422b67714014ea5009a48a0394b2, type: 3}
   m_Name: InputActionRegistry
   m_EditorClassIdentifier: DarkCrossroad.Runtime::InputActionRegistry
   actions:
-  - id: Attack
-    displayName: "\u0410\u0442\u0430\u043A\u0430"
-    category: "\u0411\u043E\u0439"
+  - id: MoveForward
+    displayName: "\u0412\u043f\u0435\u0440\u0451\u0434"
+    category: "\u0414\u0432\u0438\u0436\u0435\u043d\u0438\u0435"
     valueType: 0
     rebindable: 1
     allowSecondary: 1
     allowModifiers: 1
     allowUnbind: 1
     defaultPrimary:
-      controlPath: <Mouse>/leftButton
+      controlPath: <Keyboard>/w
       modifier: 0
     defaultSecondary:
-      controlPath: <Keyboard>/enter
+      controlPath: <Keyboard>/upArrow
       modifier: 0
-  - id: Interact
-    displayName: "\u0412\u0437\u0430\u0438\u043C\u043E\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435"
-    category: "\u0411\u043E\u0439"
+  - id: MoveBack
+    displayName: "\u041d\u0430\u0437\u0430\u0434"
+    category: "\u0414\u0432\u0438\u0436\u0435\u043d\u0438\u0435"
     valueType: 0
     rebindable: 1
     allowSecondary: 1
     allowModifiers: 1
     allowUnbind: 1
     defaultPrimary:
-      controlPath: <Keyboard>/e
+      controlPath: <Keyboard>/s
       modifier: 0
     defaultSecondary:
-      controlPath: 
+      controlPath: <Keyboard>/downArrow
       modifier: 0
-  - id: NextTarget
-    displayName: "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0430\u044F \u0446\u0435\u043B\u044C"
-    category: "\u0411\u043E\u0439"
+  - id: MoveLeft
+    displayName: "\u0412\u043b\u0435\u0432\u043e"
+    category: "\u0414\u0432\u0438\u0436\u0435\u043d\u0438\u0435"
     valueType: 0
     rebindable: 1
     allowSecondary: 1
     allowModifiers: 1
     allowUnbind: 1
     defaultPrimary:
-      controlPath: <Keyboard>/2
+      controlPath: <Keyboard>/a
       modifier: 0
     defaultSecondary:
-      controlPath: 
+      controlPath: <Keyboard>/leftArrow
       modifier: 0
-  - id: PrevTarget
-    displayName: "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0430\u044F \u0446\u0435\u043B\u044C"
-    category: "\u0411\u043E\u0439"
+  - id: MoveRight
+    displayName: "\u0412\u043f\u0440\u0430\u0432\u043e"
+    category: "\u0414\u0432\u0438\u0436\u0435\u043d\u0438\u0435"
     valueType: 0
     rebindable: 1
     allowSecondary: 1
     allowModifiers: 1
     allowUnbind: 1
     defaultPrimary:
-      controlPath: <Keyboard>/1
+      controlPath: <Keyboard>/d
       modifier: 0
     defaultSecondary:
-      controlPath: 
+      controlPath: <Keyboard>/rightArrow
       modifier: 0
   - id: Jump
-    displayName: "\u041F\u0440\u044B\u0436\u043E\u043A"
-    category: "\u0414\u0432\u0438\u0436\u0435\u043D\u0438\u0435"
+    displayName: "\u041f\u0440\u044b\u0436\u043e\u043a"
+    category: "\u0414\u0432\u0438\u0436\u0435\u043d\u0438\u0435"
     valueType: 0
     rebindable: 1
     allowSecondary: 1
@@ -85,7 +85,7 @@ MonoBehaviour:
       modifier: 0
   - id: Sprint
     displayName: "\u0411\u0435\u0433"
-    category: "\u0414\u0432\u0438\u0436\u0435\u043D\u0438\u0435"
+    category: "\u0414\u0432\u0438\u0436\u0435\u043d\u0438\u0435"
     valueType: 0
     rebindable: 1
     allowSecondary: 1
@@ -97,23 +97,9 @@ MonoBehaviour:
     defaultSecondary:
       controlPath: 
       modifier: 0
-  - id: Crouch
-    displayName: "\u041F\u0440\u0438\u0441\u0435\u0441\u0442\u044C"
-    category: "\u0414\u0432\u0438\u0436\u0435\u043D\u0438\u0435"
-    valueType: 0
-    rebindable: 1
-    allowSecondary: 1
-    allowModifiers: 1
-    allowUnbind: 1
-    defaultPrimary:
-      controlPath: <Keyboard>/c
-      modifier: 0
-    defaultSecondary:
-      controlPath: 
-      modifier: 0
   - id: Dodge
-    displayName: "\u0423\u043A\u043B\u043E\u043D\u0435\u043D\u0438\u0435"
-    category: "\u0414\u0432\u0438\u0436\u0435\u043D\u0438\u0435"
+    displayName: "\u0423\u043a\u043b\u043e\u043d\u0435\u043d\u0438\u0435"
+    category: "\u0414\u0432\u0438\u0436\u0435\u043d\u0438\u0435"
     valueType: 0
     rebindable: 1
     allowSecondary: 1
@@ -125,12 +111,26 @@ MonoBehaviour:
     defaultSecondary:
       controlPath: 
       modifier: 0
-  - id: ClickToMove
-    displayName: "\u0418\u0434\u0442\u0438 \u043A \u043A\u0443\u0440\u0441\u043E\u0440\u0443"
-    category: "\u0414\u0432\u0438\u0436\u0435\u043D\u0438\u0435"
+  - id: Attack
+    displayName: "\u0410\u0442\u0430\u043a\u0430 / \u043a\u0430\u0441\u0442"
+    category: "\u0411\u043e\u0439"
     valueType: 0
     rebindable: 1
     allowSecondary: 1
+    allowModifiers: 1
+    allowUnbind: 1
+    defaultPrimary:
+      controlPath: <Mouse>/leftButton
+      modifier: 0
+    defaultSecondary:
+      controlPath: <Keyboard>/enter
+      modifier: 0
+  - id: Block
+    displayName: "\u0411\u043b\u043e\u043a"
+    category: "\u0411\u043e\u0439"
+    valueType: 0
+    rebindable: 1
+    allowSecondary: 0
     allowModifiers: 1
     allowUnbind: 1
     defaultPrimary:
@@ -139,12 +139,110 @@ MonoBehaviour:
     defaultSecondary:
       controlPath: 
       modifier: 0
-  - id: Inventory
-    displayName: "\u0418\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
-    category: "\u0418\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441"
+  - id: Interact
+    displayName: "\u0412\u0437\u0430\u0438\u043c\u043e\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435"
+    category: "\u0411\u043e\u0439"
     valueType: 0
     rebindable: 1
     allowSecondary: 1
+    allowModifiers: 1
+    allowUnbind: 1
+    defaultPrimary:
+      controlPath: <Keyboard>/e
+      modifier: 0
+    defaultSecondary:
+      controlPath: 
+      modifier: 0
+  - id: Aim
+    displayName: "\u041c\u0430\u0433\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u043f\u0440\u0438\u0446\u0435\u043b"
+    category: "\u0411\u043e\u0439"
+    valueType: 0
+    rebindable: 1
+    allowSecondary: 0
+    allowModifiers: 1
+    allowUnbind: 1
+    defaultPrimary:
+      controlPath: <Keyboard>/q
+      modifier: 0
+    defaultSecondary:
+      controlPath: 
+      modifier: 0
+  - id: Ability1
+    displayName: "\u0421\u043f\u043e\u0441\u043e\u0431\u043d\u043e\u0441\u0442\u044c 1"
+    category: "\u0421\u043f\u043e\u0441\u043e\u0431\u043d\u043e\u0441\u0442\u0438"
+    valueType: 0
+    rebindable: 1
+    allowSecondary: 1
+    allowModifiers: 1
+    allowUnbind: 1
+    defaultPrimary:
+      controlPath: <Keyboard>/1
+      modifier: 0
+    defaultSecondary:
+      controlPath: <Keyboard>/numpad1
+      modifier: 0
+  - id: Ability2
+    displayName: "\u0421\u043f\u043e\u0441\u043e\u0431\u043d\u043e\u0441\u0442\u044c 2"
+    category: "\u0421\u043f\u043e\u0441\u043e\u0431\u043d\u043e\u0441\u0442\u0438"
+    valueType: 0
+    rebindable: 1
+    allowSecondary: 1
+    allowModifiers: 1
+    allowUnbind: 1
+    defaultPrimary:
+      controlPath: <Keyboard>/2
+      modifier: 0
+    defaultSecondary:
+      controlPath: <Keyboard>/numpad2
+      modifier: 0
+  - id: Ability3
+    displayName: "\u0421\u043f\u043e\u0441\u043e\u0431\u043d\u043e\u0441\u0442\u044c 3"
+    category: "\u0421\u043f\u043e\u0441\u043e\u0431\u043d\u043e\u0441\u0442\u0438"
+    valueType: 0
+    rebindable: 1
+    allowSecondary: 1
+    allowModifiers: 1
+    allowUnbind: 1
+    defaultPrimary:
+      controlPath: <Keyboard>/3
+      modifier: 0
+    defaultSecondary:
+      controlPath: <Keyboard>/numpad3
+      modifier: 0
+  - id: Ability4
+    displayName: "\u0421\u043f\u043e\u0441\u043e\u0431\u043d\u043e\u0441\u0442\u044c 4"
+    category: "\u0421\u043f\u043e\u0441\u043e\u0431\u043d\u043e\u0441\u0442\u0438"
+    valueType: 0
+    rebindable: 1
+    allowSecondary: 1
+    allowModifiers: 1
+    allowUnbind: 1
+    defaultPrimary:
+      controlPath: <Keyboard>/4
+      modifier: 0
+    defaultSecondary:
+      controlPath: <Keyboard>/numpad4
+      modifier: 0
+  - id: Ability5
+    displayName: "\u0421\u043f\u043e\u0441\u043e\u0431\u043d\u043e\u0441\u0442\u044c 5"
+    category: "\u0421\u043f\u043e\u0441\u043e\u0431\u043d\u043e\u0441\u0442\u0438"
+    valueType: 0
+    rebindable: 1
+    allowSecondary: 1
+    allowModifiers: 1
+    allowUnbind: 1
+    defaultPrimary:
+      controlPath: <Keyboard>/5
+      modifier: 0
+    defaultSecondary:
+      controlPath: <Keyboard>/numpad5
+      modifier: 0
+  - id: Inventory
+    displayName: "\u0418\u043d\u0432\u0435\u043d\u0442\u0430\u0440\u044c"
+    category: "\u0418\u043d\u0442\u0435\u0440\u0444\u0435\u0439\u0441"
+    valueType: 0
+    rebindable: 1
+    allowSecondary: 0
     allowModifiers: 1
     allowUnbind: 1
     defaultPrimary:
@@ -153,9 +251,107 @@ MonoBehaviour:
     defaultSecondary:
       controlPath: 
       modifier: 0
+  - id: Map
+    displayName: "\u041a\u0430\u0440\u0442\u0430 \u043c\u0438\u0440\u0430"
+    category: "\u0418\u043d\u0442\u0435\u0440\u0444\u0435\u0439\u0441"
+    valueType: 0
+    rebindable: 1
+    allowSecondary: 0
+    allowModifiers: 1
+    allowUnbind: 1
+    defaultPrimary:
+      controlPath: <Keyboard>/m
+      modifier: 0
+    defaultSecondary:
+      controlPath: 
+      modifier: 0
+  - id: TechniquePanel
+    displayName: "\u041f\u0430\u043d\u0435\u043b\u044c \u0442\u0435\u0445\u043d\u0438\u043a"
+    category: "\u0418\u043d\u0442\u0435\u0440\u0444\u0435\u0439\u0441"
+    valueType: 0
+    rebindable: 1
+    allowSecondary: 1
+    allowModifiers: 1
+    allowUnbind: 1
+    defaultPrimary:
+      controlPath: <Keyboard>/tab
+      modifier: 0
+    defaultSecondary:
+      controlPath: <Keyboard>/c
+      modifier: 0
+  - id: Meditation
+    displayName: "\u041c\u0435\u0434\u0438\u0442\u0430\u0446\u0438\u044f"
+    category: "\u0418\u043d\u0442\u0435\u0440\u0444\u0435\u0439\u0441"
+    valueType: 0
+    rebindable: 1
+    allowSecondary: 0
+    allowModifiers: 1
+    allowUnbind: 1
+    defaultPrimary:
+      controlPath: <Keyboard>/b
+      modifier: 0
+    defaultSecondary:
+      controlPath: 
+      modifier: 0
+  - id: LootTakeAll
+    displayName: "\u0417\u0430\u0431\u0440\u0430\u0442\u044c \u0432\u0441\u0451"
+    category: "\u041b\u0443\u0442"
+    valueType: 0
+    rebindable: 1
+    allowSecondary: 0
+    allowModifiers: 1
+    allowUnbind: 1
+    defaultPrimary:
+      controlPath: <Keyboard>/r
+      modifier: 0
+    defaultSecondary:
+      controlPath: 
+      modifier: 0
+  - id: LootTakeOne
+    displayName: "\u0417\u0430\u0431\u0440\u0430\u0442\u044c \u043f\u0440\u0435\u0434\u043c\u0435\u0442"
+    category: "\u041b\u0443\u0442"
+    valueType: 0
+    rebindable: 1
+    allowSecondary: 0
+    allowModifiers: 1
+    allowUnbind: 1
+    defaultPrimary:
+      controlPath: <Keyboard>/e
+      modifier: 0
+    defaultSecondary:
+      controlPath: 
+      modifier: 0
+  - id: LootNext
+    displayName: "\u0421\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0439 \u043b\u0443\u0442"
+    category: "\u041b\u0443\u0442"
+    valueType: 0
+    rebindable: 1
+    allowSecondary: 0
+    allowModifiers: 1
+    allowUnbind: 1
+    defaultPrimary:
+      controlPath: <Keyboard>/downArrow
+      modifier: 0
+    defaultSecondary:
+      controlPath: 
+      modifier: 0
+  - id: LootPrev
+    displayName: "\u041f\u0440\u0435\u0434\u044b\u0434\u0443\u0449\u0438\u0439 \u043b\u0443\u0442"
+    category: "\u041b\u0443\u0442"
+    valueType: 0
+    rebindable: 1
+    allowSecondary: 0
+    allowModifiers: 1
+    allowUnbind: 1
+    defaultPrimary:
+      controlPath: <Keyboard>/upArrow
+      modifier: 0
+    defaultSecondary:
+      controlPath: 
+      modifier: 0
   - id: Zoom
-    displayName: "\u041F\u0440\u0438\u0431\u043B\u0438\u0436\u0435\u043D\u0438\u0435"
-    category: "\u041A\u0430\u043C\u0435\u0440\u0430"
+    displayName: "\u041f\u0440\u0438\u0431\u043b\u0438\u0436\u0435\u043d\u0438\u0435"
+    category: "\u041a\u0430\u043c\u0435\u0440\u0430"
     valueType: 1
     rebindable: 0
     allowSecondary: 0
@@ -168,8 +364,8 @@ MonoBehaviour:
       controlPath: 
       modifier: 0
   - id: Look
-    displayName: "\u041E\u0431\u0437\u043E\u0440"
-    category: "\u041A\u0430\u043C\u0435\u0440\u0430"
+    displayName: "\u041e\u0431\u0437\u043e\u0440"
+    category: "\u041a\u0430\u043c\u0435\u0440\u0430"
     valueType: 2
     rebindable: 0
     allowSecondary: 0
