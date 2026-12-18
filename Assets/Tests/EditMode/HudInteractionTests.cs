@@ -291,10 +291,15 @@ public class HudInteractionTests
             "Закрытие панели освобождает её владельца паузы.");
 
         // Уничтожение открытой панели тоже не должно оставлять залипшую паузу.
+        // В EditMode Unity не вызывает OnDestroy у обычных MonoBehaviour, поэтому
+        // проверяем сам обработчик жизненного цикла явно (в Play Mode его вызовет Unity).
         var secondHost = Track(new GameObject("DaoSettingsDestroyProbe", typeof(RectTransform)));
         DaoSettingsPanelUI second = secondHost.AddComponent<DaoSettingsPanelUI>();
         second.OpenTab(DaoSettingsPanelModel.Techniques);
         Assert.That(PauseCoordinator.Owners.Contains("DaoSettingsPanelUI"), Is.True);
+        var onDestroy = typeof(DaoSettingsPanelUI).GetMethod("OnDestroy", Private);
+        Assert.That(onDestroy, Is.Not.Null);
+        onDestroy.Invoke(second, null);
         Object.DestroyImmediate(secondHost);
         created.Remove(secondHost);
         Assert.That(PauseCoordinator.Owners.Contains("DaoSettingsPanelUI"), Is.False);

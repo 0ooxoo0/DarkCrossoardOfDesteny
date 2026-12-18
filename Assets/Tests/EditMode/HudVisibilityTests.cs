@@ -144,6 +144,13 @@ public class HudVisibilityTests
             "Активный PauseCoordinator скрывает HUD по правилу.");
 
         // Уничтожение скрывающего контроллера не должно оставлять HUD скрытым.
+        // В EditMode Unity не вызывает OnDestroy у обычных MonoBehaviour, поэтому
+        // проверяем сам обработчик жизненного цикла явно (в Play Mode его вызовет Unity).
+        var onDestroy = typeof(HudVisibilityController).GetMethod(
+            "OnDestroy",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.That(onDestroy, Is.Not.Null);
+        onDestroy.Invoke(controller, null);
         Object.DestroyImmediate(host);
         created.Remove(host);
         Assert.That(HudVisibilityController.CurrentHudHidden, Is.False,
