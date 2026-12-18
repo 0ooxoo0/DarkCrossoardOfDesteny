@@ -101,6 +101,23 @@ public class LootPanelUI : MonoBehaviour
         Reposition(screenPoint);
     }
 
+    /// <summary>Связывает панель с инвентарём и контроллером подбора (в т.ч. после Awake).</summary>
+    public void Configure(Inventory targetInventory, LootPickupController targetPickupController)
+    {
+        EnsureInitialized();
+        if (targetInventory != null) inventory = targetInventory;
+
+        if (pickupController == targetPickupController) return;
+
+        if (isActiveAndEnabled && pickupController != null)
+            pickupController.OnStatus -= HandleStatus;
+
+        pickupController = targetPickupController;
+
+        if (isActiveAndEnabled && pickupController != null)
+            pickupController.OnStatus += HandleStatus;
+    }
+
     /// <summary>Скрывает панель и отписывается от контейнера.</summary>
     public void Hide()
     {

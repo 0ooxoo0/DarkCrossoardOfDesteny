@@ -35,6 +35,17 @@ public class LootPointerController : MonoBehaviour
     private OutlineTarget currentOutline;
     private float hideTimer;
 
+    /// <summary>Связывает указатель с камерой, панелью и контроллерами подбора.</summary>
+    public void Configure(Camera camera, LootPanelUI lootPanel, InventoryPanelUI inventoryPanelUI,
+        LootPickupController pickup, LootKeyboardController keyboard)
+    {
+        if (camera != null) playerCamera = camera;
+        if (lootPanel != null) panel = lootPanel;
+        if (inventoryPanelUI != null) inventoryPanel = inventoryPanelUI;
+        if (pickup != null) pickupController = pickup;
+        if (keyboard != null) keyboardController = keyboard;
+    }
+
     [Header("Клавиатурный подбор")]
     [Tooltip("Пока клавиатура ведёт подбор, луч мыши молчит: панель держит выбор.")]
     [SerializeField] private LootKeyboardController keyboardController;

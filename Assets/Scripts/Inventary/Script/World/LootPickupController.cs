@@ -60,6 +60,18 @@ public class LootPickupController : MonoBehaviour
 
     private bool hasSpeedParameter;
 
+    /// <summary>Настраивает ссылки подбора из рантайм-бутстрапа (безопасно до/после Awake).</summary>
+    public void Configure(Inventory targetInventory, BaseMove targetMover = null)
+    {
+        if (targetInventory != null) inventory = targetInventory;
+        if (targetMover != null) mover = targetMover;
+        if (mover == null) mover = GetComponent<BaseMove>();
+        if (animator == null) animator = GetComponent<Animator>();
+        if (animator == null) animator = GetComponentInChildren<Animator>();
+        if (playerController == null) playerController = GetComponent<PlayerController>();
+        hasSpeedParameter = HasAnimatorParameter(speedParameter);
+    }
+
     private void Awake()
     {
         if (mover == null) mover = GetComponent<BaseMove>();

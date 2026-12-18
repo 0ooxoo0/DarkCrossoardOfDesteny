@@ -44,6 +44,18 @@ public class LootKeyboardController : MonoBehaviour
     /// <summary>Выбранный контейнер или null.</summary>
     public WorldLootContainer Selected => selected;
 
+    /// <summary>Связывает клавиатурный подбор с областью обзора, панелью и контроллерами.</summary>
+    public void Configure(LootViewArea targetViewArea, LootPanelUI targetPanel,
+        LootPickupController targetPickupController, InventoryPanelUI targetInventoryPanel,
+        PlayerController targetPlayerController)
+    {
+        if (targetViewArea != null) viewArea = targetViewArea;
+        if (targetPanel != null) panel = targetPanel;
+        if (targetPickupController != null) pickupController = targetPickupController;
+        if (targetInventoryPanel != null) inventoryPanel = targetInventoryPanel;
+        if (targetPlayerController != null) playerController = targetPlayerController;
+    }
+
     private void Awake()
     {
         if (pickupController == null) pickupController = GetComponent<LootPickupController>();

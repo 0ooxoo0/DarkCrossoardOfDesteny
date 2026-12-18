@@ -33,6 +33,12 @@ public class LootViewArea : MonoBehaviour
     /// <summary>Камера, по которой строится область.</summary>
     public Camera ViewCamera => viewCamera;
 
+    /// <summary>Настраивает камеру области из рантайм-подключения.</summary>
+    public void Configure(Camera camera)
+    {
+        if (camera != null) viewCamera = camera;
+    }
+
     private void Awake()
     {
         if (viewCamera == null) viewCamera = PlayerController.ResolveViewCamera();
