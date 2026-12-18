@@ -23,8 +23,18 @@ MonoBehaviour:
     max: 2
     chance: 0.4
     guaranteed: 0
+  - item: {fileID: 11400000, guid: e5828c89103d51647929916cf2b65d40, type: 2}
+    min: 1
+    max: 2
+    chance: 1
+    guaranteed: 1
+  - item: {fileID: 11400000, guid: a45fc26f080c6504abf01c66f6506393, type: 2}
+    min: 1
+    max: 1
+    chance: 0.5
+    guaranteed: 0
   - item: {fileID: 11400000, guid: 4721057a4eb778248918abb41a78487e, type: 2}
     min: 1
     max: 1
-    chance: 0.05
+    chance: 0.5
     guaranteed: 0

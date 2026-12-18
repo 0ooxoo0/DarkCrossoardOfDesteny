@@ -40,6 +40,25 @@ public class EnemyHealth : MonoBehaviour, IDamageable
     public Transform DamageRoot => transform;
     public float CurrentHealth => currentHealth;
     public float MaxHealth => maxHealth;
+    public LootTable LootTable => lootTable;
+    public int ExperienceReward => experienceReward;
+    public bool DestroyOnDeath => destroyOnDeath;
+    public float DestroyDelay => destroyDelay;
+
+    /// <summary>Рантайм-настройка манекена/врага (бутстрап AutoMap/тесты).</summary>
+    public void Configure(LootTable table, int experience, bool destroyAfterDeath = true,
+        float deathDelay = 0f, float newMaxHealth = 0f)
+    {
+        lootTable = table;
+        experienceReward = Mathf.Max(0, experience);
+        destroyOnDeath = destroyAfterDeath;
+        destroyDelay = Mathf.Max(0f, deathDelay);
+        if (newMaxHealth > 0f) maxHealth = Mathf.Max(1f, newMaxHealth);
+        if (bodyCollider == null) bodyCollider = GetComponent<Collider>();
+        currentHealth = maxHealth;
+        dead = false;
+        deathPending = false;
+    }
 
     public event Action<float, float> OnHealthChanged;
     public event Action OnDied;

@@ -31,6 +31,14 @@ public class WorldLootService : MonoBehaviour
     /// (деревья, камни, враги), чтобы единообразно ронять лут в контейнер.
     /// </summary>
     public static WorldLootService Instance { get; private set; }
+    public GameObject ContainerPrefab => containerPrefab;
+
+    /// <summary>Рантайм-настройка префаба контейнера (бутстрап AutoMap/тесты).</summary>
+    public void Configure(GameObject prefab)
+    {
+        containerPrefab = prefab;
+        if (Instance == null) Instance = this;
+    }
 
     private void Awake()
     {

@@ -32,10 +32,24 @@ public class HarvestableObject : MonoBehaviour, IInteractable, IDamageable
     public event Action<HarvestableObject, Vector3> OnDied;
 
     public LootTable LootTable => lootTable;
+    public float MaxHealth => maxHealth;
+    public float CurrentHealth => currentHealth;
+
+    /// <summary>Рантайм-настройка ресурсного узла (бутстрап AutoMap/тесты).</summary>
+    public void Configure(ResourceType type, int level, float health, LootTable table)
+    {
+        resourceType = type;
+        objectLevel = Mathf.Max(1, level);
+        maxHealth = Mathf.Max(1f, health);
+        lootTable = table;
+        currentHealth = maxHealth;
+        isDead = false;
+        deathPending = false;
+    }
 
     private void Start()
     {
-        currentHealth = maxHealth;
+        if (currentHealth <= 0f) currentHealth = maxHealth;
     }
 
     /// <summary>
