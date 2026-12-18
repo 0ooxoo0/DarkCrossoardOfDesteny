@@ -40,9 +40,12 @@ public static class InventoryStarterKit
         return null;
     }
 
+    public const string StarterWeaponItemId = "sword_item";
+
     /// <summary>
-    /// Выдаёт стартовый набор в инвентарь. Возвращает количество выданных позиций.
-    /// Отсутствующие в каталоге предметы пропускаются с предупреждением.
+    /// Выдаёт стартовый набор в инвентарь и сразу экипирует стартовый меч
+    /// (чтобы новый игрок начинал с мечом и совместимой техникой sword_1).
+    /// Возвращает количество выданных позиций.
     /// </summary>
     public static int Apply(Inventory inventory, IReadOnlyList<ItemData> allItems)
     {
@@ -61,6 +64,30 @@ public static class InventoryStarterKit
 
             if (inventory.AddItem(item, entry.quantity)) granted++;
         }
+
+        EquipStarterWeapon(inventory, allItems);
         return granted;
+    }
+
+    /// <summary>Экипирует sword_item из сетки в слот Weapon (если он ещё не надет).</summary>
+    public static bool EquipStarterWeapon(Inventory inventory, IReadOnlyList<ItemData> allItems)
+    {
+        if (inventory == null || allItems == null) return false;
+
+        ItemData sword = FindItem(allItems, StarterWeaponItemId);
+        if (sword == null) return false;
+
+        InventorySlot equipped = inventory.GetEquipped(EquipmentSlotType.Weapon);
+        if (equipped != null && !equipped.IsEmpty && equipped.itemData == sword) return true;
+
+        for (int i = 0; i < inventory.GetSlotCount(); i++)
+        {
+            InventorySlot slot = inventory.GetSlot(i);
+            if (slot == null || slot.IsEmpty || slot.itemData != sword) continue;
+
+            if (inventory.TryEquip(i, EquipmentSlotType.Weapon)) return true;
+        }
+
+        return false;
     }
 }

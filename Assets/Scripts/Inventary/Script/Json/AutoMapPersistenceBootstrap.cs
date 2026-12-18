@@ -25,6 +25,7 @@ public class AutoMapPersistenceBootstrap : MonoBehaviour
     {
         SceneManager.sceneLoaded -= HandleSceneLoaded;
         SceneManager.sceneLoaded += HandleSceneLoaded;
+        booted = false;
         TryBoot();
     }
 
@@ -83,9 +84,15 @@ public class AutoMapPersistenceBootstrap : MonoBehaviour
                 if (catalog.Items[i] != null) items.Add(catalog.Items[i]);
             }
         }
-        else
+
+        // Без каталога нельзя ни загружать, ни сохранять инвентарь:
+        // LoadInventory очистил бы слоты и не нашёл ни одного предмета.
+        if (catalog == null || items.Count == 0)
         {
-            Debug.LogWarning("[Persistence] Не найден Resources/Items/ItemCatalog — инвентарь не сможет восстановить предметы.");
+            Debug.LogError("[Persistence] Не найден или пуст Resources/Items/ItemCatalog — " +
+                           "сохранение инвентаря отключено, существующие данные не трогаю.");
+            Destroy(gameObject);
+            yield break;
         }
 
         List<WeaponData> weapons = CollectWeapons(items);

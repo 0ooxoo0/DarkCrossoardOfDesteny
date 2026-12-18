@@ -114,6 +114,35 @@ public class TechniquePersistenceTests
     }
 
     [Test]
+    public void Capture_EmptyBridge_DoesNotBlockStarterAutoAssign_ButExplicitSlotsStayFlagged()
+    {
+        TechniqueData sword1 = MakeTechnique("sword_1", DaoType.Sword, TechniqueKind.Active, 1, 0);
+        DaoSystem dao = MakeDao(out CultivationSystem cultivation, sword1);
+        var host = Track(new GameObject("EmptyBridgeHost"));
+        AbilitySystem system = host.AddComponent<AbilitySystem>();
+        CultivationAbilityBridge bridge = host.AddComponent<CultivationAbilityBridge>();
+        bridge.Initialize(dao, null, system);
+
+        Assert.That(bridge.RegisteredCount, Is.EqualTo(0));
+        CultivationStateCache.Capture(cultivation, dao, null, null, null, null, bridge);
+        Assert.That(CultivationStateCache.HasSavedTechniqueSlots, Is.False,
+            "Пустой мост не должен помечаться как явно сохранённые слоты.");
+        Assert.That(CultivationBootstrap.ShouldAutoAssignStarter(0, true,
+            CultivationStateCache.HasSavedTechniqueSlots), Is.True,
+            "Автоназначение стартовой техники не должно блокироваться пустым мостом.");
+
+        // Если слоты уже были явно сохранены, флаг не сбрасывается даже при пустом мосте.
+        Assert.That(bridge.AssignTechnique(sword1, 3), Is.True);
+        CultivationStateCache.Capture(cultivation, dao, null, null, null, null, bridge);
+        Assert.That(CultivationStateCache.HasSavedTechniqueSlots, Is.True);
+
+        Assert.That(bridge.UnassignTechnique(3), Is.True);
+        CultivationStateCache.Capture(cultivation, dao, null, null, null, null, bridge);
+        Assert.That(CultivationStateCache.HasSavedTechniqueSlots, Is.True,
+            "Ранее выставленный флаг сохранённых слотов сохраняется.");
+    }
+
+    [Test]
     public void StarterTechnique_IsNotSelected_WhenWeaponIncompatible()
     {
         TechniqueData sword1 = MakeTechnique("sword_1", DaoType.Sword, TechniqueKind.Active, 1, 0);

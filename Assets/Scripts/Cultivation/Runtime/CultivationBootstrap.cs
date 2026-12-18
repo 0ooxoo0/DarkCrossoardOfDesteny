@@ -173,7 +173,8 @@ public class CultivationBootstrap : MonoBehaviour
 
         Cultivation.Initialize(realms, Config.StartRealmIndex, Config.StartStage,
             Config.BaseExperienceQi, Config.ExperienceGrowth, Config.BaseBreakthroughChance);
-        Cultivation.ConfigureBreakthroughFailurePenalty(Config.BreakthroughFailureExperienceLoss);
+        Cultivation.ConfigureBreakthroughFailurePenalty(
+            Config.BreakthroughFailureExperienceLoss, Config.BreakthroughFailureMaterialPenalty);
         Dao.Initialize(paths, Cultivation, Config.CanSwitchAnywhere, startingDaos,
             Config.PointsPerLevel, Config.StartingDaoLevel);
         Meditation.Initialize(Cultivation, Dao, Qi, Config.MeditationTickInterval, Config.MeditationXpPerTick,
@@ -225,7 +226,8 @@ public class CultivationBootstrap : MonoBehaviour
         if (Qi != null) baseMaxQi = Qi.MaxQi;
         if (Qi != null) baseQiRegen = Qi.RegenPerSecond;
         if (Cultivation != null && Config != null)
-            Cultivation.ConfigureBreakthroughFailurePenalty(Config.BreakthroughFailureExperienceLoss);
+            Cultivation.ConfigureBreakthroughFailurePenalty(
+                Config.BreakthroughFailureExperienceLoss, Config.BreakthroughFailureMaterialPenalty);
 
         if (Cultivation != null)
         {
@@ -531,9 +533,17 @@ public class CultivationBootstrap : MonoBehaviour
     {
         if (PlayerInventory == null || realm == null) return;
 
-        int removed = ApplyFailureMaterialPenalty(PlayerInventory, realm);
+        bool enabled = Config != null && Config.BreakthroughFailureMaterialPenalty;
+        int removed = ApplyFailureMaterialPenaltyIfEnabled(PlayerInventory, realm, enabled);
         if (removed > 0)
             Debug.Log("[Cultivation] Провал прорыва: списано материалов: " + removed);
+    }
+
+    /// <summary>Списание материалов при провале только если включено в конфиге.</summary>
+    internal static int ApplyFailureMaterialPenaltyIfEnabled(Inventory inventory, CultivationRealm realm, bool enabled)
+    {
+        if (!enabled) return 0;
+        return ApplyFailureMaterialPenalty(inventory, realm);
     }
 
     /// <summary>Успех: по 1 материалу за каждый тег реалма (как и раньше).</summary>

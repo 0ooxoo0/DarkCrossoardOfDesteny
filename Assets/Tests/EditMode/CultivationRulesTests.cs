@@ -118,43 +118,33 @@ public class CultivationRulesTests
     }
 
     [Test]
-    public void BreakthroughFailureAndSuccess_ConsumeMaterialsOnce()
+    public void DefaultConfig_FailedBreakthrough_DoesNotConsumeMaterials_AndAllowsRetry()
     {
-        CultivationRealm realm = MakeRealm(0, new List<string> { "herb.mortal", "ore.jade" });
+        CultivationConfig config = CultivationConfig.Load();
+        Assert.That(config, Is.Not.Null);
+        Assert.That(config.BreakthroughFailureMaterialPenalty, Is.False,
+            "По умолчанию материальный штраф за провал выключен.");
 
+        CultivationRealm realm = MakeRealm(0, new List<string> { "herb.mortal" });
         var invHost = Track(new GameObject("InventoryHost"));
         Inventory inventory = invHost.AddComponent<Inventory>();
         ItemData herb = MakeMaterial("herb", "herb.mortal");
-        ItemData ore = MakeMaterial("ore", "ore.jade");
+        Assert.That(inventory.AddItem(herb, 3), Is.True);
 
-        // Провал: списывается только реально имеющийся материал, по 1 за тег.
-        Assert.That(inventory.AddItem(herb, 2), Is.True);
-        int removedOnFail = CultivationBootstrap.ApplyFailureMaterialPenalty(inventory, realm);
-        Assert.That(removedOnFail, Is.EqualTo(1));
-        Assert.That(inventory.GetItemCount(herb), Is.EqualTo(1));
-        Assert.That(inventory.GetItemCount(ore), Is.EqualTo(0), "Отсутствующий материал не уходит в минус.");
-
-        // Успех: списывает по 1 за каждый требуемый тег (как раньше).
-        Assert.That(inventory.AddItem(ore, 1), Is.True);
-        int removedOnSuccess = CultivationBootstrap.ApplySuccessMaterialCost(inventory, realm);
-        Assert.That(removedOnSuccess, Is.EqualTo(2));
-        Assert.That(inventory.GetItemCount(herb), Is.EqualTo(0));
-        Assert.That(inventory.GetItemCount(ore), Is.EqualTo(0));
-
-        // Связка с событиями: один провал — одно списание, успех штраф не повторяет.
         var cultHost = Track(new GameObject("CultivationHost"));
         CultivationSystem cultivation = cultHost.AddComponent<CultivationSystem>();
         cultivation.Initialize(new List<CultivationRealm> { realm }, 0, 1, 100, 1.45f, 0.35f);
-        cultivation.ConfigureBreakthroughFailurePenalty(0.25f);
-        cultivation.HasBreakthroughMaterials = () => true;
+        cultivation.ConfigureBreakthroughFailurePenalty(
+            config.BreakthroughFailureExperienceLoss, config.BreakthroughFailureMaterialPenalty);
+        cultivation.HasBreakthroughMaterials = () => inventory.HasAllItemsWithTags(realm.RequiredMaterials);
 
-        Assert.That(inventory.AddItem(herb, 2), Is.True);
         int failEvents = 0;
         int successEvents = 0;
         cultivation.OnBreakthroughFailed += r =>
         {
             failEvents++;
-            CultivationBootstrap.ApplyFailureMaterialPenalty(inventory, r);
+            CultivationBootstrap.ApplyFailureMaterialPenaltyIfEnabled(
+                inventory, r, config.BreakthroughFailureMaterialPenalty);
         };
         cultivation.OnBreakthroughSucceeded += r =>
         {
@@ -164,31 +154,76 @@ public class CultivationRulesTests
 
         cultivation.AddExperienceQi(100);
         Assert.That(cultivation.TryBreakthrough(1f), Is.EqualTo(BreakthroughResult.Failed));
+        Assert.That(cultivation.ExperienceQi, Is.EqualTo(75), "Опыт всё так же теряет 25%.");
         Assert.That(failEvents, Is.EqualTo(1));
-        Assert.That(inventory.GetItemCount(herb), Is.EqualTo(1));
+        Assert.That(inventory.GetItemCount(herb), Is.EqualTo(3),
+            "При дефолтном конфиге провал не тратит материалы.");
+
+        // Повторная попытка возможна: опыт снова заполнен, трава на месте.
+        cultivation.AddExperienceQi(25);
+        Assert.That(cultivation.CanAttemptBreakthrough(out _), Is.True);
+        Assert.That(cultivation.TryBreakthrough(1f), Is.EqualTo(BreakthroughResult.Failed));
+        Assert.That(failEvents, Is.EqualTo(2), "Каждый провал — одно событие.");
+        Assert.That(inventory.GetItemCount(herb), Is.EqualTo(3));
+
+        // Включённый режим всё ещё умеет списывать материалы, а успех — как раньше.
+        int removedIfEnabled = CultivationBootstrap.ApplyFailureMaterialPenaltyIfEnabled(inventory, realm, true);
+        Assert.That(removedIfEnabled, Is.EqualTo(1));
+        Assert.That(inventory.GetItemCount(herb), Is.EqualTo(2));
 
         cultivation.AddExperienceQi(25);
-        Assert.That(inventory.AddItem(ore, 1), Is.True);
         Assert.That(cultivation.TryBreakthrough(0f), Is.EqualTo(BreakthroughResult.Success));
-        Assert.That(failEvents, Is.EqualTo(1), "Успех не списывает штраф провала.");
         Assert.That(successEvents, Is.EqualTo(1));
+        Assert.That(failEvents, Is.EqualTo(2), "Успех не вызывает штраф провала.");
+        Assert.That(inventory.GetItemCount(herb), Is.EqualTo(1),
+            "Успешный прорыв по-прежнему списывает 1 материал за тег.");
+    }
+
+    [Test]
+    public void FailureMaterialPenalty_ToggleAndOnlyPresentMaterials()
+    {
+        CultivationRealm realm = MakeRealm(0, new List<string> { "herb.mortal", "ore.jade" });
+
+        var invHost = Track(new GameObject("InventoryHost"));
+        Inventory inventory = invHost.AddComponent<Inventory>();
+        ItemData herb = MakeMaterial("herb", "herb.mortal");
+        ItemData ore = MakeMaterial("ore", "ore.jade");
+
+        Assert.That(inventory.AddItem(herb, 2), Is.True);
+        Assert.That(CultivationBootstrap.ApplyFailureMaterialPenaltyIfEnabled(inventory, realm, false),
+            Is.EqualTo(0), "Выключенный режим не трогает материалы.");
+        Assert.That(inventory.GetItemCount(herb), Is.EqualTo(2));
+
+        Assert.That(CultivationBootstrap.ApplyFailureMaterialPenaltyIfEnabled(inventory, realm, true),
+            Is.EqualTo(1), "Включённый режим списывает только реально имеющийся материал.");
+        Assert.That(inventory.GetItemCount(herb), Is.EqualTo(1));
+        Assert.That(inventory.GetItemCount(ore), Is.EqualTo(0));
+
+        Assert.That(inventory.AddItem(ore, 1), Is.True);
+        Assert.That(CultivationBootstrap.ApplySuccessMaterialCost(inventory, realm), Is.EqualTo(2));
         Assert.That(inventory.GetItemCount(herb), Is.EqualTo(0));
         Assert.That(inventory.GetItemCount(ore), Is.EqualTo(0));
     }
 
     [Test]
-    public void BreakthroughFailureText_MentionsExperienceAndMaterials()
+    public void BreakthroughFailureText_MatchesMaterialPenaltySetting()
     {
         var host = Track(new GameObject("CultivationHost"));
         CultivationSystem cultivation = host.AddComponent<CultivationSystem>();
         CultivationRealm realm = MakeRealm(0, new List<string> { "herb.mortal" });
         cultivation.Initialize(new List<CultivationRealm> { realm }, 0, 1, 100, 1.45f, 0.35f);
-        cultivation.ConfigureBreakthroughFailurePenalty(0.25f);
 
+        cultivation.ConfigureBreakthroughFailurePenalty(0.25f);
         string text = cultivation.GetBreakthroughFailurePenaltyText();
         Assert.That(text, Does.Contain("25%"));
-        Assert.That(text, Does.Contain("материал"));
         Assert.That(text.ToLowerInvariant(), Does.Contain("провал"));
+        Assert.That(text, Does.Not.Contain("материал"),
+            "При выключенном штрафе материалов текст не должен его обещать.");
+
+        cultivation.ConfigureBreakthroughFailurePenalty(0.25f, true);
+        string withMaterials = cultivation.GetBreakthroughFailurePenaltyText();
+        Assert.That(withMaterials, Does.Contain("25%"));
+        Assert.That(withMaterials, Does.Contain("материал"));
     }
 
     [Test]

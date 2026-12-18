@@ -120,11 +120,32 @@ public class PersistenceTests
     }
 
     [Test]
-    public void ItemCatalog_ContainsAllStarterItems()
+    public void ItemCatalog_ContainsAllItemDataAssets()
     {
         ItemCatalog catalog = AssetDatabase.LoadAssetAtPath<ItemCatalog>("Assets/Resources/Items/ItemCatalog.asset");
         Assert.That(catalog, Is.Not.Null, "Каталог предметов обязан лежать в Resources.");
-        Assert.That(catalog.Items, Is.Not.Null.And.Count.GreaterThanOrEqualTo(20));
+        Assert.That(catalog.Items, Is.Not.Null);
+
+        string[] guids = AssetDatabase.FindAssets("t:ItemData", new[] { "Assets" });
+        Assert.That(guids.Length, Is.EqualTo(51), "Фактическое число ItemData-ассетов проекта.");
+        Assert.That(catalog.Items.Count, Is.EqualTo(51), "В каталоге должен быть каждый ItemData без пропусков.");
+
+        var catalogIds = new HashSet<string>();
+        for (int i = 0; i < catalog.Items.Count; i++)
+        {
+            ItemData item = catalog.Items[i];
+            Assert.That(item, Is.Not.Null, "В каталоге не должно быть null-ссылок.");
+            Assert.That(catalogIds.Add(item.itemId), Is.True, "Дублирующийся itemId в каталоге: " + item.itemId);
+        }
+
+        for (int i = 0; i < guids.Length; i++)
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+            ItemData item = AssetDatabase.LoadAssetAtPath<ItemData>(path);
+            Assert.That(item, Is.Not.Null, "Не удалось загрузить ItemData: " + path);
+            Assert.That(catalogIds.Contains(item.itemId), Is.True,
+                "В каталоге нет ItemData-ассета: " + path + " (" + item.itemId + ")");
+        }
 
         for (int i = 0; i < InventoryStarterKit.Items.Length; i++)
         {
@@ -132,11 +153,17 @@ public class PersistenceTests
             Assert.That(catalog.FindById(entry.itemId), Is.Not.Null,
                 "В каталоге нет стартового предмета: " + entry.itemId);
         }
+    }
 
-        Assert.That(catalog.FindById("sword_item"), Is.Not.Null);
-        Assert.That(catalog.FindById("pill.healing.normal"), Is.Not.Null);
-        Assert.That(catalog.FindById("pill.qi.return.normal"), Is.Not.Null);
-        Assert.That(catalog.FindById("res.herb.mortal"), Is.Not.Null);
+    private static int TotalItemCount(Inventory inventory, ItemData item)
+    {
+        if (inventory == null || item == null) return 0;
+
+        int total = inventory.GetItemCount(item);
+        InventorySlot equipped = inventory.GetEquipped(EquipmentSlotType.Weapon);
+        if (equipped != null && !equipped.IsEmpty && equipped.itemData == item)
+            total += equipped.quantity;
+        return total;
     }
 
     [Test]
@@ -165,7 +192,9 @@ public class PersistenceTests
         ItemData qiReturn = catalog.FindById("pill.qi.return.normal");
         ItemData herb = catalog.FindById("res.herb.mortal");
 
-        Assert.That(inventory1.GetItemCount(sword), Is.EqualTo(1));
+        Assert.That(TotalItemCount(inventory1, sword), Is.EqualTo(1));
+        Assert.That(inventory1.GetEquipped(EquipmentSlotType.Weapon).itemData, Is.EqualTo(sword),
+            "Стартовый меч обязан быть экипирован в слот Weapon.");
         Assert.That(inventory1.GetItemCount(healing), Is.EqualTo(2));
         Assert.That(inventory1.GetItemCount(qiReturn), Is.EqualTo(2));
         Assert.That(inventory1.GetItemCount(herb), Is.EqualTo(3));
@@ -179,10 +208,97 @@ public class PersistenceTests
 
         Assert.That(save2.LoadInventory(), Is.True, "Сохранение должно загрузиться.");
         // Бутстрап выдаёт набор только при !loaded; здесь loaded == true.
-        Assert.That(inventory2.GetItemCount(sword), Is.EqualTo(1));
+        Assert.That(TotalItemCount(inventory2, sword), Is.EqualTo(1));
+        Assert.That(inventory2.GetEquipped(EquipmentSlotType.Weapon).itemData, Is.EqualTo(sword),
+            "Экипировка меча должна восстанавливаться из сохранения.");
         Assert.That(inventory2.GetItemCount(healing), Is.EqualTo(2));
         Assert.That(inventory2.GetItemCount(qiReturn), Is.EqualTo(2));
         Assert.That(inventory2.GetItemCount(herb), Is.EqualTo(3));
+    }
+
+    [Test]
+    public void StarterKit_AutoEquipsSword_AndSwordStarterTechniqueFitsSlot4()
+    {
+        ItemCatalog catalog = AssetDatabase.LoadAssetAtPath<ItemCatalog>("Assets/Resources/Items/ItemCatalog.asset");
+        Assert.That(catalog, Is.Not.Null);
+
+        ItemData sword = catalog.FindById("sword_item");
+        ItemData fists = catalog.FindById("fists_item");
+        Assert.That(sword, Is.Not.Null);
+        Assert.That(sword.weaponData, Is.Not.Null);
+        Assert.That(fists, Is.Not.Null);
+        Assert.That(fists.weaponData, Is.Not.Null);
+
+        var host = Track(new GameObject("NewPlayerHost"));
+        Inventory inventory = host.AddComponent<Inventory>();
+        WeaponManager weaponManager = host.AddComponent<WeaponManager>();
+        AbilitySystem abilitySystem = host.AddComponent<AbilitySystem>();
+        PlayerWeaponEquipBridge equipBridge = host.AddComponent<PlayerWeaponEquipBridge>();
+        CultivationAbilityBridge abilityBridge = host.AddComponent<CultivationAbilityBridge>();
+
+        equipBridge.Initialize(inventory, weaponManager, fists.weaponData);
+        Assert.That(weaponManager.CurrentWeapon.type, Is.EqualTo(WeaponType.Fists));
+
+        Assert.That(InventoryStarterKit.Apply(inventory, catalog.Items),
+            Is.EqualTo(InventoryStarterKit.Items.Length));
+        Assert.That(inventory.GetEquipped(EquipmentSlotType.Weapon).itemData, Is.EqualTo(sword));
+        Assert.That(weaponManager.CurrentWeapon, Is.EqualTo(sword.weaponData),
+            "Стартовый меч должен попасть в руки через мост экипировки.");
+        Assert.That(weaponManager.CurrentWeapon.type, Is.EqualTo(WeaponType.Sword));
+
+        TechniqueData swordTech = AssetDatabase.LoadAssetAtPath<TechniqueData>(
+            "Assets/Scripts/Cultivation/Data/Techniques/Technique_sword_1.asset");
+        Assert.That(swordTech, Is.Not.Null);
+
+        TechniqueData starter = CultivationAbilityBridge.SelectStarterTechnique(
+            new[] { swordTech }, weaponManager.CurrentWeapon.type);
+        Assert.That(starter, Is.EqualTo(swordTech),
+            "С мечом в руках стартовая техника — sword_1.");
+
+        abilityBridge.Initialize(null, null, abilitySystem);
+        Assert.That(abilityBridge.AssignTechnique(starter, 3), Is.True,
+            "Стартовая техника должна встать в слот 4.");
+        Assert.That(abilityBridge.GetAssignedTechnique(3), Is.EqualTo(swordTech));
+    }
+
+    [Test]
+    public void LegacySave_WithEquippedWeaponId_RestoresWeaponIntoSlot()
+    {
+        ItemCatalog catalog = AssetDatabase.LoadAssetAtPath<ItemCatalog>("Assets/Resources/Items/ItemCatalog.asset");
+        Assert.That(catalog, Is.Not.Null);
+
+        string path = Path.Combine(tempDir, "inventory_save.json");
+        var legacy = new InventorySaveData
+        {
+            version = 0,
+            equippedWeaponId = "sword",
+            weaponSlotItemId = string.Empty
+        };
+        Assert.That(InventorySaveStorage.Save(path, legacy), Is.True);
+
+        var weapons = new List<WeaponData>();
+        for (int i = 0; i < catalog.Items.Count; i++)
+        {
+            ItemData item = catalog.Items[i];
+            if (item != null && item.weaponData != null && !weapons.Contains(item.weaponData))
+                weapons.Add(item.weaponData);
+        }
+
+        var host = Track(new GameObject("LegacyHost"));
+        Inventory inventory = host.AddComponent<Inventory>();
+        WeaponManager weaponManager = host.AddComponent<WeaponManager>();
+        var saveHost = Track(new GameObject("LegacySaveHost"));
+        InventorySaveSystem save = saveHost.AddComponent<InventorySaveSystem>();
+        save.Configure(inventory, weaponManager, catalog.Items, false, null, weapons, path);
+
+        Assert.That(save.LoadInventory(), Is.True);
+        Assert.That(weaponManager.CurrentWeapon, Is.Not.Null);
+        Assert.That(weaponManager.CurrentWeapon.weaponId, Is.EqualTo("sword"),
+            "Старое поле equippedWeaponId должно восстанавливать оружие в руках.");
+        Assert.That(inventory.GetEquipped(EquipmentSlotType.Weapon), Is.Not.Null);
+        Assert.That(inventory.GetEquipped(EquipmentSlotType.Weapon).itemData, Is.Not.Null);
+        Assert.That(inventory.GetEquipped(EquipmentSlotType.Weapon).itemData.itemId, Is.EqualTo("sword_item"),
+            "Слот Weapon синхронизируется, чтобы мост не вернул кулаки.");
     }
 
     [Test]

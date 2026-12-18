@@ -109,11 +109,16 @@ public class CultivationSystem : MonoBehaviour
     public float BaseBreakthroughChance => baseBreakthroughChance;
     public float ChancePerComprehension => chancePerComprehension;
     public float ExperienceLossOnFail => Mathf.Clamp01(experienceLossOnFail);
+    public bool FailureMaterialPenaltyEnabled { get; private set; }
 
-    /// <summary>Задаёт штраф опыта при провале прорыва (доля от опыта ступени, 0..1).</summary>
-    public void ConfigureBreakthroughFailurePenalty(float experienceLossPercent)
+    /// <summary>
+    /// Задаёт штраф опыта при провале прорыва (доля от опыта ступени, 0..1)
+    /// и режим списания материалов (по умолчанию выключен).
+    /// </summary>
+    public void ConfigureBreakthroughFailurePenalty(float experienceLossPercent, bool materialPenalty = false)
     {
         experienceLossOnFail = Mathf.Clamp01(experienceLossPercent);
+        FailureMaterialPenaltyEnabled = materialPenalty;
     }
 
     /// <summary>Текст последствий провала для UI и сообщений прорыва.</summary>
@@ -122,7 +127,8 @@ public class CultivationSystem : MonoBehaviour
         EnsureInitialized();
         int percent = Mathf.RoundToInt(ExperienceLossOnFail * 100f);
         CultivationRealm realm = CurrentRealm;
-        bool hasMaterials = realm != null && realm.RequiredMaterials != null && realm.RequiredMaterials.Count > 0;
+        bool hasMaterials = FailureMaterialPenaltyEnabled &&
+                            realm != null && realm.RequiredMaterials != null && realm.RequiredMaterials.Count > 0;
 
         string result;
         if (percent > 0)

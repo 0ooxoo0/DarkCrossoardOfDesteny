@@ -344,7 +344,38 @@ public class InventorySaveSystem : MonoBehaviour
             weapon = weaponSlot.OwnedWeapon;
 
         if (weapon != null && weaponManager != null)
+        {
             weaponManager.EquipWeapon(weapon);
+
+            // Старый формат (без equippedItems): синхронизируем слот Weapon,
+            // чтобы мост экипировки не вернул кулаки поверх восстановленного оружия.
+            if (weapon.type != WeaponType.Fists && inventory != null && IsWeaponSlotEmpty())
+            {
+                ItemData weaponItem = FindItemByWeapon(weapon);
+                if (weaponItem != null)
+                    inventory.RestoreEquipped(EquipmentSlotType.Weapon, weaponItem);
+            }
+        }
+    }
+
+    private bool IsWeaponSlotEmpty()
+    {
+        if (inventory == null) return false;
+        InventorySlot equipped = inventory.GetEquipped(EquipmentSlotType.Weapon);
+        return equipped == null || equipped.IsEmpty;
+    }
+
+    private ItemData FindItemByWeapon(WeaponData weapon)
+    {
+        if (weapon == null || allItems == null) return null;
+
+        for (int i = 0; i < allItems.Count; i++)
+        {
+            ItemData item = allItems[i];
+            if (item == null || item.weaponData != weapon) continue;
+            if (item.type == ItemType.Weapon) return item;
+        }
+        return null;
     }
 
     private WeaponData FindWeaponById(string weaponId)

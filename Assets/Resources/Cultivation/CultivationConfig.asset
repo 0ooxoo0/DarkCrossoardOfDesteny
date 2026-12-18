@@ -37,6 +37,7 @@ MonoBehaviour:
   meditationComprehensionPerMinute: 3
   breakthroughDuration: 3
   breakthroughFailureExperienceLoss: 0.25
+  breakthroughFailureMaterialPenalty: 0
   startingUnlockedDaos: 0000000001000000
   canSwitchAnywhere: 0
   pointsPerLevel: 10
