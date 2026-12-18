@@ -26,6 +26,9 @@ public class RetentionService : MonoBehaviour
     public Inventory Inventory { get; private set; }
     public string LastActionReason { get; private set; } = string.Empty;
     public bool IsInitialized => initialized;
+    public RetentionPanelUI Panel { get; private set; }
+    public RetentionHudChipUI HudChip { get; private set; }
+    public bool IsPanelOpen => Panel != null && Panel.IsOpen;
 
     public event Action OnChanged;
 
@@ -118,6 +121,8 @@ public class RetentionService : MonoBehaviour
         nextSaveTime = Time.unscaledTime;
         Debug.Log("[Retention] Знамение дня: " + State.Omen.Name + ", камни: " + State.Stones +
                   ", серия: " + State.Streak + ".");
+        BuildUi();
+        InstallPauseMenuHook();
         OnChanged?.Invoke();
     }
 
@@ -232,10 +237,65 @@ public class RetentionService : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (Panel != null) Panel.Close();
         SaveNow();
         Unsubscribe();
         ResetExternalMultipliers();
         if (Instance == this) Instance = null;
+    }
+
+    public void OpenPanel()
+    {
+        if (Panel != null) Panel.Open();
+    }
+
+    public void ClosePanel()
+    {
+        if (Panel != null) Panel.Close();
+    }
+
+    private void BuildUi()
+    {
+        if (Panel != null) return;
+
+        CultivationUIFactory.EnsureEventSystem();
+        Canvas canvas = CultivationUIFactory.FindOrCreateCanvas();
+        if (canvas == null) return;
+
+        var panelGo = new GameObject("Retention Panel", typeof(RectTransform));
+        Panel = panelGo.AddComponent<RetentionPanelUI>();
+        Panel.Build(this, canvas.transform);
+
+        var chipGo = new GameObject("Retention HUD Chip", typeof(RectTransform));
+        HudChip = chipGo.AddComponent<RetentionHudChipUI>();
+        HudChip.Build(this, canvas.transform);
+    }
+
+    private void InstallPauseMenuHook()
+    {
+        Transform pauseMenu = FindPauseMenuRoot();
+        if (pauseMenu == null) return;
+
+        RetentionPauseMenuHook hook = pauseMenu.GetComponent<RetentionPauseMenuHook>();
+        if (hook == null) hook = pauseMenu.gameObject.AddComponent<RetentionPauseMenuHook>();
+        hook.Install(this);
+    }
+
+    private static Transform FindPauseMenuRoot()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (!scene.IsValid() || !scene.isLoaded) return null;
+
+        GameObject[] roots = scene.GetRootGameObjects();
+        for (int i = 0; i < roots.Length; i++)
+        {
+            Transform[] transforms = roots[i].GetComponentsInChildren<Transform>(true);
+            for (int j = 0; j < transforms.Length; j++)
+            {
+                if (transforms[j].name == TutorialBootstrap.PauseMenuRootName) return transforms[j];
+            }
+        }
+        return null;
     }
 
     private void ApplyOmenMultipliers()

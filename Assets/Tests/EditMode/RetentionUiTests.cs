@@ -1,0 +1,265 @@
+using System;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+
+/// <summary>
+/// Проверки чистой модели UI «Знамение Небес»: строки HUD, таймер, задания,
+/// печать дня, серия, товары лавки и причины недоступности.
+/// </summary>
+public class RetentionUiTests
+{
+    private ItemCatalog catalog;
+
+    [SetUp]
+    public void SetUp()
+    {
+        catalog = AssetDatabase.LoadAssetAtPath<ItemCatalog>("Assets/Resources/Items/ItemCatalog.asset");
+        Assert.That(catalog, Is.Not.Null);
+    }
+
+    private RetentionConfig MakeConfig()
+    {
+        RetentionConfig config = RetentionConfig.CreateDefault();
+        config.ResolveMissingItems(catalog);
+        return config;
+    }
+
+    private RetentionState MakeState(string dayKey = "2026-01-10", int seed = 4242)
+    {
+        return RetentionState.CreateNew(MakeConfig(), seed, dayKey);
+    }
+
+    private static void DestroyConfig(RetentionConfig config)
+    {
+        if (config != null) UnityEngine.Object.DestroyImmediate(config);
+    }
+
+    [Test]
+    public void HudModel_FormatsOmenTimerStonesAndStreak()
+    {
+        RetentionConfig config = MakeConfig();
+        try
+        {
+            RetentionState state = RetentionState.CreateNew(config, 4242, "2026-01-10");
+
+            Assert.That(RetentionPanelModel.FormatResetCountdown(new DateTime(2026, 1, 10, 23, 0, 0)),
+                Is.EqualTo("до 01:00"));
+            Assert.That(RetentionPanelModel.FormatResetCountdown(new DateTime(2026, 1, 10, 0, 0, 0)),
+                Is.EqualTo("до 23:59"));
+
+            var now = new DateTime(2026, 1, 10, 23, 0, 0);
+            string omenLine = RetentionPanelModel.FormatHudOmenLine(state, now);
+            Assert.That(omenLine, Is.EqualTo("Знамение: " + state.Omen.Name + " · до 01:00"));
+            Assert.That(omenLine, Does.Contain("Час "));
+
+            Assert.That(RetentionPanelModel.FormatHudStonesLine(state),
+                Is.EqualTo("Духовные камни: 5 · Серия: 1 дн."));
+            Assert.That(RetentionPanelModel.FormatStreakLine(state),
+                Is.EqualTo("Серия: 1 дн. · награда сегодня +5"));
+
+            state.Refresh("2026-01-11");
+            Assert.That(RetentionPanelModel.FormatStreakLine(state),
+                Is.EqualTo("Серия: 2 дн. · награда сегодня +5"));
+            Assert.That(RetentionPanelModel.GetStreakCycleDay(state), Is.EqualTo(2));
+            Assert.That(RetentionPanelModel.IsStreakDayMarked(state, 1), Is.True);
+            Assert.That(RetentionPanelModel.IsStreakDayMarked(state, 2), Is.True);
+            Assert.That(RetentionPanelModel.IsStreakDayMarked(state, 3), Is.False);
+
+            state.Refresh("2026-01-13"); // разрыв → streak=1
+            Assert.That(RetentionPanelModel.GetStreakCycleDay(state), Is.EqualTo(1));
+
+            var card = RetentionState.CreateNew(config, 4242, "2026-01-10");
+            Assert.That(RetentionPanelModel.FormatOmenCardTitle(card), Does.StartWith("Знамение дня: "));
+            Assert.That(RetentionPanelModel.FormatOmenDescription(card), Is.Not.Empty);
+            Assert.That(RetentionPanelModel.FormatOmenEffect(card), Is.Not.Empty);
+        }
+        finally
+        {
+            DestroyConfig(config);
+        }
+    }
+
+    [Test]
+    public void TaskRows_ShowProgressReadyAndClaimedStates()
+    {
+        RetentionConfig config = MakeConfig();
+        try
+        {
+            RetentionState state = RetentionState.CreateNew(config, 4242, "2026-01-10");
+            RetentionTaskRowModel[] rows = RetentionPanelModel.BuildTaskRows(state);
+            Assert.That(rows, Has.Length.EqualTo(4));
+
+            RetentionTaskRowModel meditate = rows[0];
+            Assert.That(meditate.Title, Is.EqualTo("Дыхание Небес"));
+            Assert.That(meditate.ProgressText, Is.EqualTo("0 / 60"));
+            Assert.That(meditate.State, Is.EqualTo(RetentionTaskRowState.InProgress));
+            Assert.That(meditate.ButtonLabel, Is.EqualTo("В процессе"));
+            Assert.That(meditate.CanClaim, Is.False);
+            Assert.That(meditate.Progress01, Is.EqualTo(0f).Within(0.001f));
+
+            for (int i = 0; i < 8; i++) state.RegisterAbilityCast();
+            rows = RetentionPanelModel.BuildTaskRows(state);
+            RetentionTaskRowModel cast = rows[1];
+            Assert.That(cast.Title, Is.EqualTo("Искусство Дао"));
+            Assert.That(cast.ProgressText, Is.EqualTo("8 / 8"));
+            Assert.That(cast.RewardText, Is.EqualTo("+8 камней"));
+            Assert.That(cast.Progress01, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(cast.State, Is.EqualTo(RetentionTaskRowState.Ready));
+            Assert.That(cast.ButtonLabel, Is.EqualTo("Забрать"));
+            Assert.That(cast.CanClaim, Is.True);
+
+            Assert.That(state.TryClaimTask(1), Is.True);
+            rows = RetentionPanelModel.BuildTaskRows(state);
+            Assert.That(rows[1].State, Is.EqualTo(RetentionTaskRowState.Claimed));
+            Assert.That(rows[1].ButtonLabel, Is.EqualTo("Забрано"));
+            Assert.That(rows[1].CanClaim, Is.False);
+        }
+        finally
+        {
+            DestroyConfig(config);
+        }
+    }
+
+    [Test]
+    public void SealAndClaimAll_ReflectCompletionStates()
+    {
+        RetentionConfig config = MakeConfig();
+        try
+        {
+            RetentionState state = RetentionState.CreateNew(config, 4242, "2026-01-10");
+            Assert.That(RetentionPanelModel.FormatSealProgress(state), Is.EqualTo("Выполнено заданий: 0 / 4"));
+            Assert.That(RetentionPanelModel.FormatSealButtonLabel(state), Does.Contain("Печать дня"));
+            Assert.That(RetentionPanelModel.FormatSealReason(state), Does.Contain("Выполните все 4"));
+            Assert.That(RetentionPanelModel.IsClaimAllEnabled(state), Is.False);
+
+            state.RegisterMeditationSeconds(60f);
+            state.RegisterAbilityCast();
+            for (int i = 0; i < 7; i++) state.RegisterAbilityCast();
+            state.RegisterXpDelta(120);
+            state.RegisterCraft();
+
+            Assert.That(RetentionPanelModel.FormatSealProgress(state), Is.EqualTo("Выполнено заданий: 4 / 4"));
+            Assert.That(RetentionPanelModel.FormatSealButtonLabel(state), Does.Contain("Забрать печать"));
+            Assert.That(RetentionPanelModel.FormatSealReason(state), Does.Contain("Все испытания выполнены"));
+            Assert.That(RetentionPanelModel.IsClaimAllEnabled(state), Is.True);
+
+            Assert.That(state.TryClaimSeal(), Is.True);
+            Assert.That(RetentionPanelModel.FormatSealButtonLabel(state), Is.EqualTo("Печать забрана"));
+            Assert.That(RetentionPanelModel.FormatSealReason(state), Does.Contain("уже получена"));
+            Assert.That(RetentionPanelModel.IsClaimAllEnabled(state), Is.True, "Задания ещё можно забрать.");
+
+            Assert.That(state.TryClaimAllReady(), Is.EqualTo(38));
+            Assert.That(RetentionPanelModel.IsClaimAllEnabled(state), Is.False);
+        }
+        finally
+        {
+            DestroyConfig(config);
+        }
+    }
+
+    [Test]
+    public void ShopRows_ShowReasonsForStonesLimitAndInventorySpace()
+    {
+        RetentionConfig config = MakeConfig();
+        try
+        {
+            RetentionState state = RetentionState.CreateNew(config, 4242, "2026-01-10");
+            var invHost = new GameObject("RetentionUiInventory");
+            Inventory inventory = invHost.AddComponent<Inventory>();
+
+            try
+            {
+                state.Data.stones = 0;
+                RetentionShopRowModel[] rows = RetentionPanelModel.BuildShopRows(state, inventory);
+                Assert.That(rows, Has.Length.EqualTo(12));
+
+                RetentionShopRowModel qi = FindRow(rows, "qi_return");
+                Assert.That(qi, Is.Not.Null);
+                Assert.That(qi.PriceText, Is.EqualTo("10 камней"));
+                Assert.That(qi.LimitText, Is.EqualTo("Осталось: 3 / 3"));
+                Assert.That(qi.CanBuy, Is.False);
+                Assert.That(qi.Reason, Does.Contain("Не хватает духовных камней"));
+                Assert.That(qi.ButtonLabel, Is.EqualTo("Купить"));
+
+                RetentionShopRowModel herb = FindRow(rows, "herb_mortal");
+                Assert.That(herb, Is.Not.Null);
+                Assert.That(herb.QuantityText, Is.EqualTo("×2"));
+                Assert.That(herb.PriceText, Is.EqualTo("6 камней"));
+
+                // Лимит исчерпан.
+                state.Data.stones = 100;
+                for (int i = 0; i < 3; i++)
+                    Assert.That(state.TryBuy("qi_return", inventory, out _), Is.True);
+                rows = RetentionPanelModel.BuildShopRows(state, inventory);
+                qi = FindRow(rows, "qi_return");
+                Assert.That(qi.Remaining, Is.EqualTo(0));
+                Assert.That(qi.LimitText, Is.EqualTo("Осталось: 0 / 3"));
+                Assert.That(qi.CanBuy, Is.False);
+                Assert.That(qi.Reason, Does.Contain("Лимит"));
+
+                // Нет места в инвентаре.
+                var filler = ScriptableObject.CreateInstance<ItemData>();
+                filler.itemId = "ui_filler";
+                filler.itemName = "Filler";
+                filler.stackable = false;
+                filler.maxStackSize = 1;
+                filler.type = ItemType.Misc;
+                int freeSpace = inventory.GetFreeSpace(filler);
+                Assert.That(freeSpace, Is.GreaterThan(0));
+                Assert.That(inventory.AddItem(filler, freeSpace), Is.True);
+
+                RetentionState state2 = RetentionState.CreateNew(config, 4242, "2026-01-10");
+                state2.Data.stones = 100;
+                rows = RetentionPanelModel.BuildShopRows(state2, inventory);
+                RetentionShopRowModel healing = FindRow(rows, "healing");
+                Assert.That(healing, Is.Not.Null);
+                Assert.That(healing.CanBuy, Is.False);
+                Assert.That(healing.Reason, Does.Contain("места"));
+
+                UnityEngine.Object.DestroyImmediate(filler);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(invHost);
+            }
+        }
+        finally
+        {
+            DestroyConfig(config);
+        }
+    }
+
+    [Test]
+    public void RerollLabelsAndClockWarning_AreFormatted()
+    {
+        RetentionConfig config = MakeConfig();
+        try
+        {
+            RetentionState state = RetentionState.CreateNew(config, 4242, "2026-01-10");
+            state.Data.stones = 30;
+            Assert.That(RetentionPanelModel.FormatRerollButton(state), Is.EqualTo("Перековать знамение (20 камней)"));
+            Assert.That(RetentionPanelModel.FormatRerollReason(state), Does.Contain("1 раз в день"));
+            Assert.That(RetentionPanelModel.FormatClockWarning(state), Is.Empty);
+
+            Assert.That(state.TryRerollOmen(), Is.True);
+            Assert.That(RetentionPanelModel.FormatRerollReason(state), Does.Contain("уже перековано"));
+
+            state.Refresh("2026-01-09");
+            Assert.That(RetentionPanelModel.FormatClockWarning(state), Does.Contain("Часы мира сбиты"));
+        }
+        finally
+        {
+            DestroyConfig(config);
+        }
+    }
+
+    private static RetentionShopRowModel FindRow(RetentionShopRowModel[] rows, string id)
+    {
+        for (int i = 0; i < rows.Length; i++)
+        {
+            if (rows[i] != null && rows[i].Id == id) return rows[i];
+        }
+        return null;
+    }
+}

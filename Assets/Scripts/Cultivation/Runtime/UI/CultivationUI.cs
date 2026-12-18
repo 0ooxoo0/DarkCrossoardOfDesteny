@@ -344,6 +344,7 @@ public class CultivationUI : MonoBehaviour
     public void Open()
     {
         if (uiManager != null && uiManager.IsOpen) return;
+        if (RetentionService.Instance != null && RetentionService.Instance.IsPanelOpen) return;
 
         IsOpen = true;
         gameObject.SetActive(true);

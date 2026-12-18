@@ -1,0 +1,260 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+public enum RetentionTaskRowState
+{
+    InProgress,
+    Ready,
+    Claimed
+}
+
+public sealed class RetentionTaskRowModel
+{
+    public int Index;
+    public string Id;
+    public string Title;
+    public int Progress;
+    public int Target;
+    public int Reward;
+    public float Progress01;
+    public string ProgressText;
+    public string RewardText;
+    public string ButtonLabel;
+    public bool CanClaim;
+    public RetentionTaskRowState State;
+}
+
+public sealed class RetentionShopRowModel
+{
+    public RetentionShopEntryConfig Entry;
+    public string Id;
+    public string Title;
+    public string PriceText;
+    public string QuantityText;
+    public string LimitText;
+    public int Remaining;
+    public bool CanBuy;
+    public string Reason;
+    public string ButtonLabel;
+}
+
+/// <summary>
+/// Чистая логика форматирования UI «Знамение Небес»: строки HUD-чипа, карточка омена,
+/// задания, печать дня, серия, товары лавки и причины недоступности покупки.
+/// UI-классы только отображают эти модели.
+/// </summary>
+public static class RetentionPanelModel
+{
+    public const string TabToday = "Сегодня";
+    public const string TabShop = "Лавка";
+
+    public static string FormatOmenName(RetentionState state)
+    {
+        return state != null ? state.Omen.Name : "—";
+    }
+
+    public static string FormatOmenCardTitle(RetentionState state)
+    {
+        return "Знамение дня: " + FormatOmenName(state);
+    }
+
+    public static string FormatOmenDescription(RetentionState state)
+    {
+        return state != null ? state.Omen.Description : string.Empty;
+    }
+
+    public static string FormatOmenEffect(RetentionState state)
+    {
+        return state != null ? state.Omen.EffectText : string.Empty;
+    }
+
+    /// <summary>Оставшееся время до полуночи в формате «до HH:mm».</summary>
+    public static string FormatResetCountdown(DateTime now)
+    {
+        DateTime nextMidnight = now.Date.AddDays(1);
+        double minutes = Math.Floor((nextMidnight - now).TotalMinutes);
+        if (minutes < 0) minutes = 0;
+        if (minutes > 1439) minutes = 1439;
+
+        int total = (int)minutes;
+        int hours = total / 60;
+        int mins = total % 60;
+        return "до " + hours.ToString("00") + ":" + mins.ToString("00");
+    }
+
+    public static string FormatHudOmenLine(RetentionState state, DateTime now)
+    {
+        string name = state != null && state.HasActiveOmen ? state.Omen.Name : "—";
+        return "Знамение: " + name + " · " + FormatResetCountdown(now);
+    }
+
+    public static string FormatHudStonesLine(RetentionState state)
+    {
+        if (state == null) return "Духовные камни: 0 · Серия: 0 дн.";
+        return "Духовные камни: " + state.Stones + " · Серия: " + state.Streak + " дн.";
+    }
+
+    public static string FormatStonesLine(RetentionState state)
+    {
+        return "Духовные камни: " + (state != null ? state.Stones : 0);
+    }
+
+    public static string FormatStreakLine(RetentionState state)
+    {
+        if (state == null) return "Серия: 0 дн.";
+        return "Серия: " + state.Streak + " дн. · награда сегодня +" + state.TodayStreakReward;
+    }
+
+    /// <summary>Позиция в 7-дневном цикле серии (1..7).</summary>
+    public static int GetStreakCycleDay(RetentionState state)
+    {
+        if (state == null) return 0;
+        int streak = Math.Max(1, state.Streak);
+        return ((streak - 1) % 7) + 1;
+    }
+
+    public static bool IsStreakDayMarked(RetentionState state, int dayNumber)
+    {
+        if (state == null || dayNumber < 1 || dayNumber > 7) return false;
+        int cycleDay = GetStreakCycleDay(state);
+        return dayNumber < cycleDay || (dayNumber == cycleDay && state.StreakClaimedToday);
+    }
+
+    public static string FormatClockWarning(RetentionState state)
+    {
+        return state != null && state.IsClockRollbackDetected
+            ? "Часы мира сбиты — награды за сегодня не начисляются повторно"
+            : string.Empty;
+    }
+
+    public static RetentionTaskRowModel[] BuildTaskRows(RetentionState state)
+    {
+        if (state == null) return Array.Empty<RetentionTaskRowModel>();
+
+        int count = state.TaskCount;
+        var rows = new RetentionTaskRowModel[count];
+        for (int i = 0; i < count; i++)
+        {
+            var task = state.GetTask(i);
+            int target = state.GetTaskTarget(i);
+            int progress = state.GetTaskProgress(i);
+            bool complete = state.IsTaskComplete(i);
+            bool claimed = state.IsTaskClaimed(i);
+
+            var row = new RetentionTaskRowModel
+            {
+                Index = i,
+                Id = task != null ? task.id : string.Empty,
+                Title = state.GetTaskTitle(i),
+                Progress = progress,
+                Target = target,
+                Reward = state.GetTaskReward(i),
+                Progress01 = target > 0 ? Mathf.Clamp01((float)progress / target) : 0f,
+                ProgressText = progress + " / " + target,
+                RewardText = "+" + state.GetTaskReward(i) + " камней",
+                State = claimed ? RetentionTaskRowState.Claimed
+                    : complete ? RetentionTaskRowState.Ready
+                    : RetentionTaskRowState.InProgress
+            };
+            row.CanClaim = state.CanClaimTask(i);
+            row.ButtonLabel = row.State == RetentionTaskRowState.Claimed ? "Забрано"
+                : row.State == RetentionTaskRowState.Ready ? "Забрать"
+                : "В процессе";
+            rows[i] = row;
+        }
+        return rows;
+    }
+
+    public static int CountCompletedTasks(RetentionState state)
+    {
+        if (state == null) return 0;
+        int completed = 0;
+        for (int i = 0; i < state.TaskCount; i++)
+        {
+            if (state.IsTaskComplete(i)) completed++;
+        }
+        return completed;
+    }
+
+    public static string FormatSealProgress(RetentionState state)
+    {
+        if (state == null) return "Выполнено: 0 / 4";
+        return "Выполнено заданий: " + CountCompletedTasks(state) + " / " + state.TaskCount;
+    }
+
+    public static string FormatSealButtonLabel(RetentionState state)
+    {
+        if (state == null) return "Печать дня";
+        if (state.DaySealClaimed) return "Печать забрана";
+        if (state.CanClaimSeal) return "Забрать печать (+" + state.Config.DaySealReward + ")";
+        return "Печать дня (+" + state.Config.DaySealReward + ")";
+    }
+
+    public static string FormatSealReason(RetentionState state)
+    {
+        if (state == null) return "Нет данных";
+        if (state.DaySealClaimed) return "Печать дня уже получена";
+        if (state.CanClaimSeal) return "Все испытания выполнены — заберите награду";
+        return "Выполните все 4 испытания, чтобы открыть печать дня";
+    }
+
+    public static bool IsClaimAllEnabled(RetentionState state)
+    {
+        if (state == null) return false;
+        for (int i = 0; i < state.TaskCount; i++)
+        {
+            if (state.CanClaimTask(i)) return true;
+        }
+        return state.CanClaimSeal;
+    }
+
+    public static string FormatRerollButton(RetentionState state)
+    {
+        int cost = state != null && state.Config != null ? state.Config.RerollCost : 0;
+        return "Перековать знамение (" + cost + " камней)";
+    }
+
+    public static string FormatRerollReason(RetentionState state)
+    {
+        if (state == null) return "Нет данных";
+        string reason;
+        return state.CanRerollOmen(out reason) ? "Новое знамение выпадет детерминированно, 1 раз в день" : reason;
+    }
+
+    public static RetentionShopRowModel[] BuildShopRows(RetentionState state, Inventory inventory,
+        Func<RetentionShopEntryConfig, ItemData> resolver = null)
+    {
+        if (state == null || state.Config == null || state.Config.ShopEntries == null)
+            return Array.Empty<RetentionShopRowModel>();
+
+        IReadOnlyList<RetentionShopEntryConfig> entries = state.Config.ShopEntries;
+        var rows = new List<RetentionShopRowModel>(entries.Count);
+
+        for (int i = 0; i < entries.Count; i++)
+        {
+            RetentionShopEntryConfig entry = entries[i];
+            if (entry == null) continue;
+
+            ItemData item = state.ResolveEntryItem(entry, resolver);
+            string reason = state.GetBuyBlockReason(entry, inventory, resolver);
+            string title = item != null ? item.DisplayName : entry.DisplayName;
+
+            rows.Add(new RetentionShopRowModel
+            {
+                Entry = entry,
+                Id = entry.id,
+                Title = title,
+                PriceText = entry.Price + " камней",
+                QuantityText = entry.Quantity > 1 ? "×" + entry.Quantity : string.Empty,
+                LimitText = "Осталось: " + state.GetRemainingLimit(entry) + " / " + entry.Limit,
+                Remaining = state.GetRemainingLimit(entry),
+                CanBuy = string.IsNullOrEmpty(reason),
+                Reason = reason,
+                ButtonLabel = "Купить"
+            });
+        }
+
+        return rows.ToArray();
+    }
+}

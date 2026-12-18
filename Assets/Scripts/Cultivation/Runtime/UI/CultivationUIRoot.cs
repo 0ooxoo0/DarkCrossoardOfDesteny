@@ -37,7 +37,8 @@ public class CultivationUIRoot : MonoBehaviour
         (Alchemy != null && Alchemy.IsOpen) ||
         (Skills != null && Skills.IsOpen) ||
         (DaoTree != null && DaoTree.IsOpen) ||
-        (BreakthroughPanel != null && BreakthroughPanel.gameObject.activeSelf);
+        (BreakthroughPanel != null && BreakthroughPanel.gameObject.activeSelf) ||
+        (RetentionService.Instance != null && RetentionService.Instance.IsPanelOpen);
 
     public static CultivationUIRoot Create(QiComponent qi, CultivationSystem cultivation, DaoSystem dao,
         MeditationController meditationController, BreakthroughSequence breakthrough, CultivationConfig config,
@@ -149,6 +150,13 @@ public class CultivationUIRoot : MonoBehaviour
     private void Update()
     {
         if (CultivationPanel == null) return;
+
+        // Под открытой модальной панелью удержания B/Tab не должны трогать медитацию/культивацию.
+        if (RetentionService.Instance != null && RetentionService.Instance.IsPanelOpen)
+        {
+            UpdateQuickBarVisibility();
+            return;
+        }
 
         bool panelPressed = CultivationInput.Pressed(InputActionIds.TechniquePanel, Key.Tab, KeyCode.Tab) ||
                             (InputRemapManager.Instance == null && CultivationInput.Pressed(Key.C, KeyCode.C));

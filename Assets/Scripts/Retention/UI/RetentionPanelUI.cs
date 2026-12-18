@@ -1,0 +1,521 @@
+using System;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// Модальная панель «Знамения Небес»: вкладки «Сегодня» (омен, 4 испытания,
+/// печать дня, серия, перековка) и «Лавка» (товары за духовные камни).
+/// Управляет паузой через PauseCoordinator и стеком Esc через GameMenuController.
+/// </summary>
+[DisallowMultipleComponent]
+public class RetentionPanelUI : MonoBehaviour
+{
+    private const string PauseOwner = "RetentionPanelUI";
+    private const float WindowWidth = 1000f;
+    private const float WindowHeight = 650f;
+    private const float ContentWidth = 932f;
+    private const float ContentHeight = 480f;
+
+    private sealed class TaskRowWidgets
+    {
+        public TextMeshProUGUI Title;
+        public Slider Bar;
+        public TextMeshProUGUI Progress;
+        public TextMeshProUGUI Reward;
+        public Button ClaimButton;
+        public TextMeshProUGUI ClaimLabel;
+    }
+
+    private sealed class ShopRowWidgets
+    {
+        public TextMeshProUGUI Title;
+        public TextMeshProUGUI Price;
+        public TextMeshProUGUI Limit;
+        public Button BuyButton;
+        public TextMeshProUGUI BuyLabel;
+    }
+
+    private RetentionService service;
+
+    private RectTransform todayTab;
+    private RectTransform shopTab;
+    private Image todayTabImage;
+    private Image shopTabImage;
+    private TextMeshProUGUI headerStonesLabel;
+
+    private TextMeshProUGUI omenNameLabel;
+    private TextMeshProUGUI omenDescriptionLabel;
+    private TextMeshProUGUI omenEffectLabel;
+    private TextMeshProUGUI omenTimerLabel;
+    private TextMeshProUGUI clockWarningLabel;
+
+    private readonly List<TaskRowWidgets> taskRows = new List<TaskRowWidgets>();
+    private Button claimAllButton;
+    private TextMeshProUGUI claimAllLabel;
+    private TextMeshProUGUI sealProgressLabel;
+    private Button sealButton;
+    private TextMeshProUGUI sealLabel;
+    private TextMeshProUGUI sealReasonLabel;
+    private TextMeshProUGUI streakLabel;
+    private readonly Image[] streakDots = new Image[7];
+    private Button rerollButton;
+    private TextMeshProUGUI rerollLabel;
+    private TextMeshProUGUI rerollReasonLabel;
+
+    private TextMeshProUGUI shopStonesLabel;
+    private TextMeshProUGUI shopStatusLabel;
+    private readonly List<ShopRowWidgets> shopRows = new List<ShopRowWidgets>();
+
+    private int currentTab;
+    private bool built;
+
+    public bool IsOpen { get; private set; }
+
+    public void Build(RetentionService retentionService, Transform parent)
+    {
+        if (built) return;
+        built = true;
+        service = retentionService;
+
+        var root = (RectTransform)transform;
+        root.SetParent(parent, false);
+        CultivationUIFactory.Stretch(root);
+
+        Image dim = CultivationUIFactory.CreateImage("Dim", root, new Color(0.02f, 0.02f, 0.03f, 0.8f));
+        CultivationUIFactory.Stretch(dim.rectTransform);
+        dim.raycastTarget = true;
+
+        Image windowImage = CultivationUIFactory.CreatePanel("Window", root, new Color(0.05f, 0.055f, 0.07f, 0.98f));
+        CultivationUIFactory.Place(windowImage.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            Vector2.zero, new Vector2(WindowWidth, WindowHeight));
+        RectTransform window = windowImage.rectTransform;
+
+        TextMeshProUGUI title = CultivationUIFactory.CreateText("Title", window, "Знамения Небес", 30f,
+            CultivationUIFactory.Gold, TextAlignmentOptions.TopLeft);
+        CultivationUIFactory.Place(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(28f, -20f), new Vector2(460f, 40f));
+
+        Button close = CultivationUIFactory.CreateButton("Close", window, "×", new Vector2(38f, 38f),
+            Close, CultivationUIFactory.Danger, 22f);
+        CultivationUIFactory.Place((RectTransform)close.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+            new Vector2(-18f, -16f), new Vector2(38f, 38f));
+
+        Button todayButton = CultivationUIFactory.CreateButton("Tab Today", window,
+            RetentionPanelModel.TabToday, new Vector2(170f, 38f), () => SelectTab(0),
+            CultivationUIFactory.Gold, 17f);
+        CultivationUIFactory.Place((RectTransform)todayButton.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(28f, -66f), new Vector2(170f, 38f));
+        todayTabImage = todayButton.targetGraphic as Image;
+
+        Button shopButton = CultivationUIFactory.CreateButton("Tab Shop", window,
+            RetentionPanelModel.TabShop, new Vector2(170f, 38f), () => SelectTab(1),
+            CultivationUIFactory.GoldDim, 17f);
+        CultivationUIFactory.Place((RectTransform)shopButton.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(208f, -66f), new Vector2(170f, 38f));
+        shopTabImage = shopButton.targetGraphic as Image;
+
+        headerStonesLabel = CultivationUIFactory.CreateText("HeaderStones", window, string.Empty, 18f,
+            CultivationUIFactory.Gold, TextAlignmentOptions.TopRight);
+        CultivationUIFactory.Place(headerStonesLabel.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+            new Vector2(-70f, -24f), new Vector2(420f, 30f));
+
+        var todayRect = CultivationUIFactory.CreateRect("Today Tab", window);
+        CultivationUIFactory.Place(todayRect, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(28f, -118f), new Vector2(ContentWidth, ContentHeight));
+        todayTab = todayRect;
+        BuildTodayTab(todayRect);
+
+        var shopRect = CultivationUIFactory.CreateRect("Shop Tab", window);
+        CultivationUIFactory.Place(shopRect, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(28f, -118f), new Vector2(ContentWidth, ContentHeight));
+        shopTab = shopRect;
+        BuildShopTab(shopRect);
+
+        if (service != null) service.OnChanged += HandleServiceChanged;
+        gameObject.SetActive(false);
+        currentTab = 0;
+    }
+
+    private void BuildTodayTab(RectTransform parent)
+    {
+        Image omenCard = CultivationUIFactory.CreatePanel("Omen Card", parent, new Color(0.08f, 0.09f, 0.12f, 0.95f));
+        CultivationUIFactory.Place(omenCard.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(0f, 0f), new Vector2(ContentWidth, 88f));
+
+        omenNameLabel = CultivationUIFactory.CreateText("Omen Name", omenCard.rectTransform, string.Empty, 20f,
+            CultivationUIFactory.Gold, TextAlignmentOptions.TopLeft);
+        CultivationUIFactory.Place(omenNameLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(14f, -6f), new Vector2(ContentWidth - 28f, 28f));
+
+        omenDescriptionLabel = CultivationUIFactory.CreateText("Omen Description", omenCard.rectTransform,
+            string.Empty, 13f, CultivationUIFactory.TextMuted, TextAlignmentOptions.TopLeft);
+        CultivationUIFactory.Place(omenDescriptionLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(14f, -34f), new Vector2(ContentWidth - 28f, 22f));
+
+        omenEffectLabel = CultivationUIFactory.CreateText("Omen Effect", omenCard.rectTransform, string.Empty,
+            14f, CultivationUIFactory.Success, TextAlignmentOptions.TopLeft);
+        CultivationUIFactory.Place(omenEffectLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(14f, -58f), new Vector2(560f, 22f));
+
+        omenTimerLabel = CultivationUIFactory.CreateText("Omen Timer", omenCard.rectTransform, string.Empty,
+            13f, CultivationUIFactory.TextMuted, TextAlignmentOptions.TopRight);
+        CultivationUIFactory.Place(omenTimerLabel.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+            new Vector2(-14f, -58f), new Vector2(320f, 22f));
+
+        int taskCount = service != null && service.Config != null ? service.Config.Tasks.Count : 4;
+        for (int i = 0; i < taskCount; i++)
+        {
+            int index = i;
+            Image rowImage = CultivationUIFactory.CreateImage("Task Row " + i, parent,
+                new Color(0.08f, 0.09f, 0.11f, 0.9f));
+            CultivationUIFactory.Place(rowImage.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(0f, -92f - i * 54f), new Vector2(ContentWidth, 50f));
+
+            var widgets = new TaskRowWidgets();
+            widgets.Title = CultivationUIFactory.CreateText("Title", rowImage.rectTransform, string.Empty, 15f,
+                CultivationUIFactory.TextMain, TextAlignmentOptions.MidlineLeft);
+            CultivationUIFactory.Place(widgets.Title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(12f, -4f), new Vector2(270f, 22f));
+
+            widgets.Bar = CultivationUIFactory.CreateBar("Progress", rowImage.rectTransform,
+                CultivationUIFactory.Gold, out _, out _);
+            CultivationUIFactory.Place((RectTransform)widgets.Bar.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(290f, -17f), new Vector2(220f, 16f));
+
+            widgets.Progress = CultivationUIFactory.CreateText("Progress Text", rowImage.rectTransform,
+                string.Empty, 13f, CultivationUIFactory.TextMuted, TextAlignmentOptions.MidlineLeft);
+            CultivationUIFactory.Place(widgets.Progress.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(524f, -4f), new Vector2(110f, 22f));
+
+            widgets.Reward = CultivationUIFactory.CreateText("Reward", rowImage.rectTransform, string.Empty, 13f,
+                CultivationUIFactory.Gold, TextAlignmentOptions.MidlineLeft);
+            CultivationUIFactory.Place(widgets.Reward.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(640f, -4f), new Vector2(160f, 22f));
+
+            widgets.ClaimButton = CultivationUIFactory.CreateButton("Claim", rowImage.rectTransform, "Забрать",
+                new Vector2(110f, 36f), () => OnClaimTask(index), CultivationUIFactory.Gold, 14f);
+            CultivationUIFactory.Place((RectTransform)widgets.ClaimButton.transform, new Vector2(1f, 0.5f),
+                new Vector2(1f, 0.5f), new Vector2(-10f, 0f), new Vector2(110f, 36f));
+            widgets.ClaimLabel = widgets.ClaimButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+            taskRows.Add(widgets);
+        }
+
+        sealProgressLabel = CultivationUIFactory.CreateText("Seal Progress", parent, string.Empty, 15f,
+            CultivationUIFactory.TextMain, TextAlignmentOptions.MidlineLeft);
+        CultivationUIFactory.Place(sealProgressLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(4f, -320f), new Vector2(520f, 22f));
+
+        sealReasonLabel = CultivationUIFactory.CreateText("Seal Reason", parent, string.Empty, 12f,
+            CultivationUIFactory.TextMuted, TextAlignmentOptions.MidlineLeft);
+        CultivationUIFactory.Place(sealReasonLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(4f, -342f), new Vector2(540f, 18f));
+
+        sealButton = CultivationUIFactory.CreateButton("Seal", parent, "Печать дня",
+            new Vector2(190f, 42f), OnClaimSeal, CultivationUIFactory.Success, 14f);
+        CultivationUIFactory.Place((RectTransform)sealButton.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(556f, -322f), new Vector2(190f, 42f));
+        sealLabel = sealButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+        claimAllButton = CultivationUIFactory.CreateButton("Claim All", parent, "Забрать всё",
+            new Vector2(170f, 42f), OnClaimAll, CultivationUIFactory.Gold, 14f);
+        CultivationUIFactory.Place((RectTransform)claimAllButton.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(758f, -322f), new Vector2(170f, 42f));
+        claimAllLabel = claimAllButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+        streakLabel = CultivationUIFactory.CreateText("Streak", parent, string.Empty, 14f,
+            CultivationUIFactory.TextMain, TextAlignmentOptions.MidlineLeft);
+        CultivationUIFactory.Place(streakLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(4f, -380f), new Vector2(560f, 22f));
+
+        for (int i = 0; i < streakDots.Length; i++)
+        {
+            Image dot = CultivationUIFactory.CreateImage("Streak Dot " + (i + 1), parent,
+                new Color(0.16f, 0.17f, 0.2f, 0.9f), CultivationUIFactory.RadialSprite, false);
+            CultivationUIFactory.Place(dot.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(22f + i * 26f, -408f), new Vector2(20f, 20f));
+            dot.raycastTarget = false;
+            streakDots[i] = dot;
+        }
+
+        clockWarningLabel = CultivationUIFactory.CreateText("Clock Warning", parent, string.Empty, 12f,
+            CultivationUIFactory.Danger, TextAlignmentOptions.MidlineRight);
+        CultivationUIFactory.Place(clockWarningLabel.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+            new Vector2(0f, -380f), new Vector2(370f, 22f));
+
+        rerollButton = CultivationUIFactory.CreateButton("Reroll", parent, "Перековать знамение",
+            new Vector2(250f, 38f), OnReroll, CultivationUIFactory.Gold, 14f);
+        CultivationUIFactory.Place((RectTransform)rerollButton.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(4f, -438f), new Vector2(250f, 38f));
+        rerollLabel = rerollButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+        rerollReasonLabel = CultivationUIFactory.CreateText("Reroll Reason", parent, string.Empty, 12f,
+            CultivationUIFactory.TextMuted, TextAlignmentOptions.MidlineLeft);
+        CultivationUIFactory.Place(rerollReasonLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(268f, -444f), new Vector2(660f, 26f));
+    }
+
+    private void BuildShopTab(RectTransform parent)
+    {
+        shopStonesLabel = CultivationUIFactory.CreateText("Shop Stones", parent, string.Empty, 17f,
+            CultivationUIFactory.Gold, TextAlignmentOptions.MidlineLeft);
+        CultivationUIFactory.Place(shopStonesLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(4f, 0f), new Vector2(600f, 24f));
+
+        shopStatusLabel = CultivationUIFactory.CreateText("Shop Status", parent, string.Empty, 13f,
+            CultivationUIFactory.Danger, TextAlignmentOptions.MidlineLeft);
+        CultivationUIFactory.Place(shopStatusLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(4f, -24f), new Vector2(ContentWidth - 8f, 22f));
+
+        int count = service != null && service.Config != null ? service.Config.ShopEntries.Count : 0;
+        for (int i = 0; i < count; i++)
+        {
+            int index = i;
+            RetentionShopEntryConfig entry = service.Config.ShopEntries[i];
+            if (entry == null) continue;
+
+            int column = i % 2;
+            int row = i / 2;
+            float x = column * 476f;
+            float y = -52f - row * 70f;
+
+            Image rowImage = CultivationUIFactory.CreateImage("Shop Row " + i, parent,
+                new Color(0.08f, 0.09f, 0.11f, 0.9f));
+            CultivationUIFactory.Place(rowImage.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(x, y), new Vector2(456f, 64f));
+
+            var widgets = new ShopRowWidgets();
+            widgets.Title = CultivationUIFactory.CreateText("Title", rowImage.rectTransform, string.Empty, 14f,
+                CultivationUIFactory.TextMain, TextAlignmentOptions.TopLeft);
+            CultivationUIFactory.Place(widgets.Title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(10f, -4f), new Vector2(310f, 20f));
+            widgets.Title.overflowMode = TextOverflowModes.Ellipsis;
+
+            widgets.Price = CultivationUIFactory.CreateText("Price", rowImage.rectTransform, string.Empty, 13f,
+                CultivationUIFactory.Gold, TextAlignmentOptions.TopLeft);
+            CultivationUIFactory.Place(widgets.Price.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(10f, -24f), new Vector2(160f, 18f));
+
+            widgets.Limit = CultivationUIFactory.CreateText("Limit", rowImage.rectTransform, string.Empty, 11f,
+                CultivationUIFactory.TextMuted, TextAlignmentOptions.TopLeft);
+            CultivationUIFactory.Place(widgets.Limit.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(10f, -42f), new Vector2(240f, 16f));
+
+            widgets.BuyButton = CultivationUIFactory.CreateButton("Buy", rowImage.rectTransform, "Купить",
+                new Vector2(112f, 40f), () => OnBuy(entry.id), CultivationUIFactory.Gold, 14f);
+            CultivationUIFactory.Place((RectTransform)widgets.BuyButton.transform, new Vector2(1f, 0.5f),
+                new Vector2(1f, 0.5f), new Vector2(-8f, 0f), new Vector2(112f, 40f));
+            widgets.BuyLabel = widgets.BuyButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+            shopRows.Add(widgets);
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (service != null) service.OnChanged -= HandleServiceChanged;
+        if (IsOpen)
+        {
+            IsOpen = false;
+            GameMenuController.Instance?.NotifyClosed(gameObject);
+            PauseCoordinator.Release(PauseOwner);
+        }
+    }
+
+    private void HandleServiceChanged()
+    {
+        if (IsOpen) Refresh();
+    }
+
+    public void Open()
+    {
+        if (IsOpen) return;
+
+        IsOpen = true;
+        gameObject.SetActive(true);
+        transform.SetAsLastSibling();
+        GameMenuController.Instance?.OpenPanel(gameObject);
+        PauseCoordinator.Acquire(PauseOwner);
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+        Refresh();
+    }
+
+    public void Close()
+    {
+        if (!IsOpen) return;
+
+        IsOpen = false;
+        gameObject.SetActive(false);
+        GameMenuController.Instance?.NotifyClosed(gameObject);
+        PauseCoordinator.Release(PauseOwner);
+    }
+
+    public void SelectTab(int tabIndex)
+    {
+        currentTab = Mathf.Clamp(tabIndex, 0, 1);
+        if (IsOpen) Refresh();
+    }
+
+    private void OnClaimTask(int index)
+    {
+        if (service == null) return;
+        service.TryClaimTask(index);
+        Refresh();
+    }
+
+    private void OnClaimSeal()
+    {
+        if (service == null) return;
+        service.TryClaimSeal();
+        Refresh();
+    }
+
+    private void OnClaimAll()
+    {
+        if (service == null) return;
+        service.TryClaimAllReady();
+        Refresh();
+    }
+
+    private void OnReroll()
+    {
+        if (service == null) return;
+        service.TryRerollOmen();
+        Refresh();
+    }
+
+    private void OnBuy(string entryId)
+    {
+        if (service == null) return;
+        bool bought = service.TryBuy(entryId);
+        if (shopStatusLabel != null)
+        {
+            shopStatusLabel.text = bought ? "Покупка совершена" : service.LastActionReason;
+            shopStatusLabel.color = bought ? CultivationUIFactory.Success : CultivationUIFactory.Danger;
+        }
+        Refresh();
+    }
+
+    public void Refresh()
+    {
+        if (service == null || service.State == null) return;
+        RetentionState state = service.State;
+
+        if (headerStonesLabel != null)
+            headerStonesLabel.text = RetentionPanelModel.FormatStonesLine(state);
+
+        if (todayTab != null) todayTab.gameObject.SetActive(currentTab == 0);
+        if (shopTab != null) shopTab.gameObject.SetActive(currentTab == 1);
+        if (todayTabImage != null)
+            todayTabImage.color = currentTab == 0 ? new Color(0.24f, 0.2f, 0.12f, 0.95f) : CultivationUIFactory.PanelLight;
+        if (shopTabImage != null)
+            shopTabImage.color = currentTab == 1 ? new Color(0.24f, 0.2f, 0.12f, 0.95f) : CultivationUIFactory.PanelLight;
+
+        RefreshToday(state);
+        RefreshShop(state);
+    }
+
+    private void RefreshToday(RetentionState state)
+    {
+        if (omenNameLabel != null)
+            omenNameLabel.text = RetentionPanelModel.FormatOmenCardTitle(state);
+        if (omenDescriptionLabel != null)
+            omenDescriptionLabel.text = RetentionPanelModel.FormatOmenDescription(state);
+        if (omenEffectLabel != null)
+            omenEffectLabel.text = RetentionPanelModel.FormatOmenEffect(state);
+        if (omenTimerLabel != null)
+            omenTimerLabel.text = RetentionPanelModel.FormatResetCountdown(DateTime.Now);
+        if (clockWarningLabel != null)
+            clockWarningLabel.text = RetentionPanelModel.FormatClockWarning(state);
+
+        RetentionTaskRowModel[] rows = RetentionPanelModel.BuildTaskRows(state);
+        for (int i = 0; i < taskRows.Count; i++)
+        {
+            TaskRowWidgets widgets = taskRows[i];
+            if (i >= rows.Length)
+            {
+                widgets.ClaimButton.interactable = false;
+                continue;
+            }
+
+            RetentionTaskRowModel row = rows[i];
+            widgets.Title.text = row.Title;
+            widgets.Progress.text = row.ProgressText;
+            widgets.Reward.text = row.RewardText;
+            if (widgets.Bar != null) widgets.Bar.value = row.Progress01;
+            widgets.ClaimButton.interactable = row.CanClaim;
+            if (widgets.ClaimLabel != null) widgets.ClaimLabel.text = row.ButtonLabel;
+        }
+
+        if (claimAllButton != null)
+            claimAllButton.interactable = RetentionPanelModel.IsClaimAllEnabled(state);
+        if (sealProgressLabel != null)
+            sealProgressLabel.text = RetentionPanelModel.FormatSealProgress(state);
+        if (sealReasonLabel != null)
+            sealReasonLabel.text = RetentionPanelModel.FormatSealReason(state);
+        if (sealButton != null)
+            sealButton.interactable = state.CanClaimSeal;
+        if (sealLabel != null)
+            sealLabel.text = RetentionPanelModel.FormatSealButtonLabel(state);
+        if (streakLabel != null)
+            streakLabel.text = RetentionPanelModel.FormatStreakLine(state);
+
+        int cycleDay = RetentionPanelModel.GetStreakCycleDay(state);
+        for (int i = 0; i < streakDots.Length; i++)
+        {
+            if (streakDots[i] == null) continue;
+            bool marked = RetentionPanelModel.IsStreakDayMarked(state, i + 1);
+            bool current = i + 1 == cycleDay;
+            streakDots[i].color = marked
+                ? CultivationUIFactory.Gold
+                : current ? CultivationUIFactory.GoldDim : new Color(0.16f, 0.17f, 0.2f, 0.9f);
+        }
+
+        if (rerollButton != null)
+            rerollButton.interactable = state.CanRerollOmen(out _);
+        if (rerollLabel != null)
+            rerollLabel.text = RetentionPanelModel.FormatRerollButton(state);
+        if (rerollReasonLabel != null)
+            rerollReasonLabel.text = RetentionPanelModel.FormatRerollReason(state);
+    }
+
+    private void RefreshShop(RetentionState state)
+    {
+        if (shopStonesLabel != null)
+            shopStonesLabel.text = RetentionPanelModel.FormatStonesLine(state);
+
+        RetentionShopRowModel[] rows = RetentionPanelModel.BuildShopRows(state, service.Inventory);
+        string firstReason = string.Empty;
+
+        for (int i = 0; i < shopRows.Count; i++)
+        {
+            ShopRowWidgets widgets = shopRows[i];
+            if (i >= rows.Length)
+            {
+                widgets.BuyButton.interactable = false;
+                continue;
+            }
+
+            RetentionShopRowModel row = rows[i];
+            widgets.Title.text = string.IsNullOrEmpty(row.QuantityText)
+                ? row.Title
+                : row.Title + " " + row.QuantityText;
+            widgets.Price.text = row.PriceText;
+            widgets.Limit.text = row.LimitText;
+            widgets.BuyButton.interactable = row.CanBuy;
+            if (widgets.BuyLabel != null) widgets.BuyLabel.text = row.ButtonLabel;
+
+            if (string.IsNullOrEmpty(firstReason) && !string.IsNullOrEmpty(row.Reason))
+                firstReason = row.Reason;
+        }
+
+        if (shopStatusLabel != null && shopStatusLabel.text != "Покупка совершена")
+        {
+            shopStatusLabel.text = firstReason;
+            shopStatusLabel.color = CultivationUIFactory.Danger;
+        }
+    }
+}
