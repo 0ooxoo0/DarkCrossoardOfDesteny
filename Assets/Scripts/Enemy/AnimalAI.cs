@@ -29,6 +29,12 @@ public class AnimalAI : MonoBehaviour
     [Header("Ссылки")]
     [SerializeField] private HarvestableObject health;
 
+    [Header("Попадание (триггер для оружия и магии)")]
+    [Tooltip("Радиус мирового триггер-коллайдера животного. Не блокирует движение и камеру.")]
+    [SerializeField, Min(0.1f)] private float hitRadius = 0.4f;
+    [Tooltip("Высота мирового триггер-коллайдера животного.")]
+    [SerializeField, Min(0.2f)] private float hitHeight = 1.1f;
+
     private State state = State.Wander;
     private Vector3 homePosition;
     private Vector3 wanderTarget;
@@ -46,10 +52,10 @@ public class AnimalAI : MonoBehaviour
 
         if (health == null) health = GetComponent<HarvestableObject>();
 
-        // Животное не должно иметь коллайдеров: они блокируют игрока и цепляют камеру.
-        // Убираем до добавления BaseMove, чтобы он не подхватил старую коробку
-        // как размер тела и не создал капсулу.
-        StripColliders();
+        // Твёрдые коллайдеры животного блокируют игрока и цепляют камеру, но без коллайдера
+        // по нему нельзя попасть оружием и магией. Оставляем ровно один trigger-коллайдер:
+        // он не мешает движению/камере (там QueryTriggerInteraction.Ignore), но ловит урон.
+        ConfigureHitCollider();
 
         // Движение ведёт BaseMove: высота, склоны и статика — данные мира. Агент выключен,
         // иначе он перетягивал бы трансформ на навмеш и спорил с движением.
@@ -60,17 +66,35 @@ public class AnimalAI : MonoBehaviour
         if (legacyAgent != null) legacyAgent.enabled = false;
     }
 
-    private void StripColliders()
+    /// <summary>
+    /// Один trigger-CapsuleCollider на корне животного: по нему бьют CombatHitbox и магия.
+    /// Все прочие (твёрдые) коллайдеры модели убираются, чтобы не блокировать игрока.
+    /// </summary>
+    private void ConfigureHitCollider()
     {
         Collider[] colliders = GetComponentsInChildren<Collider>(true);
         for (int i = 0; i < colliders.Length; i++)
         {
             Collider collider = colliders[i];
             if (collider == null) continue;
+
+            if (collider is CapsuleCollider && collider.gameObject == gameObject)
+                continue;
+
             collider.enabled = false;
             if (Application.isPlaying) Destroy(collider);
             else DestroyImmediate(collider);
         }
+
+        CapsuleCollider capsule = gameObject.GetComponent<CapsuleCollider>();
+        if (capsule == null) capsule = gameObject.AddComponent<CapsuleCollider>();
+
+        capsule.direction = 1;
+        capsule.radius = Mathf.Max(0.05f, hitRadius);
+        capsule.height = Mathf.Max(Mathf.Max(0.2f, hitHeight), capsule.radius * 2f);
+        capsule.center = new Vector3(0f, capsule.height * 0.5f, 0f);
+        capsule.isTrigger = true;
+        capsule.enabled = true;
     }
 
     private void OnEnable()

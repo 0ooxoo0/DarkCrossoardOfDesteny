@@ -242,6 +242,15 @@ namespace DarkCrossroad.World
         }
 
         /// <summary>
+        /// Точка занята площадкой POI или дорожным коридором. Нужна спавнерам,
+        /// которые не должны ставить объекты на дорогу или площадку.
+        /// </summary>
+        public bool IsExcludedLocation(float worldX, float worldZ)
+        {
+            return IsExcludedByPoiOrRoad(worldX, worldZ);
+        }
+
+        /// <summary>
         /// Предикат запрета растительности: точка ближе своего радиуса запрета к площадке POI запрещена.
         /// Радиус берётся у биома площадки, поэтому предикат корректен и на стыке двух биомов.
         /// </summary>

@@ -16737,15 +16737,23 @@ MonoBehaviour:
   - {fileID: 2499964408626582870, guid: e6632097084103f4cb8addafe0e783c4, type: 3}
   _squashDecalPrefab: {fileID: 4200417377590052450, guid: f58342b173556ee42a649d2b6280a0bc, type: 3}
   _target: {fileID: 43421022}
-  _maxAlive: 10
-  _spawnInterval: 1.5
+  _maxAlive: 12
   _initialDelay: 2
-  _minDistance: 2.5
-  _maxDistance: 6
-  _coneAngle: 45
+  _maxGroups: 4
+  _groupIntervalMin: 8
+  _groupIntervalMax: 15
+  _minSpawnDistance: 16
+  _maxSpawnDistance: 35
+  _minViewAngleDegrees: 80
+  _maxSlopeDegrees: 30
+  _waterMargin: 0.5
+  _groupSizeMin: 2
+  _groupSizeMax: 4
+  _groupSpreadMin: 1.5
+  _groupSpreadMax: 3
   _spiderScale: 0.28
   _decalSize: 0.9
-  _despawnDistance: 40
+  _despawnDistance: 45
 --- !u!4 &964340060
 Transform:
   m_ObjectHideFlags: 0

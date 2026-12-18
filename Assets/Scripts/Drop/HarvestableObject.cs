@@ -109,7 +109,8 @@ public class HarvestableObject : MonoBehaviour, IInteractable, IDamageable
 
         DropLoot();
 
-        Destroy(gameObject);
+        if (Application.isPlaying) Destroy(gameObject);
+        else DestroyImmediate(gameObject);
     }
 
     private void DropLoot()

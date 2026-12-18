@@ -2,12 +2,13 @@ using DarkCrossroad.World;
 using UnityEngine;
 
 /// <summary>
-/// Small swarm spider: scuttles towards the player, always plays the "Walk" state
-/// and gets squashed when the player steps on it. On death it leaves a flat 2D
+/// Small swarm spider: scuttles straight towards the player's feet, bites on contact
+/// (with a cooldown), gets squashed when stepped on or held in contact, and can be
+/// killed by melee/magic via <see cref="IDamageable"/>. On death it leaves a flat 2D
 /// decal (green tinted spider image) on the ground.
 /// </summary>
 [DisallowMultipleComponent]
-public class SwarmSpider : MonoBehaviour
+public class SwarmSpider : MonoBehaviour, IDamageable
 {
     private const float PlayerCapsuleRadius = 0.4f;
 
@@ -16,19 +17,29 @@ public class SwarmSpider : MonoBehaviour
     [SerializeField, Min(0f)] private float _turnSpeed = 720f;
     [SerializeField, Min(0f)] private float _wanderAngle = 22f;
     [SerializeField, Min(0.05f)] private float _wanderPeriod = 1.6f;
-    [Tooltip("Spiders keep this distance from the player instead of running into them.")]
-    [SerializeField, Min(0.2f)] private float _standoffDistance = 1.4f;
-    [Tooltip("Distance band around the standoff distance where the spider circles the player.")]
-    [SerializeField, Min(0.01f)] private float _standoffTolerance = 0.25f;
-    [SerializeField, Min(0f)] private float _despawnDistance = 40f;
+    [SerializeField, Min(0f)] private float _despawnDistance = 45f;
+
+    [Header("Combat")]
+    [Tooltip("Сколько урона выдерживает паук. 1–2 HP: любой удар оружием или магией убивает.")]
+    [SerializeField, Min(1f)] private float _maxHealth = 1f;
+    [Tooltip("Небольшой урон укуса при контакте с игроком.")]
+    [SerializeField, Min(0f)] private float _biteDamage = 6f;
+    [Tooltip("Минимальный интервал между укусами одного паука.")]
+    [SerializeField, Min(0.05f)] private float _biteCooldown = 1.2f;
+    [Tooltip("Сколько секунд паук может оставаться вплотную к стоящему игроку, прежде чем его раздавят.")]
+    [SerializeField, Min(0f)] private float _contactSquashDelay = 0.35f;
+    [Tooltip("Мировой радиус триггер-коллайдера, по которому попадают оружие и магия.")]
+    [SerializeField, Min(0.05f)] private float _hitRadius = 0.4f;
+    [Tooltip("Мировая высота триггер-коллайдера, по которому попадают оружие и магия.")]
+    [SerializeField, Min(0.1f)] private float _hitHeight = 0.9f;
 
     [Header("Squash")]
     [Tooltip("Horizontal contact radius of the spider. Player capsule radius is added on top.")]
     [SerializeField, Min(0.01f)] private float _squashRadius = 0.45f;
     [Tooltip("Player feet must be within this vertical distance, otherwise the player is considered airborne.")]
     [SerializeField, Min(0.05f)] private float _squashMaxHeight = 0.8f;
-    [Tooltip("Player must move at least this fast for a spider to count as stepped on.")]
-    [SerializeField, Min(0f)] private float _squashMinPlayerSpeed = 0.25f;
+    [Tooltip("Player must move at least this fast for an instant step-squash. Standing still still squashes after contact delay.")]
+    [SerializeField, Min(0f)] private float _squashMinPlayerSpeed = 0.05f;
     [Tooltip("Flat 2D decal spawned in place of the spider.")]
     [SerializeField] private GameObject _squashDecalPrefab;
     [SerializeField, Min(0.05f)] private float _decalSize = 0.9f;
@@ -39,28 +50,50 @@ public class SwarmSpider : MonoBehaviour
     [SerializeField, Min(0f)] private float _groundOffset = 0.02f;
 
     private Transform _target;
+    private PlayerHealth _playerHealth;
     private Animator _animator;
     private HeightField _heightField;
     private float _wanderPhase;
-    private float _orbitSign;
     private Vector3 _lastPlayerPosition;
     private bool _hasPlayerSample;
     private bool _squashed;
+    private float _health;
+    private float _contactTimer;
+    private float _nextBiteTime;
 
     public bool IsSquashed => _squashed;
 
-    /// <summary>Called by the spawner right after the spider is instantiated.</summary>
+    /// <summary>IDamageable: смерть/раздавливание уже произошло.</summary>
+    public bool IsDead => _squashed;
+
+    /// <summary>IDamageable: паук уничтожается сразу в Squash, отдельная задержка не нужна.</summary>
+    public bool WillDie => _squashed;
+
+    /// <summary>Пауки нейтральны: урон проходит и от игрока, и от врагов.</summary>
+    public CombatTeam Team => CombatTeam.Neutral;
+
+    /// <summary>Корень, по которому CombatHitbox отличает владельца от цели.</summary>
+    public Transform DamageRoot => transform;
+
+    /// <summary>Called by the spawner right after the spider is instantiated and scaled.</summary>
     public void Initialize(Transform target, GameObject squashDecalPrefab, float decalSize, float despawnDistance)
     {
         _target = target;
+        _playerHealth = target != null ? target.GetComponentInParent<PlayerHealth>() : null;
 
         if (squashDecalPrefab != null) _squashDecalPrefab = squashDecalPrefab;
         if (decalSize > 0f) _decalSize = decalSize;
         if (despawnDistance > 0f) _despawnDistance = despawnDistance;
+
+        // Масштаб префаба выставляется спавнером уже после Instantiate, поэтому размер
+        // мирового триггер-коллайдера пересчитываем здесь.
+        EnsureHitCollider();
     }
 
     private void Awake()
     {
+        _health = Mathf.Max(1f, _maxHealth);
+
         _animator = GetComponentInChildren<Animator>(true);
         if (_animator != null)
         {
@@ -70,7 +103,7 @@ public class SwarmSpider : MonoBehaviour
         }
 
         _wanderPhase = Random.value * Mathf.PI * 2f;
-        _orbitSign = Random.value < 0.5f ? -1f : 1f;
+        EnsureHitCollider();
     }
 
     private void OnEnable()
@@ -82,6 +115,7 @@ public class SwarmSpider : MonoBehaviour
     {
         PlayRunningAnimation();
         SnapToGround();
+        EnsureHitCollider();
     }
 
     private void Update()
@@ -97,10 +131,11 @@ public class SwarmSpider : MonoBehaviour
             _target = ResolvePlayer();
             if (_target == null) return;
             _hasPlayerSample = false;
+            _playerHealth = _target.GetComponentInParent<PlayerHealth>();
         }
 
-        // Track how fast the player is actually moving: only a walking player
-        // steps spiders dead, a standing one must not squash them by accident.
+        // Track how fast the player is actually moving: a moving player squashes spiders
+        // without delay, a standing one crushes them after a short contact delay.
         Vector3 playerPosition = _target.position;
         float playerSpeed = 0f;
         if (_hasPlayerSample)
@@ -112,43 +147,44 @@ public class SwarmSpider : MonoBehaviour
         _lastPlayerPosition = playerPosition;
         _hasPlayerSample = true;
 
-        if (TrySquash(playerSpeed)) return;
-
         Vector3 position = transform.position;
-        Vector3 toTarget = _target.position - position;
+        Vector3 toTarget = playerPosition - position;
         toTarget.y = 0f;
 
         float distance = toTarget.magnitude;
         if (_despawnDistance > 0f && distance > _despawnDistance)
         {
-            Destroy(gameObject);
+            DestroySafe(gameObject);
             return;
         }
 
+        if (IsWithinSquashContact())
+        {
+            if (TrySquash(playerSpeed)) return;
+
+            TryBite();
+            _contactTimer += deltaTime;
+            if (_contactTimer >= _contactSquashDelay)
+            {
+                Squash();
+                return;
+            }
+
+            // Паук уже у ног: не толкаем его сквозь игрока, ждём раздавливания/укуса.
+            SnapToGround();
+            return;
+        }
+
+        _contactTimer = 0f;
+        if (TrySquash(playerSpeed)) return;
+
+        // Идём прямо к точке под ногами игрока; лёгкий вихляющий wander только на подходе.
         Vector3 direction = distance > 0.05f ? toTarget / distance : transform.forward;
         if (direction.sqrMagnitude < 0.0001f) direction = transform.forward;
 
-        // Keep a ring around the player: approach, back off, or circle at the standoff
-        // distance. This way spiders stay alive until the player actually steps on them.
-        Vector3 radial = direction;
-        float speedMultiplier = 1f;
-
-        if (distance > _standoffDistance + _standoffTolerance)
-        {
-            direction = radial;
-        }
-        else if (distance < _standoffDistance - _standoffTolerance)
-        {
-            direction = -radial;
-        }
-        else
-        {
-            direction = Vector3.Cross(Vector3.up, radial) * _orbitSign;
-            speedMultiplier = 0.8f;
-        }
-
+        float contactRadius = _squashRadius + PlayerCapsuleRadius;
         _wanderPhase += deltaTime / Mathf.Max(0.05f, _wanderPeriod) * Mathf.PI * 2f;
-        float wanderStrength = distance > _standoffDistance + _standoffTolerance ? 1f : 0.3f;
+        float wanderStrength = distance > contactRadius + 1.5f ? 1f : 0f;
         float wander = Mathf.Sin(_wanderPhase) * _wanderAngle * wanderStrength;
         direction = Quaternion.Euler(0f, wander, 0f) * direction;
 
@@ -160,7 +196,7 @@ public class SwarmSpider : MonoBehaviour
 
         if (_moveSpeed > 0f)
         {
-            transform.position = position + direction * (_moveSpeed * speedMultiplier * deltaTime);
+            transform.position = position + direction * (_moveSpeed * deltaTime);
         }
 
         SnapToGround();
@@ -178,24 +214,62 @@ public class SwarmSpider : MonoBehaviour
         _animator.Play(walkState, 0, Random.value);
     }
 
+    // ------------------------------------------------------------------
+    // Урон и смерть
+    // ------------------------------------------------------------------
+
+    public void TakeDamage(DamageInfo info)
+    {
+        if (_squashed) return;
+
+        float amount = Mathf.Max(0f, info.Amount);
+        if (amount <= 0f) return;
+
+        if (_health <= 0f) _health = Mathf.Max(1f, _maxHealth);
+        _health -= amount;
+        if (_health > 0f) return;
+
+        Squash();
+    }
+
     private bool TrySquash(float playerSpeed)
     {
         if (_target == null) return false;
-
         if (playerSpeed < _squashMinPlayerSpeed) return false;
+        if (!IsWithinSquashContact()) return false;
 
-        Vector3 playerPosition = _target.position;
-        Vector3 offset = transform.position - playerPosition;
+        Squash();
+        return true;
+    }
+
+    private bool IsWithinSquashContact()
+    {
+        if (_target == null) return false;
+
+        Vector3 offset = transform.position - _target.position;
         offset.y = 0f;
 
         float radius = _squashRadius + PlayerCapsuleRadius;
         if (offset.sqrMagnitude > radius * radius) return false;
 
         // Jumping over a spider must not squash it.
-        if (Mathf.Abs(transform.position.y - playerPosition.y) > _squashMaxHeight) return false;
+        return Mathf.Abs(transform.position.y - _target.position.y) <= _squashMaxHeight;
+    }
 
-        Squash();
-        return true;
+    private void TryBite()
+    {
+        if (Time.time < _nextBiteTime) return;
+
+        if (_playerHealth == null && _target != null)
+            _playerHealth = _target.GetComponentInParent<PlayerHealth>();
+
+        if (_playerHealth == null || _playerHealth.IsDead) return;
+
+        _nextBiteTime = Time.time + Mathf.Max(0.05f, _biteCooldown);
+        if (_biteDamage <= 0f) return;
+
+        Vector3 hitPoint = _target.position + Vector3.up;
+        _playerHealth.TakeDamage(new DamageInfo(_biteDamage, gameObject, hitPoint));
     }
 
     private void Squash()
@@ -204,7 +278,48 @@ public class SwarmSpider : MonoBehaviour
         _squashed = true;
 
         SpawnDecal();
-        Destroy(gameObject);
+        DestroySafe(gameObject);
+    }
+
+    private void EnsureHitCollider()
+    {
+        if (_squashed) return;
+
+        Collider[] colliders = GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < colliders.Length; i++)
+        {
+            Collider collider = colliders[i];
+            if (collider == null) continue;
+            if (collider is CapsuleCollider && collider.gameObject == gameObject) continue;
+
+            collider.enabled = false;
+            DestroySafe(collider);
+        }
+
+        CapsuleCollider capsule = GetComponent<CapsuleCollider>();
+        if (capsule == null) capsule = gameObject.AddComponent<CapsuleCollider>();
+
+        capsule.direction = 1;
+        capsule.isTrigger = true;
+
+        // Размер задаём в мировых единицах: префабы пауков масштабируются спавнером (0.28).
+        float scaleY = Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.y));
+        float scaleXZ = Mathf.Max(0.0001f,
+            Mathf.Max(Mathf.Abs(transform.lossyScale.x), Mathf.Abs(transform.lossyScale.z)));
+        float worldRadius = Mathf.Max(0.05f, _hitRadius);
+        float worldHeight = Mathf.Max(worldRadius * 2f, _hitHeight);
+
+        capsule.radius = worldRadius / scaleXZ;
+        capsule.height = worldHeight / scaleY;
+        capsule.center = new Vector3(0f, worldHeight * 0.5f / scaleY, 0f);
+        capsule.enabled = true;
+    }
+
+    private static void DestroySafe(Object target)
+    {
+        if (target == null) return;
+        if (Application.isPlaying) Object.Destroy(target);
+        else Object.DestroyImmediate(target);
     }
 
     private void SpawnDecal()
