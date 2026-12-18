@@ -136,7 +136,8 @@ public class BreakthroughSequence : MonoBehaviour
             case BreakthroughResult.Success:
                 return "Прорыв успешен! " + cultivation.GetProgressLabel();
             case BreakthroughResult.Failed:
-                return "Прорыв сорвался. Шанс был " + chancePercent + "%. Прозрение поможет в следующий раз.";
+                return "Прорыв сорвался. Шанс был " + chancePercent + "%. " +
+                       cultivation.GetBreakthroughFailurePenaltyText() + ". Прозрение поможет в следующий раз.";
             default:
                 cultivation.CanAttemptBreakthrough(out string reason);
                 return string.IsNullOrEmpty(reason) ? "Прорыв невозможен" : reason;

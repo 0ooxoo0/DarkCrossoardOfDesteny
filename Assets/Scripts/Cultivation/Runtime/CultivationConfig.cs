@@ -36,6 +36,8 @@ public class CultivationConfig : ScriptableObject
 
     [Header("Прорыв")]
     [SerializeField, Min(0.5f)] private float breakthroughDuration = 3f;
+    [Tooltip("Доля опыта текущей ступени, теряемая при провале прорыва (0.25 = 25%).")]
+    [SerializeField, Range(0f, 1f)] private float breakthroughFailureExperienceLoss = 0.25f;
 
     [Header("Дао")]
     [SerializeField] private List<DaoType> startingUnlockedDaos = new List<DaoType> { DaoType.Sword, DaoType.Fist };
@@ -95,6 +97,7 @@ public class CultivationConfig : ScriptableObject
     public float MeditationQiRestorePerSecond => meditationQiRestorePerSecond;
     public float MeditationComprehensionPerMinute => meditationComprehensionPerMinute;
     public float BreakthroughDuration => breakthroughDuration;
+    public float BreakthroughFailureExperienceLoss => Mathf.Clamp01(breakthroughFailureExperienceLoss);
     public IReadOnlyList<DaoType> StartingUnlockedDaos => startingUnlockedDaos;
     public bool CanSwitchAnywhere => canSwitchAnywhere;
     public int PointsPerLevel => pointsPerLevel;

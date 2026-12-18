@@ -265,10 +265,11 @@ public class DaoTreeUI : MonoBehaviour
     private void BuildNode(TechniqueData technique, int rank, int row, float columnWidth, float rowHeight)
     {
         bool learned = dao.HasLearnedTechnique(technique);
+        bool requirementsMet = dao.MeetsTreeRequirements(technique);
         bool prereqMet = dao.ArePrerequisitesMet(technique);
         bool affordable = dao.CanAfford(technique);
         bool unlockedDao = dao.IsDaoUnlocked(selectedDao);
-        bool available = !learned && unlockedDao && prereqMet && affordable;
+        bool available = !learned && unlockedDao && requirementsMet && prereqMet && affordable;
 
         Color accent = learned ? CultivationUIFactory.Success
             : available ? CultivationUIFactory.Gold

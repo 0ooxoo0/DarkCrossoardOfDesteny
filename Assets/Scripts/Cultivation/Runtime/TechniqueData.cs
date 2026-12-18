@@ -128,7 +128,25 @@ public class TechniqueData : ScriptableObject
     public bool Homing => homing;
     public PassiveEffectKind PassiveEffect => passiveEffect;
     public float PassiveValue => Mathf.Max(0f, passiveValue);
-    public int UnlockCost => Mathf.Max(0, unlockCost);
+    /// <summary>
+    /// Цена изучения в очках. Базовые ассеты без явной цены (дефолт 1) получают
+    /// повышенную цену для рангов 2–3, чтобы их нельзя было изучить за 1 очко.
+    /// </summary>
+    public int UnlockCost
+    {
+        get
+        {
+            int cost = Mathf.Max(0, unlockCost);
+            if (starter || cost == 0) return 0;
+            if (cost == 1)
+            {
+                if (Rank == 2) return 2;
+                if (Rank == 3) return 4;
+            }
+            return cost;
+        }
+    }
+
     public string[] PrerequisiteIds => prerequisiteIds ?? new string[0];
     public bool Starter => starter || unlockCost <= 0;
 

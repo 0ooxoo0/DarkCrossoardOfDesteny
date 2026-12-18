@@ -108,6 +108,7 @@ public class CultivationBootstrap : MonoBehaviour
         {
             Cultivation.OnRealmBonusesChanged -= HandleRealmBonuses;
             Cultivation.OnBreakthroughSucceeded -= HandleBreakthroughSucceeded;
+            Cultivation.OnBreakthroughFailed -= HandleBreakthroughFailed;
         }
 
         UnsubscribeTechniqueEvents();
@@ -172,6 +173,7 @@ public class CultivationBootstrap : MonoBehaviour
 
         Cultivation.Initialize(realms, Config.StartRealmIndex, Config.StartStage,
             Config.BaseExperienceQi, Config.ExperienceGrowth, Config.BaseBreakthroughChance);
+        Cultivation.ConfigureBreakthroughFailurePenalty(Config.BreakthroughFailureExperienceLoss);
         Dao.Initialize(paths, Cultivation, Config.CanSwitchAnywhere, startingDaos,
             Config.PointsPerLevel, Config.StartingDaoLevel);
         Meditation.Initialize(Cultivation, Dao, Qi, Config.MeditationTickInterval, Config.MeditationXpPerTick,
@@ -222,6 +224,8 @@ public class CultivationBootstrap : MonoBehaviour
 
         if (Qi != null) baseMaxQi = Qi.MaxQi;
         if (Qi != null) baseQiRegen = Qi.RegenPerSecond;
+        if (Cultivation != null && Config != null)
+            Cultivation.ConfigureBreakthroughFailurePenalty(Config.BreakthroughFailureExperienceLoss);
 
         if (Cultivation != null)
         {
@@ -485,6 +489,8 @@ public class CultivationBootstrap : MonoBehaviour
         Cultivation.HasBreakthroughMaterials = HasBreakthroughMaterials;
         Cultivation.OnBreakthroughSucceeded -= HandleBreakthroughSucceeded;
         Cultivation.OnBreakthroughSucceeded += HandleBreakthroughSucceeded;
+        Cultivation.OnBreakthroughFailed -= HandleBreakthroughFailed;
+        Cultivation.OnBreakthroughFailed += HandleBreakthroughFailed;
 
         if (PlayerInventory == null)
         {
@@ -516,12 +522,38 @@ public class CultivationBootstrap : MonoBehaviour
     {
         if (PlayerInventory == null || realm == null) return;
 
-        var materials = realm.RequiredMaterials;
-        if (materials == null || materials.Count == 0) return;
-
-        int removed = PlayerInventory.RemoveItemsByTags(materials, 1);
+        int removed = ApplySuccessMaterialCost(PlayerInventory, realm);
         if (removed > 0)
             Debug.Log("[Cultivation] Материалы прорыва списаны: " + removed);
+    }
+
+    private void HandleBreakthroughFailed(CultivationRealm realm)
+    {
+        if (PlayerInventory == null || realm == null) return;
+
+        int removed = ApplyFailureMaterialPenalty(PlayerInventory, realm);
+        if (removed > 0)
+            Debug.Log("[Cultivation] Провал прорыва: списано материалов: " + removed);
+    }
+
+    /// <summary>Успех: по 1 материалу за каждый тег реалма (как и раньше).</summary>
+    internal static int ApplySuccessMaterialCost(Inventory inventory, CultivationRealm realm)
+    {
+        if (inventory == null || realm == null) return 0;
+
+        var materials = realm.RequiredMaterials;
+        if (materials == null || materials.Count == 0) return 0;
+        return inventory.RemoveItemsByTags(materials, 1);
+    }
+
+    /// <summary>Провал: по 1 материалу за тег, но только если материал реально есть.</summary>
+    internal static int ApplyFailureMaterialPenalty(Inventory inventory, CultivationRealm realm)
+    {
+        if (inventory == null || realm == null) return 0;
+
+        var materials = realm.RequiredMaterials;
+        if (materials == null || materials.Count == 0) return 0;
+        return inventory.RemoveItemsByTags(materials, 1);
     }
 
     private void BuildUI()

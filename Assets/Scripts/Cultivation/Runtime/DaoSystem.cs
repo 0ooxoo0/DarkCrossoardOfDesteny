@@ -261,15 +261,16 @@ public class DaoSystem : MonoBehaviour
         int newPoints = Mathf.Min(cap, GetPoints(type) + amount);
         points[type] = newPoints;
 
+        // Уровень считается от заработанных очков: трата на дерево его не снижает.
         ApplyLevelFromPoints(type, newLevel: Mathf.Clamp(
-            startingLevel + GetFreePoints(type) / PointsPerLevel, 0, maxLevel));
+            startingLevel + GetPoints(type) / PointsPerLevel, 0, maxLevel));
 
         OnDaoPointsChanged?.Invoke(type, newPoints, PointsPerLevel);
     }
 
     /// <summary>
-    /// Изучение узла дерева за очки Дао. Списывает цену и открывает технику
-    /// через существующий AddLearnedTechnique: он даёт обход требований и сохраняется.
+    /// Изучение узла дерева за очки Дао. Проверяет открытость Дао, требования
+    /// уровня/реалма и предпосылки, списывает цену и сохраняет изученную технику.
     /// </summary>
     public bool TryUnlockTechnique(TechniqueData technique)
     {
@@ -279,6 +280,7 @@ public class DaoSystem : MonoBehaviour
 
         if (!IsDaoUnlocked(technique.DaoType)) return false;
         if (HasLearnedTechnique(technique)) return false;
+        if (!MeetsTreeRequirements(technique)) return false;
         if (!ArePrerequisitesMet(technique)) return false;
 
         int cost = technique.UnlockCost;
@@ -287,26 +289,74 @@ public class DaoSystem : MonoBehaviour
         if (cost > 0)
         {
             spentPoints[technique.DaoType] = GetSpentPoints(technique.DaoType) + cost;
-            ApplyLevelFromPoints(technique.DaoType, Mathf.Clamp(
-                startingLevel + GetFreePoints(technique.DaoType) / PointsPerLevel, 0, GetMaxLevel(technique.DaoType)));
+            // Уровень не пересчитывается от свободных очков и не снижается.
             OnDaoPointsChanged?.Invoke(technique.DaoType, GetPoints(technique.DaoType), PointsPerLevel);
         }
 
-        return AddLearnedTechnique(technique);
+        if (AddLearnedTechnique(technique)) return true;
+
+        if (cost > 0)
+        {
+            spentPoints[technique.DaoType] = Mathf.Max(0, GetSpentPoints(technique.DaoType) - cost);
+            OnDaoPointsChanged?.Invoke(technique.DaoType, GetPoints(technique.DaoType), PointsPerLevel);
+        }
+        return false;
+    }
+
+    /// <summary>Достигнуты ли требования узла по уровню Дао и индексу реалма.</summary>
+    public bool MeetsTreeRequirements(TechniqueData technique)
+    {
+        if (technique == null) return false;
+
+        if (GetLevel(technique.DaoType) < technique.RequiredDaoLevel) return false;
+        int realmIndex = cultivation != null ? cultivation.CurrentRealmIndex : 0;
+        return realmIndex >= technique.RequiredRealmIndex;
     }
 
     /// <summary>Все предпосылки узла уже изучены. Нет предпосылок — узел доступен.</summary>
     public bool ArePrerequisitesMet(TechniqueData technique)
     {
         if (technique == null) return false;
+        return string.IsNullOrEmpty(FindMissingPrerequisiteId(technique));
+    }
+
+    /// <summary>
+    /// ID недостающей предпосылки или пустая строка. Если явных предпосылок нет,
+    /// для рангов 2–3 требуется хотя бы одна техника предыдущего яруса того же Дао.
+    /// </summary>
+    internal string FindMissingPrerequisiteId(TechniqueData technique)
+    {
+        if (technique == null) return string.Empty;
 
         string[] prerequisites = technique.PrerequisiteIds;
-        for (int i = 0; i < prerequisites.Length; i++)
+        if (prerequisites != null && prerequisites.Length > 0)
         {
-            if (!string.IsNullOrEmpty(prerequisites[i]) && !HasLearnedTechnique(prerequisites[i]))
-                return false;
+            for (int i = 0; i < prerequisites.Length; i++)
+            {
+                string id = prerequisites[i];
+                if (!string.IsNullOrEmpty(id) && !HasLearnedTechnique(id))
+                    return id;
+            }
+            return string.Empty;
         }
-        return true;
+
+        if (technique.Rank <= 1) return string.Empty;
+
+        DaoPath path = GetDaoPath(technique.DaoType);
+        if (path == null) return string.Empty;
+
+        var techniques = path.Techniques;
+        TechniqueData fallback = null;
+        for (int i = 0; i < techniques.Count; i++)
+        {
+            TechniqueData candidate = techniques[i];
+            if (candidate == null || candidate == technique) continue;
+            if (candidate.Rank != technique.Rank - 1) continue;
+            if (HasLearnedTechnique(candidate)) return string.Empty;
+            if (fallback == null) fallback = candidate;
+        }
+
+        return fallback != null ? fallback.TechniqueId : string.Empty;
     }
 
     /// <summary>Свободных очков хватает на узел.</summary>
@@ -332,14 +382,19 @@ public class DaoSystem : MonoBehaviour
         if (!IsDaoUnlocked(technique.DaoType)) return "Дао " + DaoTypeInfo.GetDisplayName(technique.DaoType) + " не открыт";
         if (HasLearnedTechnique(technique)) return "Изучено";
 
-        string[] prerequisites = technique.PrerequisiteIds;
-        for (int i = 0; i < prerequisites.Length; i++)
+        if (!MeetsTreeRequirements(technique))
         {
-            string id = prerequisites[i];
-            if (string.IsNullOrEmpty(id) || HasLearnedTechnique(id)) continue;
+            if (GetLevel(technique.DaoType) < technique.RequiredDaoLevel)
+                return "Нужен уровень Дао " + technique.RequiredDaoLevel + " (есть " + GetLevel(technique.DaoType) + ")";
 
-            TechniqueData required = GetTechniqueById(id);
-            return "Нужно: " + (required != null ? required.DisplayName : id);
+            return "Нужен реалм " + (technique.RequiredRealmIndex + 1);
+        }
+
+        string missingId = FindMissingPrerequisiteId(technique);
+        if (!string.IsNullOrEmpty(missingId))
+        {
+            TechniqueData required = GetTechniqueById(missingId);
+            return "Нужно: " + (required != null ? required.DisplayName : missingId);
         }
 
         if (!CanAfford(technique))
@@ -433,10 +488,18 @@ public class DaoSystem : MonoBehaviour
                 int level = levelsIn != null && i < levelsIn.Length ? levelsIn[i] : startingLevel;
                 int value = pointsIn != null && i < pointsIn.Length ? pointsIn[i] : 0;
                 int spent = spentIn != null && i < spentIn.Length ? spentIn[i] : 0;
-                levels[type] = Mathf.Clamp(level, 0, GetMaxLevel(type));
+                int restoredLevel = Mathf.Clamp(level, 0, GetMaxLevel(type));
                 points[type] = Mathf.Max(0, value);
                 // Старый сейв без spentPoints: считаем, что очков на узлы не тратили.
                 spentPoints[type] = Mathf.Clamp(spent, 0, points[type]);
+
+                // Миграция старого бага: после траты очков уровень мог сохраниться заниженным.
+                if (spent > 0)
+                {
+                    int earnedLevel = Mathf.Clamp(startingLevel + points[type] / PointsPerLevel, 0, GetMaxLevel(type));
+                    if (earnedLevel > restoredLevel) restoredLevel = earnedLevel;
+                }
+                levels[type] = restoredLevel;
             }
             else
             {

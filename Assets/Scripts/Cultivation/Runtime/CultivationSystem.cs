@@ -33,7 +33,7 @@ public class CultivationSystem : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float baseBreakthroughChance = 0.35f;
     [SerializeField, Min(0f)] private float chancePerComprehension = 0.01f;
     [SerializeField, Range(0f, 1f)] private float maxBreakthroughChance = 0.95f;
-    [SerializeField, Range(0f, 1f)] private float experienceLossOnFail = 0f;
+    [SerializeField, Range(0f, 1f)] private float experienceLossOnFail = 0.25f;
     [Tooltip("Бонус к скорости изучения техник за единицу Прозрения (пассивный, отдаётся событием).")]
     [SerializeField, Min(0f)] private float techniqueLearningBonusPerComprehension = 0.01f;
 
@@ -56,6 +56,8 @@ public class CultivationSystem : MonoBehaviour
     public event Action<BreakthroughResult> OnBreakthroughAttempted;
     /// <summary>(реалм, в котором был совершён успешный прорыв) — для списания материалов.</summary>
     public event Action<CultivationRealm> OnBreakthroughSucceeded;
+    /// <summary>(реалм, в котором провалился прорыв) — для списания материалов/штрафов.</summary>
+    public event Action<CultivationRealm> OnBreakthroughFailed;
     public event Action<int> OnComprehensionChanged;
     /// <summary>(qiBonus, hpBonus, regenBonus) — суммарные бонусы реалма для владельца HP.</summary>
     public event Action<int, int, float> OnRealmBonusesChanged;
@@ -106,6 +108,34 @@ public class CultivationSystem : MonoBehaviour
 
     public float BaseBreakthroughChance => baseBreakthroughChance;
     public float ChancePerComprehension => chancePerComprehension;
+    public float ExperienceLossOnFail => Mathf.Clamp01(experienceLossOnFail);
+
+    /// <summary>Задаёт штраф опыта при провале прорыва (доля от опыта ступени, 0..1).</summary>
+    public void ConfigureBreakthroughFailurePenalty(float experienceLossPercent)
+    {
+        experienceLossOnFail = Mathf.Clamp01(experienceLossPercent);
+    }
+
+    /// <summary>Текст последствий провала для UI и сообщений прорыва.</summary>
+    public string GetBreakthroughFailurePenaltyText()
+    {
+        EnsureInitialized();
+        int percent = Mathf.RoundToInt(ExperienceLossOnFail * 100f);
+        CultivationRealm realm = CurrentRealm;
+        bool hasMaterials = realm != null && realm.RequiredMaterials != null && realm.RequiredMaterials.Count > 0;
+
+        string result;
+        if (percent > 0)
+            result = "При провале: −" + percent + "% опыта ступени";
+        else if (hasMaterials)
+            result = "При провале: без потери опыта";
+        else
+            return "Провал не несёт штрафа";
+
+        if (hasMaterials)
+            result += " и по 1 материалу за тег (если есть)";
+        return result;
+    }
 
     private void Awake()
     {
@@ -256,6 +286,12 @@ public class CultivationSystem : MonoBehaviour
     /// <summary>Попытка прорыва: проверка готовности + бросок шанса + смена ступени/реалма.</summary>
     public BreakthroughResult TryBreakthrough()
     {
+        return TryBreakthrough(UnityEngine.Random.value);
+    }
+
+    /// <summary>Попытка прорыва с заданным броском (0..1) — для детерминированных тестов.</summary>
+    internal BreakthroughResult TryBreakthrough(float roll)
+    {
         EnsureInitialized();
 
         if (!CanAttemptBreakthrough(out _))
@@ -265,22 +301,20 @@ public class CultivationSystem : MonoBehaviour
         }
 
         BreakthroughResult result;
-        if (UnityEngine.Random.value <= ComputeSuccessChance())
+        CultivationRealm attemptedRealm = CurrentRealm;
+        if (roll <= ComputeSuccessChance())
         {
-            CultivationRealm attemptedRealm = CurrentRealm;
             AdvanceStage();
             result = BreakthroughResult.Success;
             OnBreakthroughSucceeded?.Invoke(attemptedRealm);
         }
         else
         {
-            if (experienceLossOnFail > 0f)
-            {
-                int before = experienceQi;
-                experienceQi = Mathf.Max(0, Mathf.RoundToInt(experienceQi * (1f - experienceLossOnFail)));
-                if (experienceQi != before)
-                    OnExperienceQiChanged?.Invoke(experienceQi, ExperienceQiToNextStageInt);
-            }
+            // Штраф ровно один раз: потеря доли опыта ступени (не ниже нуля),
+            // затем событие для списания материалов в одном месте (bootstrap).
+            if (ExperienceLossOnFail > 0f)
+                LoseExperiencePercent(ExperienceLossOnFail);
+            OnBreakthroughFailed?.Invoke(attemptedRealm);
             result = BreakthroughResult.Failed;
         }
 

@@ -107,7 +107,10 @@ public class BreakthroughUI : MonoBehaviour
         if (chanceLabel != null)
         {
             int chance = Mathf.RoundToInt(breakthrough.LastChance * 100f);
-            chanceLabel.text = "Шанс успеха: " + chance + "%   ·   бонус Прозрения учтён";
+            string penalty = cultivation != null
+                ? "\n" + cultivation.GetBreakthroughFailurePenaltyText()
+                : string.Empty;
+            chanceLabel.text = "Шанс успеха: " + chance + "%   ·   бонус Прозрения учтён" + penalty;
         }
 
         if (realmLabel != null && cultivation != null)
@@ -148,7 +151,8 @@ public class BreakthroughUI : MonoBehaviour
             chanceLabel.text = result == BreakthroughResult.Success
                 ? "Небеса приняли ваш прорыв."
                 : result == BreakthroughResult.Failed
-                    ? "Небеса отвергли попытку. Прозрение повысит шанс."
+                    ? "Небеса отвергли попытку. " +
+                      (cultivation != null ? cultivation.GetBreakthroughFailurePenaltyText() : "Прозрение повысит шанс.")
                     : string.Empty;
 
         if (cancelButton != null)

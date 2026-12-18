@@ -36,6 +36,7 @@ MonoBehaviour:
   meditationQiRestorePerSecond: 6
   meditationComprehensionPerMinute: 3
   breakthroughDuration: 3
+  breakthroughFailureExperienceLoss: 0.25
   startingUnlockedDaos: 0000000001000000
   canSwitchAnywhere: 0
   pointsPerLevel: 10
