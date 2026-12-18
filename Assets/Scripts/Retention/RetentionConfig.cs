@@ -195,9 +195,9 @@ public class RetentionConfig : ScriptableObject
             new RetentionShopEntryConfig { id = "core_beast", itemId = "res.core.beast", price = 28, quantity = 1, limit = 2, limitKind = 0 },
             new RetentionShopEntryConfig { id = "essence_golden", itemId = "res.essence.golden", price = 35, quantity = 1, limit = 1, limitKind = 0 },
             new RetentionShopEntryConfig { id = "enlightenment", itemId = "pill.enlightenment.normal", price = 30, quantity = 1, limit = 1, limitKind = 0 },
-            new RetentionShopEntryConfig { id = "seed_fire", itemId = "seed_fire", price = 120, quantity = 1, limit = 1, limitKind = 2, seedIndex = 0 },
-            new RetentionShopEntryConfig { id = "seed_body", itemId = "seed_body", price = 120, quantity = 1, limit = 1, limitKind = 2, seedIndex = 1 },
-            new RetentionShopEntryConfig { id = "seed_thunder", itemId = "seed_thunder", price = 120, quantity = 1, limit = 1, limitKind = 2, seedIndex = 2 },
+            new RetentionShopEntryConfig { id = "seed_fire", itemId = "seed_fire", price = 60, quantity = 1, limit = 1, limitKind = 2, seedIndex = 0 },
+            new RetentionShopEntryConfig { id = "seed_body", itemId = "seed_body", price = 60, quantity = 1, limit = 1, limitKind = 2, seedIndex = 1 },
+            new RetentionShopEntryConfig { id = "seed_thunder", itemId = "seed_thunder", price = 60, quantity = 1, limit = 1, limitKind = 2, seedIndex = 2 },
             new RetentionShopEntryConfig { id = "breakthrough_veins", itemId = "pill.breakthrough.veins", price = 90, quantity = 1, limit = 1, limitKind = 1 }
         };
 

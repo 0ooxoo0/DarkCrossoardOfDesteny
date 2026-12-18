@@ -188,6 +188,10 @@ public class CultivationBootstrap : MonoBehaviour
 
         CultivationStateCache.LoadFromPrefs();
 
+        // Стартовые очки Дао — только новому игроку (без сохранения); существующие сейвы
+        // восстанавливаются через TryRestore и не получают добавку.
+        GrantStartingDaoPoints();
+
         // Мост техник создаётся и инициализируется до TryRestore, иначе слоты 4–5
         // не восстанавливаются из сохранения (RestoreAssignments получает null).
         SetupTechniqueOutput();
@@ -283,7 +287,28 @@ public class CultivationBootstrap : MonoBehaviour
         if (Bridge.RegisteredCount > 0) return;
 
         TechniqueData starter = FindStarterTechnique(requireWeaponCompatibility: true);
-        if (starter != null) Bridge.AssignTechnique(starter, 3);
+        if (starter == null) return;
+
+        // Стартовая техника может быть ещё не изучена (например, старый сейв без неё):
+        // бесплатный стартовый узел изучаем сразу, чтобы назначение в слот прошло.
+        if (!Dao.HasLearnedTechnique(starter) && string.IsNullOrEmpty(Dao.GetUnlockBlockReason(starter)))
+            Dao.TryUnlockTechnique(starter);
+
+        Bridge.AssignTechnique(starter, 3);
+    }
+
+    /// <summary>Чистое правило: стартовые очки Дао начисляются только при отсутствии сохранения.</summary>
+    internal static bool ShouldGrantStartingDaoPoints(bool hasSavedState, int startingDaoPoints)
+    {
+        return !hasSavedState && startingDaoPoints > 0;
+    }
+
+    private void GrantStartingDaoPoints()
+    {
+        if (Config == null || Dao == null) return;
+        if (!ShouldGrantStartingDaoPoints(CultivationStateCache.HasState, Config.StartingDaoPoints)) return;
+        if (!Dao.ActiveDao.HasValue) return;
+        Dao.AddPoints(Dao.ActiveDao.Value, Config.StartingDaoPoints);
     }
 
     /// <summary>

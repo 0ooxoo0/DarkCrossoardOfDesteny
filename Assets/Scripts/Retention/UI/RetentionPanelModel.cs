@@ -37,6 +37,7 @@ public sealed class RetentionShopRowModel
     public bool CanBuy;
     public string Reason;
     public string ButtonLabel;
+    public string Hint;
 }
 
 public sealed class RetentionWeeklyRowModel
@@ -80,12 +81,12 @@ public sealed class RetentionShopStatusModel
         Message = string.Empty;
     }
 
-    public void SetPurchaseResult(bool success, string failureReason)
+    public void SetPurchaseResult(bool success, string failureReason, string successMessage = null)
     {
         if (success)
         {
             Kind = RetentionShopStatusKind.Success;
-            Message = PurchaseSuccessMessage;
+            Message = string.IsNullOrEmpty(successMessage) ? PurchaseSuccessMessage : successMessage;
             return;
         }
 
@@ -104,6 +105,19 @@ public static class RetentionPanelModel
     public const string TabToday = "Сегодня";
     public const string TabShop = "Лавка";
     public const string TabPath = "Путь";
+    public const string SeedUsageHint = "Открывает новый путь Дао навсегда; после покупки используйте в инвентаре";
+    public const string SeedPurchaseMessage =
+        "Покупка совершена · Семя в инвентаре — используйте его, чтобы открыть путь Дао";
+
+    public static bool IsSeedEntry(RetentionShopEntryConfig entry)
+    {
+        return entry != null && entry.seedIndex >= 0;
+    }
+
+    public static string FormatSeedPurchaseMessage(RetentionShopEntryConfig entry, bool bought)
+    {
+        return bought && IsSeedEntry(entry) ? SeedPurchaseMessage : null;
+    }
 
     public static string GetWeeklyTitle(int index)
     {
@@ -374,7 +388,8 @@ public static class RetentionPanelModel
                 Remaining = state.GetRemainingLimit(entry),
                 CanBuy = string.IsNullOrEmpty(reason),
                 Reason = reason,
-                ButtonLabel = "Купить"
+                ButtonLabel = "Купить",
+                Hint = IsSeedEntry(entry) ? SeedUsageHint : string.Empty
             });
         }
 

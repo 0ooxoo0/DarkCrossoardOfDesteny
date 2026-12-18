@@ -16,9 +16,9 @@ public class RetentionAssetTests
         { "core_beast", 28 },
         { "essence_golden", 35 },
         { "enlightenment", 30 },
-        { "seed_fire", 120 },
-        { "seed_body", 120 },
-        { "seed_thunder", 120 },
+        { "seed_fire", 60 },
+        { "seed_body", 60 },
+        { "seed_thunder", 60 },
         { "breakthrough_veins", 90 }
     };
 
@@ -93,6 +93,30 @@ public class RetentionAssetTests
             string itemId = config.ShopEntries[i].ResolvedItemId;
             Assert.That(catalog.FindById(itemId), Is.Not.Null,
                 "Товар " + itemId + " отсутствует в ItemCatalog.");
+        }
+    }
+
+    [Test]
+    public void SeedItems_AreLocalized_AndExplainInventoryUse()
+    {
+        string[] paths =
+        {
+            "Assets/Combat/Items/Seed_Fire.asset",
+            "Assets/Combat/Items/Seed_Body.asset",
+            "Assets/Combat/Items/Seed_Thunder.asset"
+        };
+        string[] expectedNames = { "Семя Дао Огня", "Семя Дао Тела", "Семя Дао Грома" };
+
+        for (int i = 0; i < paths.Length; i++)
+        {
+            ItemData seed = AssetDatabase.LoadAssetAtPath<ItemData>(paths[i]);
+            Assert.That(seed, Is.Not.Null, "Не найден ассет " + paths[i]);
+            Assert.That(seed.DisplayName, Is.EqualTo(expectedNames[i]),
+                "Имя семени должно быть на русском: " + paths[i]);
+            Assert.That(seed.description, Does.Contain("Открывает Путь"));
+            Assert.That(seed.description.ToLowerInvariant(), Does.Contain("инвентар"),
+                "Описание должно объяснять использование в инвентаре.");
+            Assert.That(seed.useKind, Is.EqualTo(ItemUseKind.DaoSeed));
         }
     }
 

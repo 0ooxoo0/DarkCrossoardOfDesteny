@@ -42,6 +42,7 @@ MonoBehaviour:
   canSwitchAnywhere: 0
   pointsPerLevel: 10
   startingDaoLevel: 1
+  startingDaoPoints: 10
   enableDemoCasting: 1
   demoDealsDamage: 1
   persistBetweenSessions: 1

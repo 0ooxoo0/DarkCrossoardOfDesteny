@@ -34,6 +34,7 @@ public class RetentionPanelUI : MonoBehaviour
         public TextMeshProUGUI Title;
         public TextMeshProUGUI Price;
         public TextMeshProUGUI Limit;
+        public TextMeshProUGUI Hint;
         public Button BuyButton;
         public TextMeshProUGUI BuyLabel;
     }
@@ -322,18 +323,24 @@ public class RetentionPanelUI : MonoBehaviour
             widgets.Title = CultivationUIFactory.CreateText("Title", rowImage.rectTransform, string.Empty, 14f,
                 CultivationUIFactory.TextMain, TextAlignmentOptions.TopLeft);
             CultivationUIFactory.Place(widgets.Title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(10f, -4f), new Vector2(310f, 20f));
+                new Vector2(10f, -3f), new Vector2(310f, 18f));
             widgets.Title.overflowMode = TextOverflowModes.Ellipsis;
 
-            widgets.Price = CultivationUIFactory.CreateText("Price", rowImage.rectTransform, string.Empty, 13f,
+            widgets.Price = CultivationUIFactory.CreateText("Price", rowImage.rectTransform, string.Empty, 12f,
                 CultivationUIFactory.Gold, TextAlignmentOptions.TopLeft);
             CultivationUIFactory.Place(widgets.Price.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(10f, -24f), new Vector2(160f, 18f));
+                new Vector2(10f, -20f), new Vector2(160f, 16f));
 
-            widgets.Limit = CultivationUIFactory.CreateText("Limit", rowImage.rectTransform, string.Empty, 11f,
+            widgets.Limit = CultivationUIFactory.CreateText("Limit", rowImage.rectTransform, string.Empty, 10f,
                 CultivationUIFactory.TextMuted, TextAlignmentOptions.TopLeft);
             CultivationUIFactory.Place(widgets.Limit.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(10f, -42f), new Vector2(240f, 16f));
+                new Vector2(10f, -35f), new Vector2(240f, 14f));
+
+            widgets.Hint = CultivationUIFactory.CreateText("Hint", rowImage.rectTransform, string.Empty, 9f,
+                CultivationUIFactory.GoldDim, TextAlignmentOptions.TopLeft);
+            CultivationUIFactory.Place(widgets.Hint.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(10f, -49f), new Vector2(330f, 13f));
+            widgets.Hint.overflowMode = TextOverflowModes.Ellipsis;
 
             widgets.BuyButton = CultivationUIFactory.CreateButton("Buy", rowImage.rectTransform, "Купить",
                 new Vector2(112f, 40f), () => OnBuy(entry.id), CultivationUIFactory.Gold, 14f);
@@ -490,7 +497,9 @@ public class RetentionPanelUI : MonoBehaviour
     {
         if (service == null || service.State == null) return;
         bool bought = service.TryBuy(entryId);
-        shopStatus.SetPurchaseResult(bought, service.LastActionReason);
+        RetentionShopEntryConfig entry = service.Config != null ? service.Config.FindShopEntry(entryId) : null;
+        shopStatus.SetPurchaseResult(bought, service.LastActionReason,
+            RetentionPanelModel.FormatSeedPurchaseMessage(entry, bought));
         ApplyShopStatus(RetentionPanelModel.BuildShopRows(service.State, service.Inventory));
     }
 
@@ -628,6 +637,7 @@ public class RetentionPanelUI : MonoBehaviour
                 : row.Title + " " + row.QuantityText;
             widgets.Price.text = row.PriceText;
             widgets.Limit.text = row.LimitText;
+            if (widgets.Hint != null) widgets.Hint.text = row.Hint ?? string.Empty;
             widgets.BuyButton.interactable = row.CanBuy;
             if (widgets.BuyLabel != null) widgets.BuyLabel.text = row.ButtonLabel;
         }

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 /// <summary>
@@ -157,6 +158,8 @@ public class SkillSystemTests
         var system = host.AddComponent<AbilitySystem>();
         var bridge = host.AddComponent<CultivationAbilityBridge>();
         bridge.Initialize(dao, null, system);
+        dao.AddLearnedTechnique(first);
+        dao.AddLearnedTechnique(second);
 
         Assert.That(bridge.AssignTechnique(first, 3), Is.True, "Первая техника идёт в слот 4.");
         Assert.That(bridge.GetAssignedTechnique(3), Is.EqualTo(first));
@@ -173,6 +176,135 @@ public class SkillSystemTests
 
         Assert.That(bridge.RestoreAssignments(new[] { "sword_2", "" }), Is.EqualTo(1), "Сохранение вернуло один слот.");
         Assert.That(bridge.GetAssignedTechnique(3), Is.EqualTo(second));
+    }
+
+    [Test]
+    public void AssignTechnique_RejectsUnlearned_AndAcceptsLearned()
+    {
+        TechniqueData technique = MakeTechnique("sword_1", DaoType.Sword, TechniqueKind.Active, 1, 0);
+        DaoSystem dao = MakeDao(technique);
+
+        var host = Track(new GameObject("BridgeLearnHost"));
+        var system = host.AddComponent<AbilitySystem>();
+        var bridge = host.AddComponent<CultivationAbilityBridge>();
+        bridge.Initialize(dao, null, system);
+
+        Assert.That(bridge.AssignTechnique(technique, 3), Is.False,
+            "Неизученную технику назначать нельзя.");
+        Assert.That(bridge.LastAssignMessage, Does.Contain("изучите"));
+        Assert.That(bridge.GetAssignedTechnique(3), Is.Null);
+
+        dao.AddLearnedTechnique(technique);
+        Assert.That(bridge.AssignTechnique(technique, 3), Is.True,
+            "Изученная техника назначается в слот 4.");
+        Assert.That(bridge.GetAssignedTechnique(3), Is.EqualTo(technique));
+    }
+
+    [Test]
+    public void StarterTechniqueAssets_AreFree_AndUnlockWithoutDaoPoints()
+    {
+        TechniqueData sword1 = AssetDatabase.LoadAssetAtPath<TechniqueData>(
+            "Assets/Scripts/Cultivation/Data/Techniques/Technique_sword_1.asset");
+        TechniqueData fist1 = AssetDatabase.LoadAssetAtPath<TechniqueData>(
+            "Assets/Scripts/Cultivation/Data/Techniques/Technique_fist_1.asset");
+        Assert.That(sword1, Is.Not.Null);
+        Assert.That(fist1, Is.Not.Null);
+
+        Assert.That(sword1.Starter, Is.True, "sword_1 — стартовый узел.");
+        Assert.That(sword1.UnlockCost, Is.EqualTo(0), "sword_1 должен быть бесплатным.");
+        Assert.That(fist1.Starter, Is.True, "fist_1 — стартовый узел.");
+        Assert.That(fist1.UnlockCost, Is.EqualTo(0), "fist_1 должен быть бесплатным.");
+
+        DaoSystem dao = MakeDao(sword1);
+        Assert.That(dao.GetFreePoints(DaoType.Sword), Is.EqualTo(0));
+        Assert.That(dao.GetUnlockBlockReason(sword1), Is.Empty,
+            "Стартовый узел доступен без очков, уровня и реалма.");
+        Assert.That(dao.TryUnlockTechnique(sword1), Is.True,
+            "Новый игрок изучает sword_1 сразу, до медитации.");
+
+        CultivationConfig config = CultivationConfig.Load();
+        Assert.That(config, Is.Not.Null);
+        Assert.That(config.StartingDaoPoints, Is.GreaterThanOrEqualTo(5),
+            "Новому игроку выдаются стартовые очки Дао.");
+        Assert.That(CultivationBootstrap.ShouldGrantStartingDaoPoints(false, 10), Is.True);
+        Assert.That(CultivationBootstrap.ShouldGrantStartingDaoPoints(true, 10), Is.False,
+            "Существующее сохранение не получает добавку стартовых очков.");
+    }
+
+    [Test]
+    public void DaoSystem_LockedDao_IsUnavailable_AndAvailableListCoversOpenSchools()
+    {
+        TechniqueData sword1 = MakeTechnique("sword_1", DaoType.Sword, TechniqueKind.Active, 1, 0);
+        TechniqueData fist1 = MakeTechnique("fist_1", DaoType.Fist, TechniqueKind.Active, 1, 0);
+        TechniqueData fire1 = MakeTechnique("fire_1", DaoType.Fire, TechniqueKind.Active, 1, 0);
+
+        var host = Track(new GameObject("DaoOpenPathsHost"));
+        DaoSystem dao = host.AddComponent<DaoSystem>();
+        var swordPath = Track(ScriptableObject.CreateInstance<DaoPath>());
+        swordPath.Setup(DaoType.Sword, "Меч", string.Empty, string.Empty, Color.white, 4, null,
+            new List<TechniqueData> { sword1 });
+        var fistPath = Track(ScriptableObject.CreateInstance<DaoPath>());
+        fistPath.Setup(DaoType.Fist, "Кулак", string.Empty, string.Empty, Color.white, 4, null,
+            new List<TechniqueData> { fist1 });
+        var firePath = Track(ScriptableObject.CreateInstance<DaoPath>());
+        firePath.Setup(DaoType.Fire, "Огонь", string.Empty, string.Empty, Color.white, 4, null,
+            new List<TechniqueData> { fire1 });
+
+        var cultHost = Track(new GameObject("DaoOpenPathsCultivation"));
+        CultivationSystem cultivation = cultHost.AddComponent<CultivationSystem>();
+        cultivation.Initialize(new List<CultivationRealm> { MakeRealm() }, 0, 1, 100, 1.45f, 0.35f);
+
+        dao.Initialize(new List<DaoPath> { swordPath, fistPath, firePath }, cultivation, true,
+            new List<DaoType> { DaoType.Sword, DaoType.Fist }, 10, 1);
+
+        Assert.That(dao.IsTechniqueAvailable(fire1), Is.False,
+            "Техника закрытого пути недоступна даже при выполненных требованиях.");
+        Assert.That(dao.GetAvailableTechniques().Contains(sword1), Is.True);
+        Assert.That(dao.GetAvailableTechniques().Contains(fist1), Is.True,
+            "Список доступных техник включает обе стартовые школы, а не только активный Дао.");
+        Assert.That(dao.GetAvailableTechniques().Contains(fire1), Is.False);
+    }
+
+    [Test]
+    public void ValidateCultivation_AllowsOtherUnlockedDao_WithoutActiveDao()
+    {
+        TechniqueData fistTech = MakeTechnique("fist_1", DaoType.Fist, TechniqueKind.Active, 1, 0);
+        // Fist-техника ближнего боя требует кулаки.
+        TechniqueData dummy = MakeTechnique("sword_1", DaoType.Sword, TechniqueKind.Active, 1, 0);
+
+        var host = Track(new GameObject("DaoActivationHost"));
+        CultivationSystem cultivation = host.AddComponent<CultivationSystem>();
+        QiComponent qi = host.AddComponent<QiComponent>();
+        DaoSystem dao = host.AddComponent<DaoSystem>();
+        WeaponManager weapons = host.AddComponent<WeaponManager>();
+        AbilitySystem system = host.AddComponent<AbilitySystem>();
+        CultivationAbilityBridge bridge = host.AddComponent<CultivationAbilityBridge>();
+
+        cultivation.Initialize(new List<CultivationRealm> { MakeRealm() }, 0, 1, 100, 1.45f, 0.35f);
+        qi.Configure(100f, 1f, true);
+
+        var swordPath = Track(ScriptableObject.CreateInstance<DaoPath>());
+        swordPath.Setup(DaoType.Sword, "Меч", string.Empty, string.Empty, Color.white, 4, null,
+            new List<TechniqueData> { dummy });
+        var fistPath = Track(ScriptableObject.CreateInstance<DaoPath>());
+        fistPath.Setup(DaoType.Fist, "Кулак", string.Empty, string.Empty, Color.white, 4, null,
+            new List<TechniqueData> { fistTech });
+        dao.Initialize(new List<DaoPath> { swordPath, fistPath }, cultivation, true,
+            new List<DaoType> { DaoType.Sword, DaoType.Fist }, 10, 1);
+
+        Assert.That(dao.ActiveDao, Is.EqualTo(DaoType.Sword), "Активен стартовый путь Меча.");
+        dao.AddLearnedTechnique(fistTech);
+
+        WeaponData fists = Track(ScriptableObject.CreateInstance<WeaponData>());
+        fists.weaponId = "test_fists";
+        fists.type = WeaponType.Fists;
+        fists.abilities = new List<AbilityData>();
+        weapons.EquipWeapon(fists);
+
+        bridge.Initialize(dao, qi, system);
+        Assert.That(bridge.AssignTechnique(fistTech, 3), Is.True);
+        Assert.That(system.CanActivateAbility(3, out string reason), Is.True,
+            "Кулак работает без смены активного Дао: " + reason);
     }
 
     [Test]

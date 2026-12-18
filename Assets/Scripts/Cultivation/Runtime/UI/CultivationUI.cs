@@ -466,7 +466,7 @@ public class CultivationUI : MonoBehaviour
             {
                 var label = pointsLabel.GetComponent<TextMeshProUGUI>();
                 if (label != null)
-                    label.text = unlocked ? "очки " + dao.GetPoints(type) : "нет доступа";
+                    label.text = unlocked ? "свободно " + dao.GetFreePoints(type) : "нет доступа";
             }
 
             for (int star = 0; star < cardStars[i].Count; star++)
@@ -582,13 +582,13 @@ public class CultivationUI : MonoBehaviour
 
         if (!dao.IsDaoUnlocked(type))
         {
-            ShowHint("Путь ещё не открыт. Разблокировка — через семена Дао (Промт B).");
+            ShowHint(DaoProgressionModel.GetSeedUnlockHint(type));
             return;
         }
 
         if (!dao.CanSwitchDao)
         {
-            ShowHint("Смена Дао доступна только у алтаря.");
+            ShowHint("Смена активного Дао — у Алтаря (E).");
             return;
         }
 

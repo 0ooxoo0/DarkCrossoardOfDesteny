@@ -358,12 +358,8 @@ public class AbilitySystem : MonoBehaviour
                 return false;
             }
 
-            if (!dao.ActiveDao.HasValue || dao.ActiveDao.Value != required)
-            {
-                reason = "Нужен активный Дао: " + DaoTypeInfo.GetDisplayName(required);
-                return false;
-            }
-
+            // Активный Дао больше не блокирует техники других открытых школ:
+            // он нужен для медитации/аур/бонусов, а техника требует лишь открытый путь и его уровень.
             int requiredLevel = Mathf.Max(0, ability.requiredDaoLevel);
             if (dao.GetLevel(required) < requiredLevel)
             {

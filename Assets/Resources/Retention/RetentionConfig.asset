@@ -96,7 +96,7 @@ MonoBehaviour:
   - id: seed_fire
     item: {fileID: 11400000, guid: c53660a27e284b4db4b11c94710fa24f, type: 2}
     itemId: seed_fire
-    price: 120
+    price: 60
     quantity: 1
     limit: 1
     limitKind: 2
@@ -104,7 +104,7 @@ MonoBehaviour:
   - id: seed_body
     item: {fileID: 11400000, guid: f2c43afb45993474f979113feb7c3f01, type: 2}
     itemId: seed_body
-    price: 120
+    price: 60
     quantity: 1
     limit: 1
     limitKind: 2
@@ -112,7 +112,7 @@ MonoBehaviour:
   - id: seed_thunder
     item: {fileID: 11400000, guid: 06b761e00877e0e40a51acfb6327f65f, type: 2}
     itemId: seed_thunder
-    price: 120
+    price: 60
     quantity: 1
     limit: 1
     limitKind: 2

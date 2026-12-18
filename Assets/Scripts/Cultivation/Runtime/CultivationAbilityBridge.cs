@@ -61,8 +61,17 @@ public class CultivationAbilityBridge : MonoBehaviour
         AssignTechnique(technique);
     }
 
-    /// <summary>Назначить технику в слот 4–5 (индексы 3–4). -1 = первый свободный.</summary>
+    /// <summary>Назначить изученную технику в слот 4–5 (индексы 3–4). -1 = первый свободный.</summary>
     public bool AssignTechnique(TechniqueData technique, int slotIndex = -1)
+    {
+        return AssignTechniqueInternal(technique, slotIndex, allowUnlearned: false);
+    }
+
+    /// <summary>
+    /// Внутреннее назначение: allowUnlearned = true только для восстановления
+    /// старых сохранений/тестового sandbox. Для UI неизученная техника запрещена.
+    /// </summary>
+    internal bool AssignTechniqueInternal(TechniqueData technique, int slotIndex, bool allowUnlearned)
     {
         if (technique == null) return false;
 
@@ -93,6 +102,13 @@ public class CultivationAbilityBridge : MonoBehaviour
         {
             Debug.LogWarning("[Cultivation] Дао " + technique.DaoType + " не открыт — технику нельзя назначить.");
             LastAssignMessage = "Дао " + DaoTypeInfo.GetDisplayName(technique.DaoType) + " не открыт.";
+            return false;
+        }
+
+        if (dao != null && !allowUnlearned && !dao.HasLearnedTechnique(technique))
+        {
+            LastAssignMessage = "Сначала изучите технику: " + technique.DisplayName + ".";
+            Debug.Log("[Cultivation] " + LastAssignMessage);
             return false;
         }
 
@@ -212,7 +228,9 @@ public class CultivationAbilityBridge : MonoBehaviour
                 continue;
             }
 
-            if (AssignTechnique(technique, slot) || GetAssignedTechnique(slot) == technique) restored++;
+            // Старые сохранения могли назначить технику до изучения — слот сохраняем.
+            if (AssignTechniqueInternal(technique, slot, allowUnlearned: true) ||
+                GetAssignedTechnique(slot) == technique) restored++;
         }
 
         return restored;

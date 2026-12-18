@@ -306,7 +306,7 @@ public class RetentionTests
         // Семя Дао — 1 раз на сохранение, не сбрасывается днями/неделями.
         int stonesBeforeSeed = state.Stones;
         Assert.That(state.TryBuy("seed_fire", inventory, out _), Is.True);
-        Assert.That(state.Stones, Is.EqualTo(stonesBeforeSeed - 120));
+        Assert.That(state.Stones, Is.EqualTo(stonesBeforeSeed - 60));
         Assert.That(state.GetRemainingLimit(config.FindShopEntry("seed_fire")), Is.EqualTo(0));
         Assert.That(state.TryBuy("seed_fire", inventory, out reason), Is.False);
         Assert.That(reason, Does.Contain("куплено"));

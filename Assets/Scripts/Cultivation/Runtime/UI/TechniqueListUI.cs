@@ -290,7 +290,7 @@ public class TechniqueListUI : MonoBehaviour
         if (OnTechniqueAssignRequested != null)
         {
             OnTechniqueAssignRequested.Invoke(technique);
-            ShowHint("Запрос на назначение: " + technique.DisplayName + " (хотбар Промта B)");
+            ShowHint("Запрос на назначение: " + technique.DisplayName + " (панель способностей)");
             return;
         }
 

@@ -186,7 +186,7 @@ public class CultivationCastController : MonoBehaviour
             if (typeName == "AbilitySystem" || typeName == "WeaponManager")
             {
                 suppressed = true;
-                Message("Найден " + typeName + " — демо-каст отключён, техники ведёт Промт B.");
+                Message("Найден " + typeName + " — демо-каст отключён, техники применяет панель способностей.");
                 return;
             }
         }

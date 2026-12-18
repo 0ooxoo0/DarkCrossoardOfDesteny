@@ -46,6 +46,8 @@ public class CultivationConfig : ScriptableObject
     [SerializeField] private bool canSwitchAnywhere = false;
     [SerializeField, Min(1)] private int pointsPerLevel = 10;
     [SerializeField, Min(0)] private int startingDaoLevel = 1;
+    [Tooltip("Стартовые очки Дао активному пути только для нового сохранения (0 — не начислять).")]
+    [SerializeField, Min(0)] private int startingDaoPoints = 0;
 
     [Header("Быстрый каст (пока нет AbilitySystem)")]
     [Tooltip("Клавиши 1–5 используют техники. Отключается автоматически при появлении AbilitySystem.")]
@@ -105,6 +107,7 @@ public class CultivationConfig : ScriptableObject
     public bool CanSwitchAnywhere => canSwitchAnywhere;
     public int PointsPerLevel => pointsPerLevel;
     public int StartingDaoLevel => startingDaoLevel;
+    public int StartingDaoPoints => startingDaoPoints;
     public bool EnableDemoCasting => enableDemoCasting;
     public bool DemoDealsDamage => demoDealsDamage;
     public bool PersistBetweenSessions => persistBetweenSessions;
@@ -140,6 +143,7 @@ public class CultivationConfig : ScriptableObject
         // Setup-ассет создаётся с каноническими настройками (2 пути, только у алтаря).
         config.canSwitchAnywhere = true;
         config.startingUnlockedDaos = new List<DaoType>(DaoTypeInfo.All);
+        config.startingDaoPoints = 10;
         return config;
     }
 }

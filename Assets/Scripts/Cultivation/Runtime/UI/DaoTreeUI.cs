@@ -27,8 +27,13 @@ public class DaoTreeUI : MonoBehaviour
     private TextMeshProUGUI hintLabel;
     private Image[] daoBackgrounds;
     private Button[] daoButtons;
+    private Button activeButton;
+    private TextMeshProUGUI activeLabel;
+    private Button experimentalButton;
+    private TextMeshProUGUI experimentalLabel;
 
     private DaoType selectedDao = DaoType.Sword;
+    private bool showExperimental;
     private float hintTimer;
 
     private const string PauseOwner = "DaoTreeUI";
@@ -63,10 +68,17 @@ public class DaoTreeUI : MonoBehaviour
         CultivationUIFactory.Place(titleLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(24f, -18f), new Vector2(300f, 32f));
 
-        headerLabel = CultivationUIFactory.CreateText("Header", windowRect, string.Empty, 14f,
+        headerLabel = CultivationUIFactory.CreateText("Header", windowRect, string.Empty, 13f,
             CultivationUIFactory.TextMuted);
         CultivationUIFactory.Place(headerLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(180f, -22f), new Vector2(620f, 24f));
+            new Vector2(180f, -24f), new Vector2(680f, 22f));
+        headerLabel.overflowMode = TextOverflowModes.Ellipsis;
+
+        activeButton = CultivationUIFactory.CreateButton("MakeActive", windowRect, "Сделать активным",
+            new Vector2(178f, 28f), MakeActive, CultivationUIFactory.Success, 13f);
+        CultivationUIFactory.Place((RectTransform)activeButton.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(872f, -20f), new Vector2(178f, 28f));
+        activeLabel = activeButton.GetComponentInChildren<TextMeshProUGUI>(true);
 
         closeButton = CultivationUIFactory.CreateButton("Close", windowRect, "×",
             new Vector2(36f, 36f), Close, CultivationUIFactory.Danger, 22f);
@@ -100,14 +112,50 @@ public class DaoTreeUI : MonoBehaviour
         {
             DaoType type = DaoTypeInfo.All[i];
             var button = CultivationUIFactory.CreateButton("Dao " + type, parent,
-                DaoTypeInfo.GetDisplayName(type), new Vector2(190f, 38f), () => SelectDao(type),
-                DaoTypeInfo.GetColor(type), 15f);
+                DaoTypeInfo.GetDisplayName(type), new Vector2(172f, 38f), () => SelectDao(type),
+                DaoTypeInfo.GetColor(type), 14f);
             CultivationUIFactory.Place((RectTransform)button.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(24f + i * 200f, -58f), new Vector2(190f, 38f));
+                new Vector2(24f + i * 180f, -58f), new Vector2(172f, 38f));
 
             daoButtons[i] = button;
             daoBackgrounds[i] = button.GetComponent<Image>();
         }
+
+        experimentalButton = CultivationUIFactory.CreateButton("Toggle Experimental", parent,
+            "Эффекты: показать", new Vector2(168f, 38f), ToggleExperimental,
+            CultivationUIFactory.GoldDim, 12f);
+        CultivationUIFactory.Place((RectTransform)experimentalButton.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(924f, -58f), new Vector2(168f, 38f));
+        experimentalLabel = experimentalButton.GetComponentInChildren<TextMeshProUGUI>(true);
+    }
+
+    private void ToggleExperimental()
+    {
+        showExperimental = !showExperimental;
+        if (IsOpen) Rebuild();
+    }
+
+    /// <summary>Сделать выбранный путь активным (у Алтаря или при canSwitchAnywhere).</summary>
+    private void MakeActive()
+    {
+        if (dao == null) return;
+
+        if (!dao.IsDaoUnlocked(selectedDao))
+        {
+            ShowHint(DaoProgressionModel.GetSeedUnlockHint(selectedDao));
+            return;
+        }
+
+        if (!dao.CanSwitchDao)
+        {
+            ShowHint("Смена активного Дао — у Алтаря (E).");
+            return;
+        }
+
+        if (dao.SetActiveDao(selectedDao))
+            ShowHint("Активный путь: " + DaoProgressionModel.GetPathName(dao, selectedDao));
+
+        if (IsOpen) Rebuild();
     }
 
     private void BuildScroll(RectTransform parent)
@@ -256,12 +304,30 @@ public class DaoTreeUI : MonoBehaviour
         CultivationUIFactory.DestroyChildren(content);
         RefreshDaoTabs();
 
-        List<TechniqueData> nodes = CollectTreeNodes();
-        if (headerLabel != null)
+        List<TechniqueData> nodes = CollectTreeNodes(out int experimentalTotal);
+        int realNodeCount = nodes.Count;
+        for (int i = 0; i < nodes.Count; i++)
         {
-            headerLabel.text = DaoTypeInfo.GetDisplayName(selectedDao) + "   ·   узлов: " + nodes.Count +
-                               "   ·   свободных очков: " + dao.GetFreePoints(selectedDao) +
-                               (dao.IsDaoUnlocked(selectedDao) ? string.Empty : "   ·   Дао не открыт");
+            if (DaoProgressionModel.IsExperimentalTechnique(nodes[i])) realNodeCount--;
+        }
+
+        if (headerLabel != null)
+            headerLabel.text = DaoProgressionModel.DescribeTreeHeader(dao, selectedDao, realNodeCount);
+
+        if (experimentalLabel != null)
+        {
+            experimentalLabel.text = "Эффекты (" + experimentalTotal + "): " +
+                                     (showExperimental ? "скрыть" : "показать");
+        }
+
+        if (activeButton != null)
+        {
+            bool unlocked = dao.IsDaoUnlocked(selectedDao);
+            activeButton.gameObject.SetActive(unlocked);
+            bool isActive = dao.ActiveDao.HasValue && dao.ActiveDao.Value == selectedDao;
+            if (activeLabel != null)
+                activeLabel.text = isActive ? "Активный путь" : "Сделать активным";
+            activeButton.interactable = unlocked && !isActive;
         }
 
         // Колонки по ярусам: ярус = rank. Внутри колонки узлы идут сверху вниз.
@@ -296,9 +362,13 @@ public class DaoTreeUI : MonoBehaviour
         }
     }
 
-    /// <summary>Узлы дерева выбранного Дао: базовые техники + узлы из префабов.</summary>
-    private List<TechniqueData> CollectTreeNodes()
+    /// <summary>
+    /// Узлы дерева выбранного Дао. Реальные техники (ранги 1–3) видны всегда;
+    /// 51 служебный Tree_*-эффект скрывается до явного включения «Эффекты».
+    /// </summary>
+    private List<TechniqueData> CollectTreeNodes(out int experimentalTotal)
     {
+        experimentalTotal = 0;
         var result = new List<TechniqueData>();
         var path = dao.GetDaoPath(selectedDao);
         if (path == null) return result;
@@ -308,7 +378,15 @@ public class DaoTreeUI : MonoBehaviour
         {
             TechniqueData technique = techniques[i];
             if (technique == null || technique.Kind == TechniqueKind.Passive) continue;
-            if (!result.Contains(technique)) result.Add(technique);
+            if (result.Contains(technique)) continue;
+
+            bool experimental = DaoProgressionModel.IsExperimentalTechnique(technique);
+            if (experimental)
+            {
+                experimentalTotal++;
+                if (!showExperimental) continue;
+            }
+            result.Add(technique);
         }
 
         return result;
@@ -345,7 +423,9 @@ public class DaoTreeUI : MonoBehaviour
             new Vector2(10f, -24f), new Vector2(nodeWidth - 20f, 24f));
         name.overflowMode = TextOverflowModes.Ellipsis;
 
-        string costText = learned ? "Изучено" : technique.UnlockCost + " очк.";
+        string costText = learned ? "Изучено"
+            : technique.UnlockCost <= 0 ? "Стартовая · бесплатно"
+            : technique.UnlockCost + " очк.";
         var cost = CultivationUIFactory.CreateText("Cost", card.rectTransform, costText, 13f, accent);
         CultivationUIFactory.Place(cost.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(10f, -48f), new Vector2(nodeWidth - 20f, 18f));
@@ -381,9 +461,15 @@ public class DaoTreeUI : MonoBehaviour
         }
 
         if (dao.TryUnlockTechnique(technique))
-            ShowHint("Изучено: " + technique.DisplayName + " (−" + technique.UnlockCost + " очк.)");
+        {
+            int cost = technique.UnlockCost;
+            ShowHint("Изучено: " + technique.DisplayName +
+                     (cost > 0 ? " (−" + cost + " очк.)" : " (бесплатно)"));
+        }
         else
+        {
             ShowHint("Не удалось изучить: " + technique.DisplayName);
+        }
 
         if (IsOpen) Rebuild();
     }
@@ -425,6 +511,8 @@ public class DaoTreeUI : MonoBehaviour
         dao.OnDaoUnlocked += HandleDaoUnlocked;
         dao.OnDaoPointsChanged -= HandlePointsChanged;
         dao.OnDaoPointsChanged += HandlePointsChanged;
+        dao.OnActiveDaoChanged -= HandleActiveDaoChanged;
+        dao.OnActiveDaoChanged += HandleActiveDaoChanged;
     }
 
     private void Unsubscribe()
@@ -435,6 +523,7 @@ public class DaoTreeUI : MonoBehaviour
         dao.OnDaoLevelChanged -= HandleDaoLevelChanged;
         dao.OnDaoUnlocked -= HandleDaoUnlocked;
         dao.OnDaoPointsChanged -= HandlePointsChanged;
+        dao.OnActiveDaoChanged -= HandleActiveDaoChanged;
     }
 
     private void HandleTechniqueChanged(TechniqueData technique)
@@ -453,6 +542,11 @@ public class DaoTreeUI : MonoBehaviour
     }
 
     private void HandlePointsChanged(DaoType type, int points, int cost)
+    {
+        if (IsOpen) Rebuild();
+    }
+
+    private void HandleActiveDaoChanged(DaoType type)
     {
         if (IsOpen) Rebuild();
     }

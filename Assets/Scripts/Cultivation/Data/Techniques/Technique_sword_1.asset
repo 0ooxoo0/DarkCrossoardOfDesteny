@@ -30,5 +30,8 @@ MonoBehaviour:
   vfxPrefab: {fileID: 0}
   range: 4
   radius: 2.05
+  unlockCost: 0
+  prerequisiteIds: []
+  starter: 1
   passiveEffect: 0
   passiveValue: 0

@@ -33,8 +33,11 @@ public class SkillListUI : MonoBehaviour
     private float hintTimer;
     private Button[] tabButtons;
     private Image[] tabBackgrounds;
+    private Button experimentalButton;
+    private TextMeshProUGUI experimentalLabel;
 
     private int tabIndex;
+    private bool showExperimental;
 
     private const string PauseOwner = "SkillListUI";
 
@@ -131,6 +134,19 @@ public class SkillListUI : MonoBehaviour
         CultivationUIFactory.Place((RectTransform)tree.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(24f + labels.Length * 190f, -58f), new Vector2(180f, 40f));
         treeButton = tree;
+
+        experimentalButton = CultivationUIFactory.CreateButton("Toggle Experimental", parent,
+            "Эксперимент: показать", new Vector2(300f, 40f), ToggleExperimental,
+            CultivationUIFactory.GoldDim, 14f);
+        CultivationUIFactory.Place((RectTransform)experimentalButton.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(24f + (labels.Length + 1) * 190f, -58f), new Vector2(300f, 40f));
+        experimentalLabel = experimentalButton.GetComponentInChildren<TextMeshProUGUI>(true);
+    }
+
+    private void ToggleExperimental()
+    {
+        showExperimental = !showExperimental;
+        if (IsOpen) Rebuild();
     }
 
     /// <summary>
@@ -390,6 +406,8 @@ public class SkillListUI : MonoBehaviour
 
         List<TechniqueData> all = dao.GetAllTechniques();
         int shown = 0;
+        int shownExperimental = 0;
+        int hiddenExperimental = 0;
 
         for (int i = 0; i < all.Count; i++)
         {
@@ -399,12 +417,39 @@ public class SkillListUI : MonoBehaviour
             bool passive = technique.Kind == TechniqueKind.Passive;
             if (passive != (tabIndex == 1)) continue;
 
+            if (DaoProgressionModel.IsExperimentalTechnique(technique))
+            {
+                if (!showExperimental)
+                {
+                    hiddenExperimental++;
+                    continue;
+                }
+                shownExperimental++;
+            }
+            else
+            {
+                shown++;
+            }
+
             BuildRow(technique);
-            shown++;
         }
 
         if (countLabel != null)
-            countLabel.text = tabIndex == 0 ? "Активные техники: " + shown : "Пассивные скиллы: " + shown;
+        {
+            string label = tabIndex == 0 ? "Активные техники: " + shown : "Пассивные скиллы: " + shown;
+            if (showExperimental && shownExperimental > 0)
+                label += " · эксперимент: " + shownExperimental;
+            else if (hiddenExperimental > 0)
+                label += " · скрыто эксперимент.: " + hiddenExperimental;
+            countLabel.text = label;
+        }
+
+        int experimentalInTab = shownExperimental + hiddenExperimental;
+        if (experimentalLabel != null)
+        {
+            experimentalLabel.text = "Эксперимент (" + experimentalInTab + "): " +
+                                     (showExperimental ? "скрыть" : "показать");
+        }
 
         if (smoothScroll != null) smoothScroll.RefreshBounds();
     }
@@ -420,12 +465,13 @@ public class SkillListUI : MonoBehaviour
             new Color(0.1f, 0.11f, 0.14f, 0.95f));
         CultivationUIFactory.Stretch(background.rectTransform);
 
-        bool learned = dao.HasLearnedTechnique(technique);
-        bool available = dao.IsTechniqueAvailable(technique);
+        bool learned = dao != null && dao.HasLearnedTechnique(technique);
         bool passive = technique.Kind == TechniqueKind.Passive;
         bool passiveActive = passive && passives != null && passives.IsPassiveActive(technique);
+        DaoTechniqueStatus techStatus = passive ? null : DaoProgressionModel.DescribeTechnique(dao, technique);
+        bool highlighted = learned || (techStatus != null && techStatus.Tone == DaoTechniqueTone.Available) || passiveActive;
         Color accent = learned || passiveActive ? CultivationUIFactory.Gold : CultivationUIFactory.GoldDim;
-        CultivationUIFactory.AddGoldBorder(background, learned || passiveActive ? 0.75f : 0.3f, 1.2f);
+        CultivationUIFactory.AddGoldBorder(background, highlighted ? 0.75f : 0.3f, 1.2f);
 
         var icon = CultivationUIFactory.CreateImage("Icon", rowRect,
             technique.Icon != null ? Color.white : DaoTypeInfo.GetColor(technique.DaoType),
@@ -436,48 +482,99 @@ public class SkillListUI : MonoBehaviour
         var name = CultivationUIFactory.CreateText("Name", rowRect, technique.DisplayName, 19f,
             CultivationUIFactory.TextMain);
         CultivationUIFactory.Place(name.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(88f, -10f), new Vector2(420f, 26f));
+            new Vector2(88f, -10f), new Vector2(380f, 26f));
 
         string school = DaoTypeInfo.GetDisplayName(technique.DaoType) + " · " + technique.GetKindName();
         var sub = CultivationUIFactory.CreateText("School", rowRect, school, 13f,
             CultivationUIFactory.TextMuted);
         CultivationUIFactory.Place(sub.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(88f, -34f), new Vector2(420f, 20f));
+            new Vector2(88f, -34f), new Vector2(380f, 20f));
 
         string foreignDao = BuildForeignDaoWarning(technique);
-        string descriptionText = string.IsNullOrEmpty(technique.Description) ? string.Empty : technique.Description;
-        if (!string.IsNullOrEmpty(foreignDao))
-            descriptionText = foreignDao + "\n" + descriptionText;
+        string descriptionText = string.IsNullOrEmpty(foreignDao)
+            ? technique.Description ?? string.Empty
+            : foreignDao + (string.IsNullOrEmpty(technique.Description) ? string.Empty : "\n" + technique.Description);
 
         var description = CultivationUIFactory.CreateText("Description", rowRect, descriptionText,
-            13f, string.IsNullOrEmpty(foreignDao) ? CultivationUIFactory.TextMuted : CultivationUIFactory.Danger,
+            13f, string.IsNullOrEmpty(foreignDao) ? CultivationUIFactory.TextMuted : CultivationUIFactory.GoldDim,
             TextAlignmentOptions.TopLeft);
         CultivationUIFactory.Place(description.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(88f, -54f), new Vector2(560f, 36f));
+            new Vector2(88f, -54f), new Vector2(500f, 36f));
 
-        var status = CultivationUIFactory.CreateText("Status", rowRect,
-            BuildStatus(technique, learned, available, passiveActive),
-            14f, passive ? (passiveActive ? CultivationUIFactory.Success : CultivationUIFactory.Danger)
-                         : (learned ? CultivationUIFactory.Success : CultivationUIFactory.Danger),
+        string statusText = passive ? BuildPassiveStatus(technique, passiveActive) : techStatus.Text;
+        Color statusColor = passive
+            ? (passiveActive ? CultivationUIFactory.Success : CultivationUIFactory.Danger)
+            : ToneToColor(techStatus.Tone);
+        var status = CultivationUIFactory.CreateText("Status", rowRect, statusText, 14f, statusColor,
             TextAlignmentOptions.MidlineRight);
         CultivationUIFactory.Place(status.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
-            new Vector2(-24f, -14f), new Vector2(280f, 24f));
+            new Vector2(-24f, -12f), new Vector2(320f, 24f));
+        status.overflowMode = TextOverflowModes.Ellipsis;
 
         var info = CultivationUIFactory.CreateText("Info", rowRect, BuildEffect(technique), 14f,
             accent, TextAlignmentOptions.MidlineRight);
         CultivationUIFactory.Place(info.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(-24f, -8f), new Vector2(300f, 44f));
+            new Vector2(-24f, -8f), new Vector2(320f, 44f));
 
         if (technique.Kind == TechniqueKind.Passive) return;
 
-        BuildAssignControls(technique, rowRect);
+        BuildLearnControl(technique, rowRect, techStatus);
+        BuildAssignControls(technique, rowRect, learned);
+    }
+
+    private static Color ToneToColor(DaoTechniqueTone tone)
+    {
+        switch (tone)
+        {
+            case DaoTechniqueTone.Learned: return CultivationUIFactory.Success;
+            case DaoTechniqueTone.Available: return CultivationUIFactory.Gold;
+            default: return CultivationUIFactory.Danger;
+        }
+    }
+
+    /// <summary>Кнопка «Изучить»: доступна, когда требования и очки позволяют (GetUnlockBlockReason пуст).</summary>
+    private void BuildLearnControl(TechniqueData technique, RectTransform rowRect, DaoTechniqueStatus status)
+    {
+        if (status == null || status.Learned) return;
+        if (technique.Kind == TechniqueKind.Passive) return;
+
+        string label = status.Cost <= 0 ? "Изучить (0)" : "Изучить";
+        var learn = CultivationUIFactory.CreateButton("Learn", rowRect, label,
+            new Vector2(110f, 30f), () => Learn(technique), CultivationUIFactory.Success, 13f);
+        CultivationUIFactory.Place((RectTransform)learn.transform, new Vector2(1f, 0f), new Vector2(1f, 0f),
+            new Vector2(-390f, 46f), new Vector2(110f, 30f));
+        learn.interactable = status.CanLearn;
+    }
+
+    private void Learn(TechniqueData technique)
+    {
+        if (dao == null || technique == null) return;
+
+        string reason = dao.GetUnlockBlockReason(technique);
+        if (!string.IsNullOrEmpty(reason))
+        {
+            ShowHint(technique.DisplayName + ": " + reason);
+            return;
+        }
+
+        if (dao.TryUnlockTechnique(technique))
+        {
+            int cost = technique.UnlockCost;
+            ShowHint("Изучено: " + technique.DisplayName + (cost > 0 ? " (−" + cost + " очк.)" : " (бесплатно)"));
+        }
+        else
+        {
+            ShowHint("Не удалось изучить: " + technique.DisplayName);
+        }
+
+        if (IsOpen) Rebuild();
     }
 
     /// <summary>
     /// Слоты 4 и 5 явными кнопками с пометкой «занято: X» и снятие. Пассив в слот не кладётся;
     /// Block — щит на игроке (Self), поэтому назначается как обычная техника.
     /// </summary>
-    private void BuildAssignControls(TechniqueData technique, RectTransform rowRect)
+    private void BuildAssignControls(TechniqueData technique, RectTransform rowRect, bool learned)
     {
         if (technique.Kind == TechniqueKind.Passive ||
             (technique.Kind == TechniqueKind.Block && technique.Power <= 0))
@@ -505,25 +602,27 @@ public class SkillListUI : MonoBehaviour
                 new Vector2(240f, 30f), () => Assign(technique, captured), CultivationUIFactory.Gold, 13f);
             CultivationUIFactory.Place((RectTransform)button.transform, new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(-24f, 12f + (AbilitySystem.SlotCount - 1 - slot) * 34f), new Vector2(240f, 30f));
-            button.interactable = bridge != null && !mine;
+            button.interactable = bridge != null && learned && !mine;
         }
 
         var unassign = CultivationUIFactory.CreateButton("Unassign", rowRect, "Снять",
             new Vector2(90f, 30f), () => Unassign(technique), CultivationUIFactory.Danger, 13f);
         CultivationUIFactory.Place((RectTransform)unassign.transform, new Vector2(1f, 0f), new Vector2(1f, 0f),
             new Vector2(-274f, 12f), new Vector2(90f, 30f));
-        unassign.interactable = bridge != null && IsAssigned(technique);
+        unassign.interactable = bridge != null && learned && IsAssigned(technique);
     }
 
-    /// <summary>Техника чужого Дао назначается, но не сработает — предупреждаем прямо в строке.</summary>
+    /// <summary>
+    /// Техника другой школы теперь работает без смены активного Дао; строка лишь поясняет,
+    /// какому пути копятся очки медитации и где меняют активный путь.
+    /// </summary>
     private string BuildForeignDaoWarning(TechniqueData technique)
     {
-        if (technique.Kind != TechniqueKind.Active || dao == null || !dao.ActiveDao.HasValue) return string.Empty;
+        if (technique.Kind == TechniqueKind.Passive || dao == null || !dao.ActiveDao.HasValue) return string.Empty;
         if (dao.ActiveDao.Value == technique.DaoType) return string.Empty;
 
-        return "Техника школы " + DaoTypeInfo.GetDisplayName(technique.DaoType) +
-               "; активный Дао — " + DaoTypeInfo.GetDisplayName(dao.ActiveDao.Value) +
-               ". Не сработает, пока не сменишь Дао у алтаря.";
+        return "Школа " + DaoTypeInfo.GetDisplayName(technique.DaoType) + " · активный Дао: " +
+               DaoTypeInfo.GetDisplayName(dao.ActiveDao.Value) + " (медитация копит очки ему; сменить — у Алтаря)";
     }
 
     private bool IsAssigned(TechniqueData technique)
@@ -543,35 +642,15 @@ public class SkillListUI : MonoBehaviour
         return value.Length <= 14 ? value : value.Substring(0, 13) + "…";
     }
 
-    private string BuildStatus(TechniqueData technique, bool learned, bool available, bool passiveActive = false)
+    private string BuildPassiveStatus(TechniqueData technique, bool passiveActive)
     {
-        if (technique.Kind == TechniqueKind.Passive)
+        if (passiveActive) return "Активна";
+        if (passives != null)
         {
-            if (passiveActive) return "Активна";
-            if (passives != null)
-            {
-                string reason = passives.GetInactiveReason(technique);
-                if (!string.IsNullOrEmpty(reason)) return reason;
-            }
-            return "Неактивна";
+            string reason = passives.GetInactiveReason(technique);
+            if (!string.IsNullOrEmpty(reason)) return reason;
         }
-
-        // Block — щит на игроке (AbilityDelivery.Self); Aura — периодический урон (MagicAura).
-        if (learned) return "Открыто";
-        if (available) return "Доступно";
-
-        if (dao != null && !dao.IsDaoUnlocked(technique.DaoType))
-            return "Дао " + DaoTypeInfo.GetDisplayName(technique.DaoType) + " не открыт";
-
-        int daoLevel = dao.GetLevel(technique.DaoType);
-        if (daoLevel < technique.RequiredDaoLevel)
-            return "Нужен уровень Дао " + technique.RequiredDaoLevel;
-
-        int realmIndex = cultivation != null ? cultivation.CurrentRealmIndex : 0;
-        if (realmIndex < technique.RequiredRealmIndex)
-            return "Нужен реалм " + (technique.RequiredRealmIndex + 1);
-
-        return "Недоступно";
+        return "Неактивна";
     }
 
     private string BuildEffect(TechniqueData technique)
@@ -613,13 +692,18 @@ public class SkillListUI : MonoBehaviour
     {
         if (bridge == null || technique == null) return;
 
+        if (dao != null && !dao.HasLearnedTechnique(technique))
+        {
+            ShowHint("Сначала изучите технику: " + technique.DisplayName + ".");
+            return;
+        }
+
         TechniqueData occupant = slotIndex >= 3 ? bridge.GetAssignedTechnique(slotIndex) : null;
         if (occupant != null && occupant != technique)
             ShowHint("Слот " + (slotIndex + 1) + " занят: " + occupant.DisplayName + ". Нажмите ещё раз, чтобы заменить.");
 
-        string warning = BuildForeignDaoWarning(technique);
         bridge.AssignTechnique(technique, slotIndex);
-        ShowHint(string.IsNullOrEmpty(warning) ? bridge.LastAssignMessage : warning);
+        ShowHint(bridge.LastAssignMessage);
         if (IsOpen) Rebuild();
     }
 

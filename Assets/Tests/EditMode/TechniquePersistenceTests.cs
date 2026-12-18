@@ -86,6 +86,8 @@ public class TechniquePersistenceTests
         AbilitySystem system1 = host1.AddComponent<AbilitySystem>();
         CultivationAbilityBridge bridge1 = host1.AddComponent<CultivationAbilityBridge>();
         bridge1.Initialize(dao1, null, system1);
+        dao1.AddLearnedTechnique(sword2);
+        dao1.AddLearnedTechnique(sword1);
 
         Assert.That(bridge1.AssignTechnique(sword2, 3), Is.True, "sword_2 в слот 4.");
         Assert.That(bridge1.AssignTechnique(sword1, 4), Is.True, "sword_1 в слот 5.");
@@ -122,6 +124,7 @@ public class TechniquePersistenceTests
         AbilitySystem system = host.AddComponent<AbilitySystem>();
         CultivationAbilityBridge bridge = host.AddComponent<CultivationAbilityBridge>();
         bridge.Initialize(dao, null, system);
+        dao.AddLearnedTechnique(sword1);
 
         Assert.That(bridge.RegisteredCount, Is.EqualTo(0));
         CultivationStateCache.Capture(cultivation, dao, null, null, null, null, bridge);
@@ -227,6 +230,7 @@ public class TechniquePersistenceTests
             },
             cultivation, true, new List<DaoType> { DaoType.Sword, DaoType.Fire }, 10, 1);
         bridge.Initialize(dao, qi, system);
+        dao.AddLearnedTechnique(sword1);
 
         WeaponData fists = Track(ScriptableObject.CreateInstance<WeaponData>());
         fists.weaponId = "test_fists";

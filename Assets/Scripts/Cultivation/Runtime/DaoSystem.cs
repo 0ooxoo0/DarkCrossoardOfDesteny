@@ -541,31 +541,38 @@ public class DaoSystem : MonoBehaviour
         nearAltar = value;
     }
 
-    /// <summary>Техники активного Дао, доступные по уровню Дао и текущему реалму.</summary>
+    /// <summary>
+    /// Техники всех открытых путей, доступные по уровню Дао и текущему реалму.
+    /// Активный путь больше не ограничивает список: обе стартовые школы видны сразу.
+    /// </summary>
     public List<TechniqueData> GetAvailableTechniques()
     {
         var result = new List<TechniqueData>();
-        if (!hasActiveDao) return result;
-
         int realmIndex = cultivation != null ? cultivation.CurrentRealmIndex : 0;
-        var path = GetDaoPath(activeDaoType);
-        int level = GetLevel(activeDaoType);
 
-        if (path == null) return result;
-
-        var techniques = path.Techniques;
-        for (int i = 0; i < techniques.Count; i++)
+        if (daoPaths != null)
         {
-            var technique = techniques[i];
-            if (technique == null) continue;
-            if (!IsTechniqueAvailable(technique, level, realmIndex)) continue;
-            result.Add(technique);
+            for (int p = 0; p < daoPaths.Count; p++)
+            {
+                DaoPath path = daoPaths[p];
+                if (path == null || !IsDaoUnlocked(path.DaoType)) continue;
+
+                int level = GetLevel(path.DaoType);
+                var techniques = path.Techniques;
+                for (int i = 0; i < techniques.Count; i++)
+                {
+                    var technique = techniques[i];
+                    if (technique == null || result.Contains(technique)) continue;
+                    if (!IsTechniqueAvailable(technique, level, realmIndex)) continue;
+                    result.Add(technique);
+                }
+            }
         }
 
         // Свиток мог открыть технику раньше уровня/реалма — она всё равно доступна.
         foreach (var learned in learnedTechniques.Values)
         {
-            if (learned == null || learned.DaoType != activeDaoType) continue;
+            if (learned == null || !IsDaoUnlocked(learned.DaoType)) continue;
             if (!result.Contains(learned)) result.Add(learned);
         }
         return result;
@@ -574,6 +581,7 @@ public class DaoSystem : MonoBehaviour
     public bool IsTechniqueAvailable(TechniqueData technique)
     {
         if (technique == null) return false;
+        if (!IsDaoUnlocked(technique.DaoType)) return false;
         if (HasLearnedTechnique(technique)) return true;
         int realmIndex = cultivation != null ? cultivation.CurrentRealmIndex : 0;
         return IsTechniqueAvailable(technique, GetLevel(technique.DaoType), realmIndex);
@@ -582,6 +590,7 @@ public class DaoSystem : MonoBehaviour
     public bool IsTechniqueAvailable(TechniqueData technique, int level, int realmIndex)
     {
         if (technique == null) return false;
+        if (!IsDaoUnlocked(technique.DaoType)) return false;
         return technique.RequiredDaoLevel <= level && technique.RequiredRealmIndex <= realmIndex;
     }
 
