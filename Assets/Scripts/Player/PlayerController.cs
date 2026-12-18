@@ -103,6 +103,10 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     private Vector3 motionDirection;
     private bool isSprinting;
     private bool hasDirectionalLocomotion;
+    private bool hasMoveModeParameter;
+    private bool hasAttackIndexParameter;
+    private bool hasAttackTriggerParameter;
+    private bool hasComboTriggerParameter;
     private int localVelocityXHash;
     private int localVelocityZHash;
     private int moveModeHash;
@@ -595,7 +599,11 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
         animator.SetFloat(localVelocityXHash, local.x);
         animator.SetFloat(localVelocityZHash, local.z);
-        animator.SetInteger(moveModeHash, ResolveMoveMode());
+
+        // В PlayerCombat.controller нет MoveMode: безусловный SetInteger каждый кадр
+        // засорял консоль предупреждением «Parameter 'Hash ...' does not exist».
+        if (hasMoveModeParameter)
+            animator.SetInteger(moveModeHash, ResolveMoveMode());
     }
 
     /// <summary>Режим движения для аниматора: 0 — стоит, 1 — шаг, 2 — бег, 3 — спринт.</summary>
@@ -615,6 +623,10 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     {
         hasDirectionalLocomotion =
             HasParameter(localVelocityXParam) && HasParameter(localVelocityZParam);
+        hasMoveModeParameter = HasParameter(moveModeParam);
+        hasAttackIndexParameter = HasParameter(attackIndexParam);
+        hasAttackTriggerParameter = HasParameter(attackTrigger);
+        hasComboTriggerParameter = HasParameter(comboTrigger);
 
         localVelocityXHash = Animator.StringToHash(localVelocityXParam);
         localVelocityZHash = Animator.StringToHash(localVelocityZParam);
@@ -624,8 +636,10 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     private bool HasParameter(string parameterName)
     {
         if (animator == null || string.IsNullOrEmpty(parameterName)) return false;
+        if (animator.runtimeAnimatorController == null) return false;
 
         AnimatorControllerParameter[] parameters = animator.parameters;
+        if (parameters == null) return false;
         for (int i = 0; i < parameters.Length; i++)
         {
             if (parameters[i].name == parameterName) return true;
@@ -1074,9 +1088,12 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         comboWindowSeen = false;
         attackBufferedUntil = -1f;
 
-        animator.SetInteger(attackIndexParam, comboIndex);
-        animator.ResetTrigger(comboTrigger);
-        animator.SetTrigger(comboTrigger);
+        if (hasAttackIndexParameter) animator.SetInteger(attackIndexParam, comboIndex);
+        if (hasComboTriggerParameter)
+        {
+            animator.ResetTrigger(comboTrigger);
+            animator.SetTrigger(comboTrigger);
+        }
     }
 
     /// <summary>Атаку можно отменить после обязательных кадров замаха.</summary>
@@ -1102,9 +1119,12 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
         if (combatAudio != null) combatAudio.PlaySwing();
 
-        animator.SetInteger(attackIndexParam, comboIndex);
-        animator.ResetTrigger(attackTrigger);
-        animator.SetTrigger(attackTrigger);
+        if (hasAttackIndexParameter) animator.SetInteger(attackIndexParam, comboIndex);
+        if (hasAttackTriggerParameter)
+        {
+            animator.ResetTrigger(attackTrigger);
+            animator.SetTrigger(attackTrigger);
+        }
 
         StopMovement();
     }

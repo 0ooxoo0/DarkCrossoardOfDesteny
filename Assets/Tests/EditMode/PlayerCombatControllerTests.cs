@@ -100,6 +100,90 @@ public class PlayerCombatControllerTests
         Assert.IsTrue(restartOnPhaseOne, "Нет AnyState-перехода в Jump по JumpPhase == 1");
     }
 
+    [Test]
+    public void PlayerController_WithoutMoveModeParameter_DoesNotWriteItToAnimator()
+    {
+        AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
+        Assert.IsNotNull(controller, "PlayerCombat.controller не найден");
+        Assert.IsFalse(ControllerHasParameter(controller, "MoveMode"),
+            "PlayerCombat.controller не содержит MoveMode — код обязан это учитывать.");
+
+        var host = new GameObject("PlayerControllerNoMoveModeProbe");
+        try
+        {
+            Animator animator = host.AddComponent<Animator>();
+            animator.runtimeAnimatorController = controller;
+            PlayerController player = host.AddComponent<PlayerController>();
+
+            SetField(player, "animator", animator);
+            Invoke(player, "InitializeLocomotionParameters");
+            Assert.That(GetField<bool>(player, "hasDirectionalLocomotion"), Is.True,
+                "LocalVelX/LocalVelZ в контроллере есть и должны распознаваться.");
+            Assert.That(GetField<bool>(player, "hasMoveModeParameter"), Is.False,
+                "Отсутствие MoveMode должно определяться в InitializeLocomotionParameters.");
+
+            SetField(player, "motionDirection", Vector3.forward);
+            SetField(player, "motionSpeed", 3f);
+
+            int warnings = 0;
+            Application.LogCallback handler = (condition, stackTrace, type) =>
+            {
+                if (type == LogType.Warning || type == LogType.Error) warnings++;
+            };
+
+            Application.logMessageReceived += handler;
+            try
+            {
+                Invoke(player, "UpdateDirectionalLocomotion");
+            }
+            finally
+            {
+                Application.logMessageReceived -= handler;
+            }
+
+            Assert.That(warnings, Is.EqualTo(0),
+                "Без параметра MoveMode PlayerController не должен звать SetInteger и спамить предупреждение.");
+        }
+        finally
+        {
+            Object.DestroyImmediate(host);
+        }
+    }
+
+    private static bool ControllerHasParameter(AnimatorController controller, string name)
+    {
+        foreach (AnimatorControllerParameter parameter in controller.parameters)
+        {
+            if (parameter.name == name) return true;
+        }
+
+        return false;
+    }
+
+    private static void Invoke(object target, string methodName)
+    {
+        System.Reflection.MethodInfo method = target.GetType().GetMethod(methodName,
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.IsNotNull(method, "Не найден метод " + methodName);
+        method.Invoke(target, null);
+    }
+
+    private static void SetField(object target, string name, object value)
+    {
+        System.Reflection.FieldInfo field = target.GetType().GetField(name,
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.IsNotNull(field, "Не найдено поле " + name);
+        field.SetValue(target, value);
+    }
+
+    private static T GetField<T>(object target, string name)
+    {
+        System.Reflection.FieldInfo field = target.GetType().GetField(name,
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.IsNotNull(field, "Не найдено поле " + name);
+        return (T)field.GetValue(target);
+    }
+
     private static int LayerIndex(AnimatorController controller, string name)
     {
         for (int i = 0; i < controller.layers.Length; i++)
