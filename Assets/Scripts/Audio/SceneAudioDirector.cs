@@ -11,6 +11,7 @@ public class SceneAudioDirector : MonoBehaviour
 {
     private string ambienceId;
     private float ambienceVolume = 1f;
+    private readonly HudModalProbe modalProbe = new HudModalProbe();
     private bool mapOpen;
     private bool overlayChecked;
     private Component mapOverlay;
@@ -145,6 +146,10 @@ public class SceneAudioDirector : MonoBehaviour
             ? InputRemapManager.Instance.GetKeyDown(InputActionIds.Map)
             : (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame);
         if (!mapPressed) return;
+
+        // Под открытым меню/панелью M не должна открывать карту поверх них.
+        if (modalProbe.IsAnyModalOpen(includeFullMap: false)) return;
+
         if (!overlayChecked)
         {
             overlayChecked = true;

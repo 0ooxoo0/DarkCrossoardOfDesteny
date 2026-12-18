@@ -282,6 +282,15 @@ public class GameMenuController : MonoBehaviour
             return;
         }
 
+        // Полная карта мира — тоже модальный экран: Esc закрывает её до открытия паузы.
+        DarkCrossroad.World.WorldMapOverlay worldMap =
+            FindFirstObjectByType<DarkCrossroad.World.WorldMapOverlay>(FindObjectsInactive.Include);
+        if (worldMap != null && worldMap.IsFullMapOpen)
+        {
+            worldMap.CloseFullMap();
+            return;
+        }
+
         ResolveUiManager();
         if (uiManager == null)
         {

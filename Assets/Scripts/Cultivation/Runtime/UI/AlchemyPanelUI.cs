@@ -26,6 +26,13 @@ public class AlchemyPanelUI : MonoBehaviour
 
     private RectTransform window;
     private RectTransform listRoot;
+    private Image dim;
+    private Button closeButton;
+    private TextMeshProUGUI windowTitleLabel;
+    private DaoSettingsPanelUI host;
+    private RectTransform hostContent;
+    private Transform originalParent;
+    private bool detachedForStation;
     private TextMeshProUGUI titleLabel;
     private TextMeshProUGUI detailsLabel;
     private TextMeshProUGUI chanceLabel;
@@ -66,7 +73,7 @@ public class AlchemyPanelUI : MonoBehaviour
         root.SetParent(parent, false);
         CultivationUIFactory.Stretch(root);
 
-        var dim = CultivationUIFactory.CreateImage("Dim", root, new Color(0f, 0f, 0f, 0.55f));
+        dim = CultivationUIFactory.CreateImage("Dim", root, new Color(0f, 0f, 0f, 0.55f));
         CultivationUIFactory.Stretch(dim.rectTransform);
         dim.raycastTarget = true;
 
@@ -79,14 +86,14 @@ public class AlchemyPanelUI : MonoBehaviour
             new Color(0.07f, 0.08f, 0.1f, 0.97f));
         CultivationUIFactory.Stretch(background.rectTransform);
 
-        var title = CultivationUIFactory.CreateText("Title", windowRect, "Алхимия", 26f,
+        windowTitleLabel = CultivationUIFactory.CreateText("Title", windowRect, "Алхимия", 26f,
             CultivationUIFactory.Gold);
-        CultivationUIFactory.Place(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+        CultivationUIFactory.Place(windowTitleLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(24f, -18f), new Vector2(windowSize.x - 96f, 32f));
 
-        var close = CultivationUIFactory.CreateButton("Close", windowRect, "×",
+        closeButton = CultivationUIFactory.CreateButton("Close", windowRect, "×",
             new Vector2(36f, 36f), Close, CultivationUIFactory.Danger, 22f);
-        CultivationUIFactory.Place((RectTransform)close.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+        CultivationUIFactory.Place((RectTransform)closeButton.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
             new Vector2(-16f, -14f), new Vector2(36f, 36f));
 
         var listPanel = CultivationUIFactory.CreatePanel("Recipe List", windowRect,
@@ -139,28 +146,49 @@ public class AlchemyPanelUI : MonoBehaviour
         PauseCoordinator.Release(PauseOwner);
     }
 
-    /// <summary>Открывает окно у печи: все рецепты и бонус станции.</summary>
+    /// <summary>Открывает окно у печи: все рецепты и бонус станции (всегда отдельным окном).</summary>
     public void OpenForStation(AlchemyStation alchemyStation)
     {
         if (alchemyStation == null) return;
 
+        if (host != null)
+        {
+            if (host.IsOpen) host.Close();
+            EnsureDetachedForStation();
+        }
+
         station = alchemyStation;
         atStation = true;
         ResetLog();
-        Open(ResolveRecipes(station.Recipes));
+        OpenStandalone(ResolveRecipes(station.Recipes));
     }
 
     /// <summary>Открывает походный режим: только рецепты с PortableAllowed.</summary>
     public void OpenPortable()
     {
+        if (detachedForStation) Close();
+
+        if (host != null)
+        {
+            host.OpenTab(DaoSettingsTab.Craft);
+            return;
+        }
+
         station = null;
         atStation = false;
         ResetLog();
-        Open(ResolveRecipes(null));
+        OpenStandalone(ResolveRecipes(null));
     }
 
     public void Close()
     {
+        if (host != null && !detachedForStation)
+        {
+            if (host.IsOpen) host.Close();
+            else CloseHosted();
+            return;
+        }
+
         if (!IsOpen) return;
 
         IsOpen = false;
@@ -168,6 +196,91 @@ public class AlchemyPanelUI : MonoBehaviour
         GameMenuController.Instance?.NotifyClosed(gameObject);
         gameObject.SetActive(false);
         PauseCoordinator.Release(PauseOwner);
+
+        if (detachedForStation) ReattachAfterStation();
+    }
+
+    /// <summary>Встраивает походный крафт вкладкой в «Настройки Дао» (у печи окно снова отдельное).</summary>
+    public void AttachToHost(RectTransform hostContent, DaoSettingsPanelUI hostPanel)
+    {
+        host = hostPanel;
+        this.hostContent = hostContent;
+        originalParent = transform.parent;
+        detachedForStation = false;
+
+        var root = (RectTransform)transform;
+        root.SetParent(hostContent, false);
+        CultivationUIFactory.Stretch(root);
+
+        if (dim != null) dim.gameObject.SetActive(false);
+        if (windowTitleLabel != null) windowTitleLabel.gameObject.SetActive(false);
+        if (closeButton != null) closeButton.gameObject.SetActive(false);
+
+        IsOpen = false;
+        selected = null;
+        gameObject.SetActive(false);
+    }
+
+    internal void OpenHosted()
+    {
+        station = null;
+        atStation = false;
+        ResetLog();
+        SetHint(string.Empty);
+        IsOpen = true;
+        if (!gameObject.activeSelf) gameObject.SetActive(true);
+        RebuildList(ResolveRecipes(null));
+
+        if (entries.Count > 0)
+            Select(entries[0].Recipe);
+        else
+        {
+            selected = null;
+            RefreshDetails();
+        }
+    }
+
+    internal void CloseHosted()
+    {
+        IsOpen = false;
+        selected = null;
+        if (gameObject.activeSelf) gameObject.SetActive(false);
+    }
+
+    private void EnsureDetachedForStation()
+    {
+        if (detachedForStation || host == null || hostContent == null) return;
+        detachedForStation = true;
+
+        var root = (RectTransform)transform;
+        if (originalParent != null) root.SetParent(originalParent, false);
+        CultivationUIFactory.Stretch(root);
+
+        if (dim != null)
+        {
+            dim.gameObject.SetActive(true);
+            dim.raycastTarget = true;
+        }
+        if (windowTitleLabel != null) windowTitleLabel.gameObject.SetActive(true);
+        if (closeButton != null) closeButton.gameObject.SetActive(true);
+    }
+
+    private void ReattachAfterStation()
+    {
+        if (!detachedForStation || host == null || hostContent == null)
+        {
+            detachedForStation = false;
+            return;
+        }
+
+        detachedForStation = false;
+        var root = (RectTransform)transform;
+        root.SetParent(hostContent, false);
+        CultivationUIFactory.Stretch(root);
+        if (dim != null) dim.gameObject.SetActive(false);
+        if (windowTitleLabel != null) windowTitleLabel.gameObject.SetActive(false);
+        if (closeButton != null) closeButton.gameObject.SetActive(false);
+        gameObject.SetActive(false);
     }
 
     /// <summary>Подсказка у печи. Пустая строка скрывает её.</summary>
@@ -179,7 +292,7 @@ public class AlchemyPanelUI : MonoBehaviour
         hintLabel.text = visible ? text : string.Empty;
     }
 
-    private void Open(IReadOnlyList<AlchemyRecipe> recipes)
+    private void OpenStandalone(IReadOnlyList<AlchemyRecipe> recipes)
     {
         gameObject.SetActive(true);
         IsOpen = true;

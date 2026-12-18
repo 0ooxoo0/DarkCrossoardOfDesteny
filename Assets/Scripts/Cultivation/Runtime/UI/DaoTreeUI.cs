@@ -19,6 +19,10 @@ public class DaoTreeUI : MonoBehaviour
 
     private RectTransform window;
     private RectTransform content;
+    private Image dim;
+    private Button closeButton;
+    private TextMeshProUGUI titleLabel;
+    private DaoSettingsPanelUI host;
     private TextMeshProUGUI headerLabel;
     private TextMeshProUGUI hintLabel;
     private Image[] daoBackgrounds;
@@ -41,8 +45,9 @@ public class DaoTreeUI : MonoBehaviour
         root.SetParent(parent, false);
         CultivationUIFactory.Stretch(root);
 
-        var dim = CultivationUIFactory.CreateImage("Dim", root, new Color(0f, 0f, 0f, 0.55f));
+        dim = CultivationUIFactory.CreateImage("Dim", root, new Color(0f, 0f, 0f, 0.55f));
         CultivationUIFactory.Stretch(dim.rectTransform);
+        dim.raycastTarget = true;
 
         var windowRect = CultivationUIFactory.CreateRect("Window", root);
         CultivationUIFactory.Place(windowRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
@@ -53,9 +58,9 @@ public class DaoTreeUI : MonoBehaviour
             new Color(0.07f, 0.08f, 0.1f, 0.97f));
         CultivationUIFactory.Stretch(background.rectTransform);
 
-        var title = CultivationUIFactory.CreateText("Title", windowRect, "Древо Дао", 26f,
+        titleLabel = CultivationUIFactory.CreateText("Title", windowRect, "Древо Дао", 26f,
             CultivationUIFactory.Gold);
-        CultivationUIFactory.Place(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+        CultivationUIFactory.Place(titleLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(24f, -18f), new Vector2(300f, 32f));
 
         headerLabel = CultivationUIFactory.CreateText("Header", windowRect, string.Empty, 14f,
@@ -63,9 +68,9 @@ public class DaoTreeUI : MonoBehaviour
         CultivationUIFactory.Place(headerLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(180f, -22f), new Vector2(620f, 24f));
 
-        var close = CultivationUIFactory.CreateButton("Close", windowRect, "×",
+        closeButton = CultivationUIFactory.CreateButton("Close", windowRect, "×",
             new Vector2(36f, 36f), Close, CultivationUIFactory.Danger, 22f);
-        CultivationUIFactory.Place((RectTransform)close.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+        CultivationUIFactory.Place((RectTransform)closeButton.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
             new Vector2(-16f, -14f), new Vector2(36f, 36f));
 
         BuildDaoTabs(windowRect);
@@ -136,6 +141,12 @@ public class DaoTreeUI : MonoBehaviour
 
     public void Open()
     {
+        if (host != null)
+        {
+            host.OpenTab(DaoSettingsTab.DaoTree);
+            return;
+        }
+
         IsOpen = true;
         gameObject.SetActive(true);
         GameMenuController.Instance?.OpenPanel(gameObject);
@@ -147,6 +158,12 @@ public class DaoTreeUI : MonoBehaviour
     /// <summary>Открытие из панели культивации: родитель держит паузу, владелец тоже регистрируется.</summary>
     public void OpenFromPanel()
     {
+        if (host != null)
+        {
+            host.OpenTab(DaoSettingsTab.DaoTree);
+            return;
+        }
+
         IsOpen = true;
         gameObject.SetActive(true);
         GameMenuController.Instance?.OpenPanel(gameObject);
@@ -157,12 +174,49 @@ public class DaoTreeUI : MonoBehaviour
 
     public void Close()
     {
+        if (host != null)
+        {
+            if (host.IsOpen) host.Close();
+            else CloseHosted();
+            return;
+        }
+
         if (!IsOpen) return;
 
         IsOpen = false;
         gameObject.SetActive(false);
         GameMenuController.Instance?.NotifyClosed(gameObject);
         ResumeGame();
+    }
+
+    /// <summary>Встраивает дерево вкладкой в «Настройки Дао» (без своего затемнения/окна/паузы).</summary>
+    public void AttachToHost(RectTransform hostContent, DaoSettingsPanelUI hostPanel)
+    {
+        host = hostPanel;
+
+        var root = (RectTransform)transform;
+        root.SetParent(hostContent, false);
+        CultivationUIFactory.Stretch(root);
+
+        if (dim != null) dim.gameObject.SetActive(false);
+        if (closeButton != null) closeButton.gameObject.SetActive(false);
+        if (titleLabel != null) titleLabel.gameObject.SetActive(false);
+
+        IsOpen = false;
+        gameObject.SetActive(false);
+    }
+
+    internal void OpenHosted()
+    {
+        IsOpen = true;
+        if (!gameObject.activeSelf) gameObject.SetActive(true);
+        Rebuild();
+    }
+
+    internal void CloseHosted()
+    {
+        IsOpen = false;
+        if (gameObject.activeSelf) gameObject.SetActive(false);
     }
 
     public void Toggle()

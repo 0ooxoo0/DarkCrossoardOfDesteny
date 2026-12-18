@@ -110,10 +110,15 @@ public class MeditationScreenUI : MonoBehaviour
 
     public void Open()
     {
+        if (IsOpen) return;
+
         IsOpen = true;
         gameObject.SetActive(true);
         transform.SetAsLastSibling();
-        AudioService.EnsureExists().Play("ui.open");
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+        AudioService service = AudioService.Instance;
+        if (service != null) service.Play("ui.open");
         Refresh();
     }
 
@@ -123,7 +128,9 @@ public class MeditationScreenUI : MonoBehaviour
 
         IsOpen = false;
         gameObject.SetActive(false);
-        AudioService.EnsureExists().Play("ui.close");
+        AudioService service = AudioService.Instance;
+        if (service != null) service.Play("ui.close");
+        GameMenuController.Instance?.RestoreCursorIfIdle();
     }
 
     public void Toggle()

@@ -194,4 +194,10 @@ public class DaoHudBarUI : MonoBehaviour
         if (meditationScreen.IsOpen) meditationScreen.Close();
         else meditationScreen.Open();
     }
+
+    /// <summary>Клик по полосе Дао открывает то же окно культивации (без запуска медитации).</summary>
+    public void OpenCultivationWindow()
+    {
+        OpenMeditationScreen();
+    }
 }

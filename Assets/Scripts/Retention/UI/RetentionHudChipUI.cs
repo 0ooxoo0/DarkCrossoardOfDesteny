@@ -38,7 +38,21 @@ public class RetentionHudChipUI : MonoBehaviour
 
         Image panel = CultivationUIFactory.CreatePanel("Background", root, new Color(0.05f, 0.06f, 0.08f, 0.92f));
         CultivationUIFactory.Stretch(panel.rectTransform);
-        panel.raycastTarget = false;
+        panel.raycastTarget = true;
+
+        // Клик по чипу открывает панель «Знамения Небес» (в Alt-режиме курсор свободен).
+        Button panelButton = panel.gameObject.AddComponent<Button>();
+        panelButton.targetGraphic = panel;
+        panelButton.transition = Selectable.Transition.ColorTint;
+        panelButton.navigation = new Navigation { mode = Navigation.Mode.None };
+        ColorBlock colors = panelButton.colors;
+        colors.normalColor = new Color(0.9f, 0.9f, 0.9f, 1f);
+        colors.highlightedColor = Color.white;
+        colors.pressedColor = new Color(0.72f, 0.72f, 0.72f, 1f);
+        colors.selectedColor = new Color(0.9f, 0.9f, 0.9f, 1f);
+        colors.fadeDuration = 0.1f;
+        panelButton.colors = colors;
+        panelButton.onClick.AddListener(OpenPanel);
 
         omenLabel = CultivationUIFactory.CreateText("Omen", root, string.Empty, 15f,
             CultivationUIFactory.Gold, TextAlignmentOptions.MidlineLeft);
@@ -71,6 +85,14 @@ public class RetentionHudChipUI : MonoBehaviour
         if (Time.unscaledTime < nextRefreshTime) return;
         nextRefreshTime = Time.unscaledTime + RefreshIntervalSeconds;
         Refresh();
+    }
+
+    /// <summary>Клик по HUD-чипу: открывает «Знамения Небес».</summary>
+    public void OpenPanel()
+    {
+        RetentionService target = service != null ? service : RetentionService.Instance;
+        if (target == null) return;
+        target.OpenPanel();
     }
 
     public void Refresh()

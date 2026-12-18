@@ -125,6 +125,8 @@ namespace DarkCrossroad.World
         private Color32[] _biomeColors;
         private bool _building;
         private bool _fullOpen;
+        private bool _hudHidden;
+        private GUIStyle overlayButtonStyle;
 
         /// <summary>
         /// Счётчик бейков обычным полем, а не авто-свойством: Unity сериализует backing-поле
@@ -137,14 +139,64 @@ namespace DarkCrossroad.World
         /// <summary>Открыта ли полная карта; читается внешним UI, если ему нужно блокировать ввод.</summary>
         public bool IsFullMapOpen => _fullOpen;
 
+        /// <summary>Скрыта ли миникарта вместе с игровым HUD (полная карта при этом рисуется сама).</summary>
+        public bool HudHidden => _hudHidden;
+
+        /// <summary>Прямоугольник миникарты в координатах IMGUI (начало сверху-слева).</summary>
+        public Rect MinimapRect => MapOverlayModel.MinimapRect(Screen.width, _minimapScreenSize, MapOverlayModel.MinimapMargin);
+
+        /// <summary>Попал ли курсор (Input.mousePosition, начало снизу-слева) в миникарту.</summary>
+        public bool IsPointerOverMinimap(Vector2 mouseScreenPosition)
+        {
+            return MapOverlayModel.IsPointerOverMinimap(mouseScreenPosition, Screen.width, Screen.height,
+                _minimapScreenSize, MapOverlayModel.MinimapMargin);
+        }
+
+        /// <summary>Скрывает/показывает миникарту, не выключая отрисовку полной карты.</summary>
+        public void SetHudHidden(bool hidden)
+        {
+            _hudHidden = hidden;
+        }
+
         /// <summary>Подпись клавиши закрытия для строки под картой (задаёт аудио/UI-хук).</summary>
         public string CloseKeyLabel { get; set; }
+
+        /// <summary>Открывает полную карту (ввод и курсор ведёт MapOverlayPanelUI).</summary>
+        public void OpenFullMap()
+        {
+            _fullOpen = true;
+        }
+
+        /// <summary>Закрывает полную карту.</summary>
+        public void CloseFullMap()
+        {
+            _fullOpen = false;
+        }
 
         /// <summary>Переключает полную карту. Ввод обрабатывает внешний слой (SceneAudioDirector/меню).</summary>
         public void ToggleFullMap()
         {
-            if (!IsReady) return;
             _fullOpen = !_fullOpen;
+        }
+
+        /// <summary>Кнопка «Инвентарь» на полной карте: карта закрывается, запрос уходит в UI-слой.</summary>
+        public event Action InventoryRequested;
+
+        /// <summary>Кнопка «Настройки Дао» на полной карте: карта закрывается, запрос уходит в UI-слой.</summary>
+        public event Action DaoSettingsRequested;
+
+        /// <summary>Запрос открытия инвентаря с полной карты.</summary>
+        public void RequestInventoryFromMap()
+        {
+            CloseFullMap();
+            InventoryRequested?.Invoke();
+        }
+
+        /// <summary>Запрос открытия «Настроек Дао» с полной карты.</summary>
+        public void RequestDaoSettingsFromMap()
+        {
+            CloseFullMap();
+            DaoSettingsRequested?.Invoke();
         }
         /// <summary>Готовность: без высот и конфига карту строить не из чего.</summary>
         public bool IsReady => _bootstrap != null && _worldConfig != null && _bootstrap.HeightField != null;
@@ -184,8 +236,7 @@ namespace DarkCrossroad.World
 
             if (_fullOpen)
             {
-                int side = Mathf.Min(Screen.width, Screen.height) - 48;
-                var rect = new Rect((Screen.width - side) * 0.5f, (Screen.height - side) * 0.5f, side, side);
+                Rect rect = MapOverlayModel.FullMapRect(Screen.width, Screen.height);
 
                 Color previous = GUI.color;
                 GUI.color = new Color(0f, 0f, 0f, 0.75f);
@@ -204,12 +255,16 @@ namespace DarkCrossroad.World
                 string closeKey = string.IsNullOrEmpty(CloseKeyLabel) ? _fullMapKey.ToString() : CloseKeyLabel;
                 GUI.Label(new Rect(rect.x, rect.y + rect.height + 6f, rect.width, 24f),
                     "Карта мира: " + _fullMapWorldSize.ToString("F0") + " м. " + closeKey + " — закрыть");
+
+                // Кнопки рисуются тем же IMGUI-слоем, что и карта, поэтому гарантированно
+                // видны и кликабельны поверх канваса (порядок IMGUI/Canvas не зависит от сцены).
+                DrawOverlayButtons(rect);
                 return;
             }
 
-            if (!_showMinimap) return;
+            if (!_showMinimap || _hudHidden) return;
 
-            var minimap = new Rect(Screen.width - _minimapScreenSize - 12f, 12f, _minimapScreenSize, _minimapScreenSize);
+            Rect minimap = MapOverlayModel.MinimapRect(Screen.width, _minimapScreenSize, MapOverlayModel.MinimapMargin);
             if (!_mini.Ready)
             {
                 DrawLoading(minimap, _mini);
@@ -220,6 +275,46 @@ namespace DarkCrossroad.World
             GUI.Box(minimap, GUIContent.none);
             DrawPlayerMarker(_mini, minimap, target);
         }
+        /// <summary>Кнопки «Инвентарь» / «Настройки Дао» / «Закрыть» рядом с полной картой.</summary>
+        private void DrawOverlayButtons(Rect mapRect)
+        {
+            MapOverlayButtonLayout[] layouts = MapOverlayModel.BuildFullMapButtons(Screen.width, Screen.height, mapRect);
+            if (overlayButtonStyle == null)
+            {
+                overlayButtonStyle = new GUIStyle(GUI.skin.button)
+                {
+                    fontSize = Mathf.Max(14, Mathf.RoundToInt(Screen.height * 0.022f)),
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                };
+                overlayButtonStyle.normal.textColor = new Color(0.93f, 0.88f, 0.78f, 1f);
+                overlayButtonStyle.hover.textColor = Color.white;
+                overlayButtonStyle.active.textColor = Color.white;
+            }
+
+            for (int i = 0; i < layouts.Length; i++)
+            {
+                if (GUI.Button(layouts[i].Rect, layouts[i].Label, overlayButtonStyle))
+                    HandleOverlayButton(layouts[i].Button);
+            }
+        }
+
+        private void HandleOverlayButton(MapOverlayButton button)
+        {
+            switch (button)
+            {
+                case MapOverlayButton.Inventory:
+                    RequestInventoryFromMap();
+                    break;
+                case MapOverlayButton.DaoSettings:
+                    RequestDaoSettingsFromMap();
+                    break;
+                case MapOverlayButton.Close:
+                    CloseFullMap();
+                    break;
+            }
+        }
+
         /// <summary>Заглушка вместо недорисованной карты: плита, подпись и полоса прогресса.</summary>
         private void DrawLoading(Rect rect, Layer layer)
         {
@@ -418,7 +513,7 @@ namespace DarkCrossroad.World
         }
 
         /// <summary>Слой, которым сейчас занят компонент: открытая полная карта важнее миникарты.</summary>
-        private Layer SelectLayer() => _fullOpen ? _full : _showMinimap ? _mini : null;
+        private Layer SelectLayer() => _fullOpen ? _full : _showMinimap && !_hudHidden ? _mini : null;
         /// <summary>Сторона области слоя в метрах.</summary>
         private float WorldSize(Layer layer) => ReferenceEquals(layer, _full) ? _fullMapWorldSize : _minimapWorldSize;
 

@@ -18,10 +18,13 @@ public class PlayerVitalsUI : MonoBehaviour
 
     private PlayerHealth health;
     private CultivationSystem cultivation;
+    private MeditationScreenUI meditationScreen;
 
     private Slider healthSlider;
     private TextMeshProUGUI healthLabel;
     private TextMeshProUGUI realmLabel;
+    private Image panelBackground;
+    private Button panelButton;
 
     /// <summary>Полоса Ци, созданная внутри панели.</summary>
     public QiBarUI QiBar { get; private set; }
@@ -38,8 +41,23 @@ public class PlayerVitalsUI : MonoBehaviour
         CultivationUIFactory.Place(root, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(40f, -40f), panelSize);
 
-        var background = CultivationUIFactory.CreatePanel("Background", root, panelColor);
-        CultivationUIFactory.Stretch(background.rectTransform);
+        panelBackground = CultivationUIFactory.CreatePanel("Background", root, panelColor);
+        CultivationUIFactory.Stretch(panelBackground.rectTransform);
+        panelBackground.raycastTarget = true;
+
+        // Клик по HP/панели открывает окно культивации (не запускает медитацию).
+        panelButton = panelBackground.gameObject.AddComponent<Button>();
+        panelButton.targetGraphic = panelBackground;
+        panelButton.transition = Selectable.Transition.ColorTint;
+        panelButton.navigation = new Navigation { mode = Navigation.Mode.None };
+        ColorBlock colors = panelButton.colors;
+        colors.normalColor = new Color(0.92f, 0.92f, 0.92f, 1f);
+        colors.highlightedColor = Color.white;
+        colors.pressedColor = new Color(0.78f, 0.78f, 0.78f, 1f);
+        colors.selectedColor = new Color(0.92f, 0.92f, 0.92f, 1f);
+        colors.fadeDuration = 0.1f;
+        panelButton.colors = colors;
+        panelButton.onClick.AddListener(OpenCultivationWindow);
 
         realmLabel = CultivationUIFactory.CreateText("Realm", root, string.Empty, 15f,
             CultivationUIFactory.TextMain);
@@ -69,6 +87,30 @@ public class PlayerVitalsUI : MonoBehaviour
         Subscribe();
         RefreshHealth();
         RefreshRealm();
+    }
+
+    /// <summary>Задаёт окно культивации, открываемое кликом по HP (вызывает CultivationUIRoot).</summary>
+    public void ConfigureMeditationScreen(MeditationScreenUI screen)
+    {
+        meditationScreen = screen;
+    }
+
+    /// <summary>Клик по виталам: открывает окно культивации, медитацию не запускает.</summary>
+    public void OpenCultivationWindow()
+    {
+        MeditationScreenUI screen = ResolveMeditationScreen();
+        if (screen == null) return;
+        screen.Open();
+    }
+
+    private MeditationScreenUI ResolveMeditationScreen()
+    {
+        if (meditationScreen != null) return meditationScreen;
+        if (CultivationUIRoot.Instance != null)
+            meditationScreen = CultivationUIRoot.Instance.MeditationScreen;
+        if (meditationScreen == null)
+            meditationScreen = FindFirstObjectByType<MeditationScreenUI>(FindObjectsInactive.Include);
+        return meditationScreen;
     }
 
     private void OnDestroy()

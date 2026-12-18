@@ -26,10 +26,13 @@ public class CultivationUIRoot : MonoBehaviour
     public MeditationUI MeditationOverlay { get; private set; }
     public BreakthroughUI BreakthroughPanel { get; private set; }
     public CultivationQuickBarUI QuickBar { get; private set; }
+    public DaoSettingsPanelUI DaoSettings { get; private set; }
 
     private MeditationController meditation;
     private CultivationCastController caster;
     private UiManager uiManager;
+    private DarkCrossroad.World.WorldMapOverlay worldMapOverlay;
+    private float nextWorldMapScan;
 
     /// <summary>Открыта ли любая модальная панель культивации/медитации (без полной карты).</summary>
     public bool HasAnyOpenPanel =>
@@ -38,12 +41,26 @@ public class CultivationUIRoot : MonoBehaviour
         (Alchemy != null && Alchemy.IsOpen) ||
         (Skills != null && Skills.IsOpen) ||
         (DaoTree != null && DaoTree.IsOpen) ||
+        (DaoSettings != null && DaoSettings.IsOpen) ||
         (MeditationScreen != null && MeditationScreen.IsOpen) ||
         (BreakthroughPanel != null && BreakthroughPanel.gameObject.activeSelf);
 
     public bool IsInputBlocked =>
         HasAnyOpenPanel ||
+        IsFullMapOpen() ||
+        (GameMenuController.Instance != null && GameMenuController.Instance.IsAnyPanelOpen) ||
         (RetentionService.Instance != null && RetentionService.Instance.IsPanelOpen);
+
+    private bool IsFullMapOpen()
+    {
+        if (worldMapOverlay == null && Time.unscaledTime >= nextWorldMapScan)
+        {
+            nextWorldMapScan = Time.unscaledTime + 1f;
+            worldMapOverlay = FindFirstObjectByType<DarkCrossroad.World.WorldMapOverlay>(FindObjectsInactive.Include);
+        }
+
+        return worldMapOverlay != null && worldMapOverlay.IsFullMapOpen;
+    }
 
     public static CultivationUIRoot Create(QiComponent qi, CultivationSystem cultivation, DaoSystem dao,
         MeditationController meditationController, BreakthroughSequence breakthrough, CultivationConfig config,
@@ -96,6 +113,7 @@ public class CultivationUIRoot : MonoBehaviour
         MeditationScreen = meditationScreenRect.gameObject.AddComponent<MeditationScreenUI>();
         MeditationScreen.Build(meditation, cultivation, dao, debuffController,
             config != null ? config.MeditationRisk : null, canvas.transform);
+        Vitals.ConfigureMeditationScreen(MeditationScreen);
 
         var daoBarRect = CultivationUIFactory.CreateRect("Dao Bar", canvas.transform);
         DaoBar = daoBarRect.gameObject.AddComponent<DaoHudBarUI>();
@@ -117,6 +135,10 @@ public class CultivationUIRoot : MonoBehaviour
         DaoTree = treeRect.gameObject.AddComponent<DaoTreeUI>();
         DaoTree.Build(dao, cultivation, canvas.transform);
         Skills.SetTree(DaoTree);
+
+        var daoSettingsRect = CultivationUIFactory.CreateRect("Dao Settings", canvas.transform);
+        DaoSettings = daoSettingsRect.gameObject.AddComponent<DaoSettingsPanelUI>();
+        DaoSettings.Build(Skills, DaoTree, Alchemy, canvas.transform);
 
         var techniqueRect = CultivationUIFactory.CreateRect("Technique List", transform);
         Techniques = techniqueRect.gameObject.AddComponent<TechniqueListUI>();
@@ -169,7 +191,8 @@ public class CultivationUIRoot : MonoBehaviour
         {
             // Tab закрывает только верхнюю панель: дочерние оверлеи не должны
             // оставаться открытыми, пока родитель закрыт и игра продолжается.
-            if (DaoTree != null && DaoTree.IsOpen) DaoTree.Close();
+            if (DaoSettings != null && DaoSettings.IsOpen) DaoSettings.Close();
+            else if (DaoTree != null && DaoTree.IsOpen) DaoTree.Close();
             else if (Skills != null && Skills.IsOpen) Skills.Close();
             else if (Techniques != null && Techniques.IsOpen) Techniques.Close();
             else CultivationPanel.Toggle();
