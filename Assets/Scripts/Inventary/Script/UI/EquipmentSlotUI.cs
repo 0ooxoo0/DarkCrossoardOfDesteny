@@ -36,7 +36,6 @@ public class EquipmentSlotUI : MonoBehaviour,
     [SerializeField] private WeaponData unarmedWeapon;
 
     private CanvasGroup canvasGroup;
-    private bool warnedNoUnarmed;
 
     /// <summary>Тип этого слота.</summary>
     public EquipmentSlotType SlotType => slotType;
@@ -49,7 +48,8 @@ public class EquipmentSlotUI : MonoBehaviour,
 
     private void Awake()
     {
-        if (inventory == null) inventory = FindFirstObjectByType<Inventory>();
+        if (inventory == null) inventory = FindFirstObjectByType<Inventory>(FindObjectsInactive.Include);
+        if (weaponManager == null) weaponManager = FindFirstObjectByType<WeaponManager>(FindObjectsInactive.Include);
         canvasGroup = GetComponent<CanvasGroup>();
         if (canvasGroup == null) canvasGroup = gameObject.AddComponent<CanvasGroup>();
     }
@@ -233,11 +233,8 @@ public class EquipmentSlotUI : MonoBehaviour,
             return;
         }
 
-        if (!warnedNoUnarmed)
-        {
-            warnedNoUnarmed = true;
-            Debug.LogWarning("[EquipmentSlotUI] Не назначен unarmedWeapon — руки останутся с прежним оружием.");
-        }
+        // unarmedWeapon не назначен в сцене — просим WeaponManager вернуть кулаки.
+        weaponManager.EquipUnarmed();
     }
 
     private void ApplyTheme()

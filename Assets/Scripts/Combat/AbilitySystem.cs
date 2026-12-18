@@ -1037,6 +1037,7 @@ public class AbilitySystem : MonoBehaviour
     private bool IsWeaponCompatible(AbilityData ability)
     {
         if (ability.requiredWeapon == WeaponType.Any) return true;
+        if (weaponManager == null) weaponManager = GetComponent<WeaponManager>();
         if (weaponManager == null || weaponManager.CurrentWeapon == null) return false;
         return weaponManager.CurrentWeapon.type == ability.requiredWeapon;
     }

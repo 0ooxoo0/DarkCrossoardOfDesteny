@@ -377,8 +377,10 @@ public class CultivationAbilityBridge : MonoBehaviour
                technique.DaoType == DaoType.Body;
     }
 
-    private static WeaponType ResolveRequiredWeapon(TechniqueData technique)
+    internal static WeaponType ResolveRequiredWeapon(TechniqueData technique)
     {
+        if (technique == null) return WeaponType.Any;
+
         // Дальние техники не требуют оружия школы: луч Меча бьёт и с кулаками.
         if (!IsMeleeTechnique(technique)) return WeaponType.Any;
 
@@ -389,6 +391,32 @@ public class CultivationAbilityBridge : MonoBehaviour
             case DaoType.Body: return WeaponType.Fists;
             default: return WeaponType.Any;
         }
+    }
+
+    /// <summary>Совместима ли техника с текущим оружием (Any подходит любому).</summary>
+    internal static bool IsTechniqueCompatibleWithWeapon(TechniqueData technique, WeaponType currentWeapon)
+    {
+        if (technique == null) return false;
+        WeaponType required = ResolveRequiredWeapon(technique);
+        return required == WeaponType.Any || required == currentWeapon;
+    }
+
+    /// <summary>
+    /// Выбирает стартовую технику для автоназначения: только активная и совместимая
+    /// с текущим оружием, иначе null (кулаки не должны получать sword_1).
+    /// </summary>
+    internal static TechniqueData SelectStarterTechnique(IReadOnlyList<TechniqueData> available,
+        WeaponType currentWeapon)
+    {
+        if (available == null) return null;
+
+        for (int i = 0; i < available.Count; i++)
+        {
+            TechniqueData technique = available[i];
+            if (technique == null || technique.Kind != TechniqueKind.Active) continue;
+            if (IsTechniqueCompatibleWithWeapon(technique, currentWeapon)) return technique;
+        }
+        return null;
     }
 
     private void Subscribe()

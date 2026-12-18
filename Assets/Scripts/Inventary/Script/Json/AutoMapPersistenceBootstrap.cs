@@ -102,6 +102,23 @@ public class AutoMapPersistenceBootstrap : MonoBehaviour
         save.Configure(inventory, weaponManager, items, false, weaponSlot, weapons);
         SaveSystem = save;
 
+        // Мост экипировки оружия подписывается до загрузки, чтобы надетый меч
+        // из сохранения сразу оказался в руках (EquipmentSlot.prefab без ссылки).
+        PlayerWeaponEquipBridge equipBridge = null;
+        WeaponData unarmed = null;
+        if (catalog != null)
+        {
+            ItemData fists = catalog.FindById("fists_item");
+            if (fists != null) unarmed = fists.weaponData;
+        }
+        if (weaponManager != null)
+        {
+            GameObject bridgeHost = weaponManager.gameObject;
+            equipBridge = bridgeHost.GetComponent<PlayerWeaponEquipBridge>();
+            if (equipBridge == null) equipBridge = bridgeHost.AddComponent<PlayerWeaponEquipBridge>();
+            equipBridge.Initialize(inventory, weaponManager, unarmed);
+        }
+
         bool loaded = save.LoadInventory();
         if (!loaded)
         {
@@ -109,6 +126,8 @@ public class AutoMapPersistenceBootstrap : MonoBehaviour
             Debug.Log("[Persistence] Новое сохранение: выдан стартовый набор (" + granted + " поз.).");
             save.SaveInventory();
         }
+
+        if (equipBridge != null) equipBridge.SyncFromEquipment();
     }
 
     private static List<WeaponData> CollectWeapons(IReadOnlyList<ItemData> items)

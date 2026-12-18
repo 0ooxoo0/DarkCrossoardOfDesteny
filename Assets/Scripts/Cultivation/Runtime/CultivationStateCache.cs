@@ -39,6 +39,9 @@ public class CultivationSnapshot
 
     // v4: очки Дао, потраченные на узлы дерева (уровень считается от остатка).
     public int[] daoSpentPoints = new int[5];
+
+    // v5: в сохранении есть явные слоты техник (даже пустые) — не перезаписывать автоназначением.
+    public bool hasTechniqueSlots;
 }
 
 /// <summary>
@@ -59,6 +62,9 @@ public static class CultivationStateCache
     private static bool prefsLoaded;
 
     public static bool HasState => snapshot != null && snapshot.hasState;
+
+    /// <summary>В загруженном/сохранённом снимке есть явные слоты техник 4–5.</summary>
+    public static bool HasSavedTechniqueSlots => snapshot != null && snapshot.hasTechniqueSlots;
 
     public static void Capture(CultivationSystem cultivation, DaoSystem dao, QiComponent qi,
         CultivationDebuffController debuffs = null, PlayerHealth health = null, AlchemySkill alchemy = null,
@@ -123,6 +129,7 @@ public static class CultivationStateCache
         {
             string[] ids = bridge.GetAssignedTechniqueIds();
             if (ids != null && ids.Length > 0) snapshot.techniqueSlotIds = ids;
+            snapshot.hasTechniqueSlots = true;
         }
     }
 

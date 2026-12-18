@@ -57,6 +57,7 @@ public class WeaponManager : MonoBehaviour
     private bool suppressHitbox;
     private float playerDamageMultiplier = 1f;
     private float? techniqueDamage;
+    private WeaponData fistsWeaponData;
 
     /// <summary>Сила текущей техники: переживает пересоздание модели оружия внутри каста.</summary>
     private float? TechniqueDamage => techniqueDamage;
@@ -106,7 +107,34 @@ public class WeaponManager : MonoBehaviour
             startingWeapon.useAnimationEvents = true;
         }
 
+        if (startingWeapon.type == WeaponType.Fists) fistsWeaponData = startingWeapon;
+
         if (currentWeapon == null) EquipWeapon(startingWeapon);
+    }
+
+    /// <summary>
+    /// Возвращает в руки оружие без предмета (кулаки). Используется при снятии
+    /// оружия из слота экипировки и мостом инвентаря.
+    /// </summary>
+    public void EquipUnarmed()
+    {
+        if (fistsWeaponData == null)
+        {
+            if (startingWeapon != null && startingWeapon.type == WeaponType.Fists)
+                fistsWeaponData = startingWeapon;
+            else if (currentWeapon != null && currentWeapon.type == WeaponType.Fists)
+                fistsWeaponData = currentWeapon;
+            else
+            {
+                fistsWeaponData = ScriptableObject.CreateInstance<WeaponData>();
+                fistsWeaponData.name = "Fists (Runtime)";
+                fistsWeaponData.type = WeaponType.Fists;
+                fistsWeaponData.damage = 12f;
+                fistsWeaponData.useAnimationEvents = true;
+            }
+        }
+
+        EquipWeapon(fistsWeaponData);
     }
 
     private void OnDestroy()
@@ -144,6 +172,7 @@ public class WeaponManager : MonoBehaviour
         if (abilitySystem != null) abilitySystem.CancelCurrentAbility();
 
         currentWeapon = weapon;
+        if (weapon.type == WeaponType.Fists) fistsWeaponData = weapon;
 
         // Один контроллер на оба оружия: Animator сам выбирает ветку атак.
         if (animator != null)

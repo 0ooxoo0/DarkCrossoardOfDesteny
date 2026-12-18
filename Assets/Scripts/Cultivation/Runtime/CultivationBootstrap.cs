@@ -184,13 +184,16 @@ public class CultivationBootstrap : MonoBehaviour
         HandleRealmBonuses(Cultivation.TotalQiBonus, Cultivation.TotalHpBonus, Cultivation.TotalRegenBonus);
 
         CultivationStateCache.LoadFromPrefs();
-        bool restored = CultivationStateCache.TryRestore(Cultivation, Dao, Qi, Debuffs, Health, AlchemySkill);
+
+        // Мост техник создаётся и инициализируется до TryRestore, иначе слоты 4–5
+        // не восстанавливаются из сохранения (RestoreAssignments получает null).
+        SetupTechniqueOutput();
+        bool restored = CultivationStateCache.TryRestore(
+            Cultivation, Dao, Qi, Debuffs, Health, AlchemySkill, Bridge);
         if (restored) Debug.Log("[Cultivation] Прогресс восстановлен.");
 
         WirePassives();
-
-        SetupTechniqueOutput();
-        RestoreTechniqueAssignments();
+        RestoreTechniqueAssignments(restored);
         WireInventory();
         Aura.Initialize(Dao, Cultivation);
         WireVfx();
@@ -230,13 +233,15 @@ public class CultivationBootstrap : MonoBehaviour
         WireAlchemy();
 
         CultivationStateCache.LoadFromPrefs();
-        if (Qi != null || Cultivation != null)
-            CultivationStateCache.TryRestore(Cultivation, Dao, Qi, Debuffs, Health, AlchemySkill);
-
-        WirePassives();
 
         SetupTechniqueOutput();
-        RestoreTechniqueAssignments();
+        bool restored = false;
+        if (Qi != null || Cultivation != null)
+            restored = CultivationStateCache.TryRestore(
+                Cultivation, Dao, Qi, Debuffs, Health, AlchemySkill, Bridge);
+
+        WirePassives();
+        RestoreTechniqueAssignments(restored);
         WireInventory();
         WireVfx();
         WireRespawn();
@@ -262,31 +267,44 @@ public class CultivationBootstrap : MonoBehaviour
         Caster.Initialize(Dao, Qi, Cultivation, Meditation, Config.EnableDemoCasting, Config.DemoDealsDamage);
     }
 
-    /// <summary>Первый запуск: одна активная техника сразу попадает в слот 4, чтобы нажать «4».</summary>
+    /// <summary>
+    /// Первый запуск: одна активная техника, совместимая с текущим оружием,
+    /// сразу попадает в слот 4 (с кулаками sword_1 не назначается).
+    /// </summary>
     private void AutoRegisterStarterTechnique()
     {
         if (Bridge == null || Dao == null) return;
         if (Bridge.RegisteredCount > 0) return;
 
-        TechniqueData starter = FindStarterTechnique();
+        TechniqueData starter = FindStarterTechnique(requireWeaponCompatibility: true);
         if (starter != null) Bridge.AssignTechnique(starter, 3);
     }
 
     /// <summary>
-    /// Слоты 4–5 восстанавливаются после Dao.RestoreState. Если сохранённых назначений нет
-    /// и мост пуст — выдаём стартовую технику (повторный вызов ничего не дублирует).
+    /// Слоты 4–5 восстанавливаются в TryRestore после Dao.RestoreState. Если сохранённых
+    /// назначений нет (старый сейв/новый игрок) и мост пуст — выдаём стартовую технику.
+    /// Явные сохранённые слоты (даже пустые) автоназначением не перезаписываются.
     /// </summary>
-    private void RestoreTechniqueAssignments()
+    private void RestoreTechniqueAssignments(bool restoredFromSave)
     {
         if (Bridge == null) return;
 
         Bridge.OnTechniqueRegistered -= HandleTechniqueRegisteredPersist;
         Bridge.OnTechniqueRegistered += HandleTechniqueRegisteredPersist;
 
-        if (Bridge.RegisteredCount > 0) return;
+        bool hasSavedSlots = restoredFromSave && CultivationStateCache.HasSavedTechniqueSlots;
+        if (!ShouldAutoAssignStarter(Bridge.RegisteredCount, restoredFromSave, hasSavedSlots)) return;
 
         AutoRegisterStarterTechnique();
         AutoAssignStarterTechnique();
+    }
+
+    /// <summary>Чистое правило автоназначения стартовой техники (покрыто тестами).</summary>
+    internal static bool ShouldAutoAssignStarter(int registeredCount, bool restoredFromSave, bool hasSavedSlots)
+    {
+        if (registeredCount > 0) return false;
+        if (restoredFromSave && hasSavedSlots) return false;
+        return true;
     }
 
     private void HandleTechniqueRegisteredPersist(TechniqueData technique) => Persist();
@@ -296,20 +314,35 @@ public class CultivationBootstrap : MonoBehaviour
         if (Caster == null || Dao == null) return;
         if (Caster.GetSlot(0) != null) return;
 
-        TechniqueData starter = FindStarterTechnique();
+        TechniqueData starter = FindStarterTechnique(requireWeaponCompatibility: false);
         if (starter != null) Caster.Assign(starter, 0);
     }
 
-    /// <summary>Первая доступная техника, которую действительно можно положить в слот (не пассив).</summary>
-    private TechniqueData FindStarterTechnique()
+    /// <summary>Первая активная доступная техника; для боевого моста — под текущее оружие.</summary>
+    private TechniqueData FindStarterTechnique(bool requireWeaponCompatibility)
     {
+        if (Dao == null) return null;
         var available = Dao.GetAvailableTechniques();
-        for (int i = 0; i < available.Count; i++)
+        if (!requireWeaponCompatibility)
         {
-            TechniqueData technique = available[i];
-            if (technique != null && technique.Kind == TechniqueKind.Active) return technique;
+            for (int i = 0; i < available.Count; i++)
+            {
+                TechniqueData technique = available[i];
+                if (technique != null && technique.Kind == TechniqueKind.Active) return technique;
+            }
+            return null;
         }
-        return null;
+
+        return CultivationAbilityBridge.SelectStarterTechnique(available, ResolveCurrentWeaponType());
+    }
+
+    private WeaponType ResolveCurrentWeaponType()
+    {
+        WeaponManager weaponManager = Player != null ? Player.GetComponent<WeaponManager>() : null;
+        if (weaponManager == null) weaponManager = FindFirstObjectByType<WeaponManager>(FindObjectsInactive.Include);
+        if (weaponManager != null && weaponManager.CurrentWeapon != null)
+            return weaponManager.CurrentWeapon.type;
+        return WeaponType.Fists;
     }
 
     private void HandleRealmBonuses(int qiBonus, int hpBonus, float regenBonus)
