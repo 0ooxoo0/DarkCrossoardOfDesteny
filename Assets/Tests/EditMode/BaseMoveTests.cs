@@ -262,6 +262,34 @@ public class BaseMoveTests
     }
 
     [Test]
+    public void StepProbe_IgnoresWalkableSlope()
+    {
+        MoveFloorFar();
+
+        GameObject ramp = GameObject.CreatePrimitive(PrimitiveType.Plane);
+        ramp.name = "ActivityRamp";
+        ramp.transform.position = Origin;
+        ramp.transform.rotation = Quaternion.Euler(0f, 0f, 30f);
+        ramp.transform.localScale = new Vector3(2f, 1f, 2f);
+        Physics.SyncTransforms();
+
+        Vector3 normal = ramp.transform.rotation * Vector3.up;
+        Vector3 resting = normal * (_mover.Radius + 0.02f) - Vector3.up * _mover.Radius;
+        PlaceFeet(Origin + resting);
+
+        _mover.FixedUpdateForTests(0.02f);
+        Assert.That(_mover.IsPhysicallyGrounded, Is.True, "На склоне должна находиться опора.");
+
+        _mover.Move(Vector3.right, 0.16f);
+        _mover.FixedUpdateForTests(0.02f);
+
+        Assert.That(float.IsNaN(_mover.StepTargetYForTests), Is.True,
+            "Плавный склон не должен запускать step-up: иначе тело подбрасывает каждый шаг и камера дрожит.");
+
+        Object.DestroyImmediate(ramp);
+    }
+
+    [Test]
     public void StepProbe_IgnoresWallTallerThanStep()
     {
         GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);

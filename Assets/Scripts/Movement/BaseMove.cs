@@ -717,13 +717,39 @@ namespace DarkCrossroad.Movement
             Vector3 origin = new Vector3(_rb.position.x, feetY + probeRadius + 0.04f, _rb.position.z);
             float castDistance = bodyRadius + probeRadius + 0.12f;
 
-            if (!Physics.SphereCast(origin, probeRadius, direction, out RaycastHit forwardHit,
-                    castDistance, groundMask, QueryTriggerInteraction.Ignore))
-                return;
+            // Ищем именно вертикальную грань уступа. На плавном склоне тот же
+            // SphereCast у щиколотки первым попадает в наклонную поверхность
+            // земли; если принять её за ступень, тело каждые 0.1 с подбрасывает
+            // вверх, и камера дрожит при ходьбе по склону.
+            int hitCount = Physics.SphereCastNonAlloc(origin, probeRadius, direction, _groundHits,
+                castDistance, groundMask, QueryTriggerInteraction.Ignore);
 
-            if (IsSelfCollider(forwardHit.collider) || IsCreatureCollider(forwardHit.collider) ||
-                IsIgnoredGroundCollider(forwardHit.collider))
-                return;
+            RaycastHit forwardHit = default;
+            bool hasFaceHit = false;
+            float nearestFaceDistance = float.MaxValue;
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                RaycastHit hit = _groundHits[i];
+                if (hit.collider == null) continue;
+                if (hit.distance <= 0.0001f) continue;
+                if (IsSelfCollider(hit.collider) || IsCreatureCollider(hit.collider) ||
+                    IsIgnoredGroundCollider(hit.collider))
+                    continue;
+
+                float faceSlope = Vector3.Angle(hit.normal, Vector3.up);
+                float faceLimit = IsActivityCollider(hit.collider) ? ActivitySlopeLimit : maxSlopeDegrees;
+                if (faceSlope <= faceLimit + 0.5f) continue; // плавный склон/земля, не ступень
+
+                if (hit.distance < nearestFaceDistance)
+                {
+                    nearestFaceDistance = hit.distance;
+                    forwardHit = hit;
+                    hasFaceHit = true;
+                }
+            }
+
+            if (!hasFaceHit) return;
 
             // Верхняя грань может быть чуть дальше точки контакта: луч из точки
             // над препятствием ищет именно горизонтальную площадку.
