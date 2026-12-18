@@ -64,7 +64,7 @@ public class TutorialTests
     [Test]
     public void Constructor_RejectsInvalidArguments()
     {
-        Assert.Throws<ArgumentException>(() => new TutorialProgress(null));
+        Assert.Throws<ArgumentNullException>(() => new TutorialProgress(null));
         Assert.Throws<ArgumentException>(() => new TutorialProgress(new TutorialStepDefinition[0]));
         Assert.Throws<ArgumentException>(() => new TutorialStepDefinition("", "T", "B", "O"));
         Assert.Throws<ArgumentException>(() => new TutorialStepDefinition("S", "", "B", "O"));

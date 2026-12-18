@@ -38,7 +38,7 @@ public class RoadCorridorIndexTests
         {
             new Vector3(0f, 0f, 0f),
             new Vector3(10f, 0f, 0f),
-            new Vector3(10f, 10f, 0f)
+            new Vector3(10f, 0f, 10f)
         };
 
         RoadCorridorIndex index = RoadCorridorIndex.BuildFromPoints(points, 2f);
