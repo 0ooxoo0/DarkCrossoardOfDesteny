@@ -68,6 +68,39 @@ public sealed class TutorialProgress
         Array.Clear(completed, 0, completed.Length);
     }
 
+    /// <summary>
+    /// Открывает обучение с сохранённого шага и восстанавливает отметки о выполнении.
+    /// Используется для продолжения после закрытия/перезапуска.
+    /// </summary>
+    public void OpenAt(int index, IReadOnlyList<bool> completedFlags = null)
+    {
+        IsOpen = true;
+        IsFinished = false;
+        Array.Clear(completed, 0, completed.Length);
+
+        if (steps.Length == 0)
+        {
+            CurrentIndex = 0;
+            return;
+        }
+
+        int clamped = index < 0 ? 0 : (index >= steps.Length ? steps.Length - 1 : index);
+        CurrentIndex = clamped;
+
+        if (completedFlags == null) return;
+        int count = Math.Min(completed.Length, completedFlags.Count);
+        for (int i = 0; i < count; i++)
+            completed[i] = completedFlags[i];
+    }
+
+    /// <summary>Копия отметок о выполнении шагов для сохранения.</summary>
+    public bool[] CopyCompleted()
+    {
+        var copy = new bool[completed.Length];
+        Array.Copy(completed, copy, completed.Length);
+        return copy;
+    }
+
     public void Close()
     {
         IsOpen = false;

@@ -1,3 +1,4 @@
+using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -39,8 +40,10 @@ public sealed class TutorialController : MonoBehaviour
 
     private bool uiBuilt;
     private bool savedStateCaptured;
+    private bool dismissed;
     private float savedTimeScale;
     private float autoAdvanceAt = -1f;
+    private Coroutine autoStartRoutine;
 
     public bool IsOpen => progress.IsOpen;
     public int CurrentStepIndex => progress.CurrentIndex;
@@ -57,6 +60,7 @@ public sealed class TutorialController : MonoBehaviour
         Instance = this;
         tracker = new TutorialActionTracker();
         tracker.SetPauseMenuRoot(pauseMenuRoot);
+        dismissed = TutorialPersistence.LoadState().dismissed;
     }
 
     private void OnDestroy()
@@ -65,11 +69,49 @@ public sealed class TutorialController : MonoBehaviour
 
         if (progress.IsOpen)
         {
+            SaveTutorialProgress(dismissed);
             RestoreGameplayState();
             if (rootObject != null) rootObject.SetActive(false);
         }
 
         if (Instance == this) Instance = null;
+    }
+
+    /// <summary>Планирует авто-запуск обучения после загрузки AutoMap (если игрок его ещё не закрывал).</summary>
+    public void ScheduleAutoStart(float delay = 0.75f)
+    {
+        if (progress.IsOpen || autoStartRoutine != null) return;
+        if (!isActiveAndEnabled) return;
+        autoStartRoutine = StartCoroutine(AutoStartRoutine(Mathf.Max(0f, delay)));
+    }
+
+    private IEnumerator AutoStartRoutine(float delay)
+    {
+        if (delay > 0f) yield return new WaitForSecondsRealtime(delay);
+        autoStartRoutine = null;
+
+        if (progress.IsOpen) yield break;
+
+        TutorialSaveState state = TutorialPersistence.LoadState();
+        dismissed = state.dismissed;
+        if (!TutorialPersistence.ShouldAutoStart(state)) yield break;
+
+        // Ждём появления игрока, но не дольше 5 секунд.
+        float deadline = Time.realtimeSinceStartup + 5f;
+        while (FindFirstObjectByType<PlayerController>() == null && Time.realtimeSinceStartup < deadline)
+            yield return null;
+
+        if (progress.IsOpen) yield break;
+        OpenTutorial();
+    }
+
+    private void SaveTutorialProgress(bool markDismissed)
+    {
+        if (markDismissed) dismissed = true;
+
+        TutorialSaveState state = TutorialPersistence.Capture(progress, dismissed);
+        if (state.dismissed) dismissed = true;
+        TutorialPersistence.SaveState(state);
     }
 
     public void BindPauseMenu(Transform pauseMenu)
@@ -78,7 +120,10 @@ public sealed class TutorialController : MonoBehaviour
         if (tracker != null) tracker.SetPauseMenuRoot(pauseMenu);
     }
 
-    /// <summary>Открывает обучение с первого шага. Вызывается кнопкой «Обучение» в меню паузы.</summary>
+    /// <summary>
+    /// Открывает обучение. Незавершённое продолжается с сохранённого шага,
+    /// завершённое — начинается заново по явному нажатию кнопки «Обучение».
+    /// </summary>
     public void OpenTutorial()
     {
         if (progress.IsOpen) return;
@@ -91,7 +136,9 @@ public sealed class TutorialController : MonoBehaviour
         ClosePauseMenu();
         if (Time.timeScale <= 0f) Time.timeScale = 1f;
 
-        progress.Open();
+        TutorialSaveState state = TutorialPersistence.LoadState();
+        dismissed = state.dismissed;
+        TutorialPersistence.RestoreProgress(progress, state);
         autoAdvanceAt = -1f;
         tracker.SetPauseMenuRoot(pauseMenuRoot);
         tracker.BeginStep(progress.CurrentStep.Requirement);
@@ -110,6 +157,7 @@ public sealed class TutorialController : MonoBehaviour
         }
 
         progress.Close();
+        SaveTutorialProgress(true);
         ClosePanelsForReturn();
         RestoreGameplayState();
         if (rootObject != null) rootObject.SetActive(false);
@@ -127,12 +175,14 @@ public sealed class TutorialController : MonoBehaviour
 
         if (next == null)
         {
+            SaveTutorialProgress(true);
             ClosePanelsForReturn();
             RestoreGameplayState();
             if (rootObject != null) rootObject.SetActive(false);
             return;
         }
 
+        SaveTutorialProgress(false);
         tracker.BeginStep(next.Requirement);
         HideTutorialCursorIfNoPanelOpen();
         RefreshUI();
@@ -144,6 +194,7 @@ public sealed class TutorialController : MonoBehaviour
         if (!progress.GoBack()) return;
 
         autoAdvanceAt = -1f;
+        SaveTutorialProgress(false);
         tracker.BeginStep(progress.CurrentStep.Requirement);
         HideTutorialCursorIfNoPanelOpen();
         RefreshUI();
@@ -179,6 +230,7 @@ public sealed class TutorialController : MonoBehaviour
             if (tracker.Tick(step.Requirement, Time.unscaledDeltaTime))
             {
                 progress.MarkCurrentComplete();
+                SaveTutorialProgress(false);
                 autoAdvanceAt = Time.unscaledTime +
                     (step.Requirement == TutorialRequirement.Meditate ? MeditationAutoAdvanceDelay : AutoAdvanceDelay);
                 RefreshUI();

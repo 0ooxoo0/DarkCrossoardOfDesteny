@@ -43,6 +43,10 @@ public static class TutorialBootstrap
         TutorialPauseMenuHook hook = pauseMenu.GetComponent<TutorialPauseMenuHook>();
         if (hook == null) hook = pauseMenu.gameObject.AddComponent<TutorialPauseMenuHook>();
         hook.Install(controller);
+
+        // Авто-старт только в игровой сцене AutoMap и только если обучение не закрыто игроком.
+        if (scene.name == "AutoMap")
+            controller.ScheduleAutoStart(0.75f);
     }
 
     private static Transform FindInScene(Scene scene, string objectName)
