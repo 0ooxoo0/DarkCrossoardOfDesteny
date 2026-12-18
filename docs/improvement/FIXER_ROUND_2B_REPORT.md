@@ -95,3 +95,20 @@
 - Ручная проверка в Unity: кнопка «Знамения» в паузе (позиция `(450,-220)` рядом с «Обучением» `(450,-150)` — при необходимости подправить в `RetentionPauseMenuHook`), пауза через `PauseCoordinator` и возврат `timeScale=1` после закрытия, HUD-чип под миникартой, вкладки «Сегодня»/«Лавка»/«Путь», покупка с сохранением инвентаря, B/Tab под открытой панелью, перезапуск с сохранёнными камнями/серией/оменом.
 - `RetentionService` стартует только в `AutoMap` (или при `WorldBootstrap.Active`) и ждёт `CultivationBootstrap`; если `RetentionConfig` отсутствует — используется встроенный фолбэк с предупреждением, предметы резолвятся из `ItemCatalog` по `itemId`.
 - Опциональные части R2-6 (ротация товаров, офлайн-сводка, тосты) и полная унификация легаси-пауз (`UiManager`/`InventoryPanelUI`/`TutorialController`, N-04) остаются на следующие раунды.
+
+---
+
+## Пост-фикс после Unity-прогона (18.12.2026)
+
+**Итог прогона оркестратора:** 443 EditMode-теста — **441 passed, 2 failed**; импорт новых ассетов (`RetentionConfig.asset`, `.meta`, UI) прошёл успешно. Оба падения — в новых тестах Раундов 2A/2B; production-код не менялся.
+
+1. **`AutoMapGatheringTests.Planner_SkipsWaterAndSteepSlopes` — `Expected: 14, But was: 16`.**
+   - **Причина:** ошибка устаревшего ожидания теста, не баг `WorldContentPlanner`. После Раунда 2A планировщик размещает 14 ресурсных узлов/манекенов (`4+2+3+2+3`) и дополнительно 2 станции через `AddStation` — `AlchemyStation` и `Altar` (`WorldContentPlanner.Plan`, строки 67–71), которые также проверяют воду, склон и `MinSeparation`. В тесте сумма ожидаемых считалась без станций, отсюда 14 вместо 16. Все 16 размещений действительно лежат в валидной четверти `x > 0, z > 0, y = 50`.
+   - **Исправление:** в `Assets/Tests/EditMode/AutoMapGatheringTests.cs` ожидание дополнено `+ 2` (печь и Алтарь), добавлена проверка `stations == 2` и сохранены все существующие проверки воды/склона/высоты для каждой точки. Тест не ослаблен, а усилен; `WorldContentPlanner` не правился.
+2. **`RetentionTests.AllFourTasks_GrantsSealBonusOnce` — `Expected: True, But was: False`.**
+   - **Причина:** ошибка тестовых данных во второй части теста, не логика `RetentionState`. Во втором блоке `state2` вызывал `RegisterAbilityCast()` один раз, тогда как задание `cast_8` требует 8 кастов; `AreAllTasksComplete()` возвращал `false`, поэтому `CanClaimSeal == false` и `TryClaimSeal()` корректно возвращал `false`. Первая часть теста уже проверяла, что `TryClaimAllReady()` выдаёт 50 камней (38 за задания + 12 за печать) и повторные `TryClaimSeal()`/`TryClaimAllReady()` ничего не добавляют.
+   - **Исправление:** в `Assets/Tests/EditMode/RetentionTests.cs` во втором блоке зарегистрированы 8 кастов, добавлена явная проверка `AreAllTasksComplete() == true` перед `TryClaimSeal()`; сохранены проверки начисления `+12`, итога `5 + 12` и отказа при повторном получении печати. Логика `TryClaimSeal`/`TryClaimAllReady` не менялась.
+
+**Проверка:** `dotnet build DarkCrossroad.Runtime.csproj` — 0 ошибок (1 существующее предупреждение `CS0414` `PlayerController.comboQueued`); `dotnet build DarkCrossroad.EditModeTests.csproj` — 0 ошибок, 0 предупреждений.
+
+**Коммит:** `d5e3db79 fix(tests): исправить ожидания тестов планировщика и печати дня` (в него также включён импортированный Unity `Assets/Scripts/Retention/UI.meta` — метаданные нашей папки UI). Чужие незакоммиченные файлы не затрагивались. Повторный прогон EditMode-тестов в Unity и ручная проверка UI — за оркестратором.

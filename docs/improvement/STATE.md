@@ -11,16 +11,19 @@
 - [x] Раунд 1: прогон EditMode-тестов в Unity (оркестратор) — **400/400 passed, 0 failed**.
 - [x] Раунд 2: повторное ревью Критика → `CRITIC_ROUND_2.md`.
 - [x] Раунд 2A: бриф → `FIX_BRIEF_ROUND_2A.md`; Исправлятель → `FIXER_ROUND_2A_REPORT.md` (R2-1, R2-2, R2-3 — Done).
-- [ ] Раунд 2A: прогон EditMode-тестов в Unity (оркестратор) — новые `AutoMapGatheringTests`, `AutoMapStationsTests`, обновлённые тесты.
+- [x] Раунд 2A: прогон EditMode-тестов в Unity (оркестратор) — в общем прогоне 2A/2B **443 теста: 441 passed, 2 failed** (оба в новых тестах 2A/2B), импорт новых ассетов прошёл.
 - [x] Раунд 2B: бриф → `FIX_BRIEF_ROUND_2B.md`; Исправлятель → `FIXER_ROUND_2B_REPORT.md` (R2-4 Done, R2-5 Done, R2-6 Done в объёме недельных целей/вкладки «Путь»/редкого товара; ротация/офлайн-сводка/тост не делались).
-- [ ] Раунд 2B: прогон EditMode-тестов в Unity (оркестратор) — `RetentionTests`, `RetentionAssetTests`, `RetentionUiTests` + существующие; ручная проверка UI.
-- [ ] Финальная проверка и итог пользователю.
+- [x] Раунд 2B: пост-фикс после Unity-прогона — исправлены оба падения (`AutoMapGatheringTests.Planner_SkipsWaterAndSteepSlopes`: ожидание 14 → 14+2 станции=16 с проверкой станций; `RetentionTests.AllFourTasks_GrantsSealBonusOnce`: во втором блоке теста 8 кастов вместо 1 для `cast_8` и явная проверка `AreAllTasksComplete`); production-код не менялся, тесты не ослаблены; `dotnet build` Runtime + EditModeTests — 0 ошибок; коммит `d5e3db79`; раздел «Пост-фикс после Unity-прогона» добавлен в отчёт.
+- [ ] Повторный прогон EditMode-тестов в Unity (оркестратор) — ожидается 443/443 passed.
+- [ ] Ручная проверка UI и финальная проверка/итог пользователю.
 
 ## Коммиты Раунда 2B
 - `dfd73d32 feat(retention): добавить ядро удержания «Знамение Небес»`
 - `cd358d6c feat(retention): добавить панель и HUD «Знамение Небес»`
 - `eb4fcc4a feat(retention): добавить недельные «Испытания Луны» и вкладку «Путь»`
-- `docs(improvement): отчёт Исправлятеля Раунда 2B и обновление STATE`
+- `639fc68e docs(improvement): отчёт Исправлятеля Раунда 2B и обновление STATE`
+- `d5e3db79 fix(tests): исправить ожидания тестов планировщика и печати дня`
+- `docs(improvement): пост-фикс Раунда 2B после Unity-прогона и обновление STATE`
 
 ## Коммиты Раунда 2A
 - `7a4e30d9 fix(world): снять софтлок прорыва, автоэкипировать стартовый меч и укрепить сохранение`
@@ -31,8 +34,9 @@
 ## Проверка сборки (dotnet)
 - Финальная 2B: `ThirdParty`, `World`, `Runtime`, `EditModeTests` — 0 ошибок.
   - `Runtime`: 1 существующее предупреждение `CS0414` (`PlayerController.comboQueued`).
-- Новые файлы Retention и тесты добавлены в локальные `.csproj`; Unity-тесты после 2A/2B ещё не запускались (запустит оркестратор).
-- **Посторонние параллельные изменения:** в рабочем дереве остаются незакоммиченные файлы другого процесса (Books/книги: `Assets/Scripts/Books/*`, `Assets/Books/*`, `BookSystemTests.cs`, правки `ItemData.cs`, `ItemTypeInfo.cs`, `InventorySetup.cs`, `Altar.cs`, `PlayerInteraction.cs`, `LootPointerController.cs`, камер, `PersistenceTests.cs`, `TutorialContent.cs`, `slnx`, TMP-шрифта). Не коммитить/не править их; наши коммиты содержат только файлы Раунда 2B/2A. Финальная сборка 4 проектов с ними прошла (0 ошибок).
+- Пост-фикс после Unity-прогона: `dotnet build` `Runtime` (0 ошибок, 1 старое предупреждение `CS0414`) и `EditModeTests` (0 ошибок, 0 предупреждений) — успешно.
+- Новые файлы Retention и тесты добавлены в локальные `.csproj`; Unity EditMode-прогон 2A/2B: **443 теста, 441 passed, 2 failed** (оба падения исправлены пост-фиксом, production-код не менялся); повторный прогон — за оркестратором.
+- **Посторонние параллельные изменения:** в рабочем дереве остаются незакоммиченные файлы другого процесса (Books/книги: `Assets/Scripts/Books/*`, `Assets/Books/*`, `BookSystemTests.cs`, правки `ItemData.cs`, `ItemTypeInfo.cs`, `InventorySetup.cs`, `Altar.cs`, `PlayerInteraction.cs`, `LootPointerController.cs`, камер, `PersistenceTests.cs`, `TutorialContent.cs`, `slnx`, TMP-шрифта). Не коммитить/не править их; наши коммиты содержат только файлы Раунда 2B/2A (и импортированный `Assets/Scripts/Retention/UI.meta`). Сборка 4 проектов с ними прошла (0 ошибок).
 
 ## Заметки
 - Основная сцена: `Assets/Scenes/AutoMap.unity`; сцена/префабы не редактировались.
@@ -40,3 +44,4 @@
 - 2A: штраф материалов при провале прорыва по умолчанию выключен; стартовый `sword_item` автоэкипируется; `ItemCatalog` 51/51; `AutoMapPersistenceBootstrap` не трогает сохранение при пустом каталоге; `Capture` не помечает пустой мост; `AutoMapWorldContentBootstrap` создаёт узлы/манекены/станции; таблицы лута покрывают все материалы реалмов и рецептов; тексты туториала обновлены.
 - 2B: `Assets/Scripts/Retention/*` + `UI/*` — `RetentionState` (дни/серия/4 омена/4 задания/печать/магазин 12 товаров/перековка/недельные цели), `RetentionStore` (JSON `.tmp/.bak`), `RetentionService` (AutoMap, order -70, хуки событий/медитации/30с смены даты, внешние множители `MeditationController` и `AlchemyService`), `RetentionConfig.asset` в `Resources/Retention`; UI: `RetentionPanelUI` (вкладки «Сегодня»/«Лавка»/«Путь», PauseCoordinator + GameMenuController), `RetentionHudChipUI` (top-right под миникартой), `RetentionPauseMenuHook` (кнопка «Знамения»), `RetentionPanelModel`. `CultivationUIRoot.IsInputBlocked`/`Update` и `CultivationUI.Open` блокируются при открытой панели удержания.
 - Недельные опциональные части R2-6 (ротация дневных товаров, офлайн-сводка, тосты) и полная унификация легаси-пауз (N-04) — на следующие раунды.
+- 2B пост-фикс: оба падения Unity-прогона — дефекты тестовых ожиданий/данных, не production-кода. `WorldContentPlanner` уже включает печь и Алтарь (`AddStation`): 14 узлов/манекенов + 2 станции = 16, все соблюдают воду/склон/зазор; `RetentionState.TryClaimSeal` корректен — в тесте не хватало 8 кастов для задания `cast_8` во втором блоке.
