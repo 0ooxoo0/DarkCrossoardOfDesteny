@@ -11,6 +11,8 @@ public class PlayerCombatControllerTests
     private const string ControllerPath = "Assets/Animations/Combat/PlayerCombat.controller";
     private const string FantacodeRoot = "Assets/Unity Technologies/Fantacode Studios/";
     private const string RollRoot = "Assets/Unity Technologies/Sword_sheath_AnimSet/Animation/Humanoid/";
+    // Слои CastAim/Cast (CastingLoop/SpellCast) из локального Humanoid-пака проекта.
+    private const string CastPackRoot = "Assets/Assets/HumanLowPoly/Art/Animations/Animations_Starter_Pack/";
 
     [Test]
     public void PlayerCombat_HasJumpLayerWithThreePhases()
@@ -51,7 +53,8 @@ public class PlayerCombatControllerTests
         {
             if (!path.EndsWith(".anim") && !path.EndsWith(".fbx")) continue;
 
-            bool approved = path.StartsWith(FantacodeRoot) || path.StartsWith(RollRoot);
+            bool approved = path.StartsWith(FantacodeRoot) || path.StartsWith(RollRoot) ||
+                            path.StartsWith(CastPackRoot);
             Assert.IsTrue(approved, "Клип из неразрешённого пака подключён к PlayerCombat.controller: " + path);
         }
     }

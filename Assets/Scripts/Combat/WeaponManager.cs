@@ -175,6 +175,7 @@ public class WeaponManager : MonoBehaviour
             castRestoreRoutine = null;
         }
 
+        RestoreWeaponController();
         DestroyCastOverride();
         if (abilitySystem != null) abilitySystem.CancelCurrentAbility();
 
@@ -294,17 +295,18 @@ public class WeaponManager : MonoBehaviour
             castRestoreRoutine = null;
         }
 
-        DestroyCastOverride();
+        // Один кэшированный override на все касты: не создаём новый контроллер каждый раз.
+        if (baseController == null) baseController = animator.runtimeAnimatorController;
+        if (baseController == null) return false;
+        if (castOverrideInstance == null)
+            castOverrideInstance = new AnimatorOverrideController(baseController);
 
-        AnimatorOverrideController castOverride = new AnimatorOverrideController(baseController);
-        castOverride[baseAttackClip] = clip;
-        castOverrideInstance = castOverride;
-        animator.runtimeAnimatorController = castOverride;
+        castOverrideInstance[baseAttackClip] = clip;
+        animator.runtimeAnimatorController = castOverrideInstance;
 
         if (!playerController.PlayAttackAnimation())
         {
             RestoreWeaponController();
-            DestroyCastOverride();
             return false;
         }
 
@@ -325,7 +327,6 @@ public class WeaponManager : MonoBehaviour
             playerController.ResumeMovement();
         }
 
-        DestroyCastOverride();
         castRestoreRoutine = null;
     }
 

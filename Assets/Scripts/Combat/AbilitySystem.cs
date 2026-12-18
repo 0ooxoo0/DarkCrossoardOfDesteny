@@ -75,6 +75,7 @@ public class AbilitySystem : MonoBehaviour
     private Coroutine auraQiRegen;
     private SpellHandAnchor handAnchor;
     private SpellHandVfx handVfx;
+    private SpellCastAnimator castAnimator;
 
     // Окно генерации Ци от Impact: подписываемся на CombatEvents, пока зона урона жива.
     private Transform impactQiOwner;
@@ -124,6 +125,9 @@ public class AbilitySystem : MonoBehaviour
 
         if (handVfx == null) handVfx = GetComponent<SpellHandVfx>();
         if (handVfx == null) handVfx = gameObject.AddComponent<SpellHandVfx>();
+
+        if (castAnimator == null) castAnimator = GetComponent<SpellCastAnimator>();
+        if (castAnimator == null) castAnimator = gameObject.AddComponent<SpellCastAnimator>();
     }
 
     private void Update()
@@ -552,9 +556,21 @@ public class AbilitySystem : MonoBehaviour
         CombatAudio audio = ResolveCombatAudio();
         if (audio != null) audio.PlayCast();
 
+        EnsureSpellSystems();
+
         bool started = true;
-        if (ability.castAnimation != null && weaponManager != null)
+        bool castViaLayer = false;
+        if (castAnimator != null && castAnimator.CanPlay(ability.castAnimation))
+        {
+            // Штатный путь: один закэшированный SpellCast-слой поверх PlayerCombat.controller.
+            castAnimator.PlayCast(ability.castAnimation);
+            castViaLayer = true;
+        }
+        else if (ability.castAnimation != null && weaponManager != null)
+        {
+            // Фолбэк для способностей с собственным клипом каста вне слоя SpellCast.
             started = weaponManager.PlayCastAnimation(ability.castAnimation);
+        }
 
         if (!started)
         {
@@ -565,7 +581,6 @@ public class AbilitySystem : MonoBehaviour
             yield break;
         }
 
-        EnsureSpellSystems();
         if (handVfx != null) handVfx.NotifyCast();
 
         yield return new WaitForSeconds(Mathf.Max(0f, ability.vfxDelay));
@@ -586,15 +601,24 @@ public class AbilitySystem : MonoBehaviour
                 auraQiRegen = StartCoroutine(AuraQiRegen(ability));
         }
 
-        // Ждём окончания каста, чтобы Animator не остался в Attack.
-        float timeout = ability.castAnimation != null
-            ? ability.castAnimation.length / 1.25f + 1f
-            : 0.5f;
-
-        while (playerController != null && playerController.IsAttacking && timeout > 0f)
+        if (castViaLayer)
         {
-            timeout -= Time.deltaTime;
-            yield return null;
+            // Слой Cast доигрывает верхней частью тела; движение возвращаем почти сразу,
+            // чтобы каст не ощущался долгим станом (как было с override-атакой).
+            yield return new WaitForSeconds(0.12f);
+        }
+        else
+        {
+            // Фолбэк-путь: ждём окончания атаки, чтобы Animator не остался в Attack.
+            float timeout = ability.castAnimation != null
+                ? ability.castAnimation.length / 1.25f + 1f
+                : 0.5f;
+
+            while (playerController != null && playerController.IsAttacking && timeout > 0f)
+            {
+                timeout -= Time.deltaTime;
+                yield return null;
+            }
         }
 
         if (weaponManager != null) weaponManager.SuppressHitbox = false;

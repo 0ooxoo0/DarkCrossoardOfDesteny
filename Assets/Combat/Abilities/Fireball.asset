@@ -20,7 +20,7 @@ MonoBehaviour:
   cooldown: 3
   cooldownPowerScale: 0.15
   vfxPrefab: {fileID: 7493796544200936264, guid: c8aba1873c0357f438edd51a32429b68, type: 3}
-  castAnimation: {fileID: 74, guid: afb2e0e8e5b867f49ad94f4e813c3570, type: 3}
+  castAnimation: {fileID: -6453055994092711997, guid: afb2e0e8e5b867f49ad94f4e813c3570, type: 3}
   requiredWeapon: 0
   useRequiredDao: 0
   requiredDaoType: 3

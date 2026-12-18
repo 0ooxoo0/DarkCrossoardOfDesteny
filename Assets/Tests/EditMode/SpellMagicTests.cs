@@ -220,6 +220,149 @@ public class SpellMagicTests
         Assert.That(AssetDatabase.GetAssetPath(handFire), Is.EqualTo("Assets/Magic/Fire/Blue Fire.prefab"));
     }
 
+    [Test]
+    public void SpellAbilities_CastAnimationPointsToValidSpellCastClip()
+    {
+        string[] names = { "Fireball", "MagicBurst", "PoisonCloud", "FireTornado" };
+        for (int i = 0; i < names.Length; i++)
+        {
+            AbilityData ability = AssetDatabase.LoadAssetAtPath<AbilityData>(
+                "Assets/Combat/Abilities/" + names[i] + ".asset");
+            Assert.That(ability, Is.Not.Null, "Не найден ассет " + names[i]);
+            Assert.That(ability.castAnimation, Is.Not.Null,
+                names[i] + ": castAnimation обязан ссылаться на реальный клип SpellCast.");
+            Assert.That(ability.castAnimation.name, Is.EqualTo("SpellCast"),
+                names[i] + ": castAnimation должен быть клипом SpellCast.");
+            string clipPath = AssetDatabase.GetAssetPath(ability.castAnimation);
+            Assert.That(clipPath, Does.EndWith("SpellCast.fbx"),
+                names[i] + ": клип каста должен браться из SpellCast.fbx.");
+        }
+
+        foreach (string guid in AssetDatabase.FindAssets("t:AbilityData", new[] { "Assets/Combat/Abilities" }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            AbilityData ability = AssetDatabase.LoadAssetAtPath<AbilityData>(path);
+            if (ability == null || ability.castAnimation == null) continue;
+            Assert.That(ability.castAnimation.length, Is.GreaterThan(0f),
+                path + ": битая ссылка castAnimation (клип без длины).");
+            Assert.That(ability.castAnimation.name, Is.Not.Empty);
+        }
+    }
+
+    [Test]
+    public void PlayerCombatController_HasCastLayersWithLocalHumanoidClips()
+    {
+        UnityEditor.Animations.AnimatorController controller =
+            AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>(
+                "Assets/Animations/Combat/PlayerCombat.controller");
+        Assert.That(controller, Is.Not.Null);
+
+        int castAim = FindLayer(controller, SpellCastAnimator.CastAimLayerName);
+        int cast = FindLayer(controller, SpellCastAnimator.CastLayerName);
+        Assert.That(castAim, Is.GreaterThanOrEqualTo(0), "В PlayerCombat.controller нет слоя CastAim.");
+        Assert.That(cast, Is.GreaterThanOrEqualTo(0), "В PlayerCombat.controller нет слоя Cast.");
+        Assert.That(controller.layers[castAim].defaultWeight, Is.EqualTo(0f).Within(0.0001f),
+            "Слой CastAim должен стартовать с весом 0.");
+        Assert.That(controller.layers[cast].defaultWeight, Is.EqualTo(0f).Within(0.0001f),
+            "Слой Cast должен стартовать с весом 0.");
+        Assert.That(controller.layers[castAim].avatarMask, Is.Not.Null,
+            "У слоя CastAim обязана быть маска верхней части тела.");
+        Assert.That(controller.layers[cast].avatarMask, Is.Not.Null,
+            "У слоя Cast обязана быть маска верхней части тела.");
+
+        var aimState = controller.layers[castAim].stateMachine.defaultState;
+        var castState = controller.layers[cast].stateMachine.defaultState;
+        Assert.That(aimState, Is.Not.Null);
+        Assert.That(castState, Is.Not.Null);
+        Assert.That(aimState.motion, Is.Not.Null, "Состояние CastingLoop без клипа.");
+        Assert.That(castState.motion, Is.Not.Null, "Состояние SpellCast без клипа.");
+        Assert.That(aimState.motion.name, Is.EqualTo("CastingLoop"));
+        Assert.That(castState.motion.name, Is.EqualTo("SpellCast"));
+        Assert.That(AssetDatabase.GetAssetPath(aimState.motion), Does.EndWith("CastingLoop.fbx"));
+        Assert.That(AssetDatabase.GetAssetPath(castState.motion), Does.EndWith("SpellCast.fbx"));
+    }
+
+    [Test]
+    public void SpellCastAnimator_StepsWeightsAndReusesController()
+    {
+        Assert.That(SpellCastAnimator.StepWeight(0f, 1f, 8f, 0.05f), Is.EqualTo(0.4f).Within(0.001f));
+        Assert.That(SpellCastAnimator.StepWeight(0.95f, 1f, 8f, 0.05f), Is.EqualTo(1f).Within(0.001f));
+        Assert.That(SpellCastAnimator.StepWeight(0.3f, 1f, 8f, 0.05f), Is.EqualTo(0.7f).Within(0.001f));
+
+        RuntimeAnimatorController controller = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(
+            "Assets/Animations/Combat/PlayerCombat.controller");
+        AbilityData fireball = AssetDatabase.LoadAssetAtPath<AbilityData>("Assets/Combat/Abilities/Fireball.asset");
+        Assert.That(controller, Is.Not.Null);
+        Assert.That(fireball, Is.Not.Null);
+        AnimationClip spellCast = fireball.castAnimation;
+        Assert.That(spellCast, Is.Not.Null, "Клип SpellCast не импортирован.");
+
+        var host = Track(new GameObject("SpellCastAnimatorProbe"));
+        Animator animator = host.AddComponent<Animator>();
+        animator.runtimeAnimatorController = controller;
+        SpellCastAnimator castAnimator = host.AddComponent<SpellCastAnimator>();
+
+        castAnimator.EnsureInitialized();
+        Assert.That(castAnimator.HasCastLayers, Is.True,
+            "SpellCastAnimator обязан найти слои CastAim/Cast в PlayerCombat.controller.");
+        Assert.That(castAnimator.CastAimLayerIndex, Is.GreaterThanOrEqualTo(0));
+        Assert.That(castAnimator.CastLayerIndex, Is.GreaterThanOrEqualTo(castAnimator.CastAimLayerIndex));
+        Assert.That(animator.runtimeAnimatorController, Is.SameAs(controller),
+            "SpellCastAnimator не должен подменять runtimeAnimatorController.");
+
+        castAnimator.TickForTests(0.05f, true, false);
+        Assert.That(castAnimator.AimWeight, Is.EqualTo(0.4f).Within(0.001f),
+            "Вес CastAim растёт плавно (8/с) при прицеле.");
+        for (int i = 0; i < 20; i++) castAnimator.TickForTests(0.05f, true, false);
+        Assert.That(castAnimator.AimWeight, Is.EqualTo(1f).Within(0.001f));
+
+        for (int i = 0; i < 20; i++) castAnimator.TickForTests(0.05f, false, false);
+        Assert.That(castAnimator.AimWeight, Is.EqualTo(0f).Within(0.001f),
+            "После выхода из прицела вес CastAim плавно возвращается к 0.");
+
+        Assert.That(castAnimator.CanPlay(spellCast), Is.True);
+        Assert.That(castAnimator.PlayCast(spellCast), Is.True);
+        Assert.That(castAnimator.IsCastPlaying, Is.True);
+        Assert.That(castAnimator.CastWeight, Is.EqualTo(1f).Within(0.001f));
+        Assert.That(animator.runtimeAnimatorController, Is.SameAs(controller),
+            "Каст не создаёт новый контроллер и не заменяет базовый.");
+
+        castAnimator.TickForTests(0.05f, false, true);
+        Assert.That(castAnimator.CastWeight, Is.LessThan(1f),
+            "В блокировке (пауза/смерть) вес каста спадает.");
+
+        castAnimator.PlayCast(null);
+        for (int i = 0; i < 200; i++) castAnimator.TickForTests(0.05f, false, false);
+        Assert.That(castAnimator.IsCastPlaying, Is.False, "Одноразовый каст обязан завершаться.");
+        Assert.That(castAnimator.CastWeight, Is.EqualTo(0f).Within(0.001f));
+        Assert.That(animator.runtimeAnimatorController, Is.SameAs(controller),
+            "После каста контроллер остаётся прежним (без override-утечек).");
+    }
+
+    [Test]
+    public void SpellCastAnimator_WithoutCastLayers_GracefullyFallsBack()
+    {
+        var host = Track(new GameObject("SpellCastAnimatorNoLayers"));
+        host.AddComponent<Animator>();
+        SpellCastAnimator castAnimator = host.AddComponent<SpellCastAnimator>();
+
+        castAnimator.EnsureInitialized();
+        Assert.That(castAnimator.HasCastLayers, Is.False);
+        Assert.That(castAnimator.PlayCast(null), Is.False);
+        Assert.That(castAnimator.CanPlay(null), Is.False);
+        Assert.DoesNotThrow(() => castAnimator.TickForTests(0.1f, true, false));
+    }
+
+    private static int FindLayer(UnityEditor.Animations.AnimatorController controller, string name)
+    {
+        for (int i = 0; i < controller.layers.Length; i++)
+        {
+            if (controller.layers[i].name == name) return i;
+        }
+
+        return -1;
+    }
+
     private static Transform FindDeep(Transform root, string name)
     {
         Transform[] all = root.GetComponentsInChildren<Transform>(true);
