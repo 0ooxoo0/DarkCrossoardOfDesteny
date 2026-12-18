@@ -16,6 +16,7 @@ public class RetentionService : MonoBehaviour
     private const float BootstrapWaitSeconds = 5f;
     private const float DateCheckInterval = 30f;
     private const float SaveThrottleSeconds = 1f;
+    private const float ReferenceRetryInterval = 2f;
 
     private static bool booted;
 
@@ -47,6 +48,7 @@ public class RetentionService : MonoBehaviour
     private int lastExperienceQi;
     private float nextDateCheck;
     private float nextSaveTime;
+    private float nextReferenceRetryTime;
     private float meditationAccumulator;
     private bool dirty;
 
@@ -119,6 +121,7 @@ public class RetentionService : MonoBehaviour
         initialized = true;
         nextDateCheck = Time.unscaledTime + DateCheckInterval;
         nextSaveTime = Time.unscaledTime;
+        nextReferenceRetryTime = Time.unscaledTime + ReferenceRetryInterval;
         Debug.Log("[Retention] Знамение дня: " + State.Omen.Name + ", камни: " + State.Stones +
                   ", серия: " + State.Streak + ".");
         BuildUi();
@@ -191,8 +194,10 @@ public class RetentionService : MonoBehaviour
     {
         if (!initialized) return;
 
-        if (!subscribedAlchemy || !subscribedAbility)
+        if ((!subscribedCultivation || !subscribedAlchemy || !subscribedAbility) &&
+            Time.unscaledTime >= nextReferenceRetryTime)
         {
+            nextReferenceRetryTime = Time.unscaledTime + ReferenceRetryInterval;
             EnsureReferences();
             Subscribe();
             if (alchemy != null) ApplyOmenMultipliers();

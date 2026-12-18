@@ -134,7 +134,7 @@ public sealed class TutorialController : MonoBehaviour
         savedStateCaptured = true;
 
         ClosePauseMenu();
-        if (Time.timeScale <= 0f) Time.timeScale = 1f;
+        if (Time.timeScale <= 0f && PauseCoordinator.CanResumeGameplay()) Time.timeScale = 1f;
 
         TutorialSaveState state = TutorialPersistence.LoadState();
         dismissed = state.dismissed;
@@ -291,7 +291,8 @@ public sealed class TutorialController : MonoBehaviour
                 break;
         }
 
-        if (Time.timeScale <= 0f && !IsUiBlockingPause()) Time.timeScale = 1f;
+        if (Time.timeScale <= 0f && !IsUiBlockingPause() && PauseCoordinator.CanResumeGameplay())
+            Time.timeScale = 1f;
         HideTutorialCursorIfNoPanelOpen();
     }
 
@@ -303,7 +304,8 @@ public sealed class TutorialController : MonoBehaviour
         if (pauseMenuRoot != null && pauseMenuRoot.gameObject.activeSelf)
             pauseMenuRoot.gameObject.SetActive(false);
 
-        if (Time.timeScale <= 0f) Time.timeScale = 1f;
+        // Уважаем другого владельца паузы (например, открытую панель «Знамения»).
+        if (Time.timeScale <= 0f && PauseCoordinator.CanResumeGameplay()) Time.timeScale = 1f;
     }
 
     private void CloseInventoryPanel()
@@ -356,7 +358,8 @@ public sealed class TutorialController : MonoBehaviour
     {
         if (!savedStateCaptured) return;
 
-        Time.timeScale = savedTimeScale > 0f ? savedTimeScale : 1f;
+        if (PauseCoordinator.CanResumeGameplay())
+            Time.timeScale = savedTimeScale > 0f ? savedTimeScale : 1f;
         savedStateCaptured = false;
 
         // После обучения возвращаем игровой курсор: он скрыт и захвачен,

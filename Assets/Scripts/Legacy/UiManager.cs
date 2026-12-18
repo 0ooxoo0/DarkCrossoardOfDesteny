@@ -79,7 +79,8 @@ public class UiManager : MonoBehaviour
         HideSubpanels();
         if (uiPanel != null) uiPanel.SetActive(false);
 
-        Time.timeScale = 1f;
+        // Не перебиваем паузу, если её держит PauseCoordinator/панель «Знамения».
+        if (Time.timeScale <= 0f && PauseCoordinator.CanResumeGameplay()) Time.timeScale = 1f;
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
 

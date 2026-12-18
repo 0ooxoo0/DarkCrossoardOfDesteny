@@ -125,6 +125,35 @@ public class UiPauseStackTests
     }
 
     [Test]
+    public void RetentionPanel_Close_ReleasesOnce_AndKeepsPauseForOtherOwner()
+    {
+        Time.timeScale = 1f;
+
+        Assert.That(PauseCoordinator.Acquire("RetentionPanelUI"), Is.True);
+        Assert.That(PauseCoordinator.Acquire("CultivationUI"), Is.True);
+        Assert.That(Time.timeScale, Is.EqualTo(0f));
+        Assert.That(PauseCoordinator.CanResumeGameplay(), Is.False);
+
+        // Закрытие панели удержания по Esc/крестику снимает только её владельца.
+        Assert.That(PauseCoordinator.Release("RetentionPanelUI"), Is.True);
+        Assert.That(PauseCoordinator.IsPaused, Is.True);
+        Assert.That(PauseCoordinator.Owners.Contains("CultivationUI"), Is.True);
+        Assert.That(PauseCoordinator.CanResumeGameplay(), Is.False);
+        Assert.That(Time.timeScale, Is.EqualTo(0f),
+            "Пока другой владелец держит паузу, timeScale не должен становиться 1.");
+
+        // Повторное закрытие безопасно и не сбрасывает чужую паузу.
+        Assert.That(PauseCoordinator.Release("RetentionPanelUI"), Is.False);
+        Assert.That(Time.timeScale, Is.EqualTo(0f));
+
+        Assert.That(PauseCoordinator.Release("CultivationUI"), Is.True);
+        Assert.That(PauseCoordinator.IsPaused, Is.False);
+        Assert.That(PauseCoordinator.CanResumeGameplay(), Is.EqualTo(!PauseCoordinator.IsExternalPauseActive()));
+        if (!PauseCoordinator.IsExternalPauseActive())
+            Assert.That(Time.timeScale, Is.EqualTo(1f), "После последнего владельца игра возобновляется.");
+    }
+
+    [Test]
     public void ManualStop_PenalizesOutsideSafeZone_AndIsSoftInside()
     {
         Assert.That(MeditationController.ManualStopAppliesPenalty(true), Is.False,

@@ -66,6 +66,22 @@ public static class PauseCoordinator
     public static bool IsPaused => Stack.IsPaused;
     public static int OwnerCount => Stack.Count;
 
+    /// <summary>
+    /// Активна ли пауза по любому владельцу, внешней легаси-панели или открытой панели «Знамения».
+    /// </summary>
+    public static bool IsPauseActive()
+    {
+        if (Stack.IsPaused) return true;
+        if (IsExternalPauseActive()) return true;
+        return RetentionService.Instance != null && RetentionService.Instance.IsPanelOpen;
+    }
+
+    /// <summary>Можно ли возвращать timeScale=1: ни один владелец/панель паузы не активен.</summary>
+    public static bool CanResumeGameplay()
+    {
+        return !IsPauseActive();
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetOnLoad()
     {
@@ -84,8 +100,7 @@ public static class PauseCoordinator
     public static bool Release(string owner)
     {
         if (!Stack.Remove(owner)) return false;
-        if (Stack.IsPaused) return true;
-        if (IsExternalPauseActive()) return true;
+        if (IsPauseActive()) return true;
         if (Time.timeScale <= 0f) Time.timeScale = 1f;
         return true;
     }
