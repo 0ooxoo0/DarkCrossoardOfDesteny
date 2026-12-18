@@ -95,7 +95,7 @@ public class SpellHandAnchor : MonoBehaviour
 
     private Transform ResolveHandBone(Animator source)
     {
-        if (source != null)
+        if (source != null && source.avatar != null && source.avatar.isHuman)
         {
             Transform bone = source.GetBoneTransform(HumanBodyBones.RightHand);
             if (bone == null) bone = source.GetBoneTransform(HumanBodyBones.RightLowerArm);

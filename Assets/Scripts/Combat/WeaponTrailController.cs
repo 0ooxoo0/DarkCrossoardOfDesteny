@@ -291,7 +291,7 @@ public class WeaponTrailController : MonoBehaviour
 
         Animator animator = weaponManager != null ? weaponManager.Animator : GetComponent<Animator>();
         if (animator == null) animator = GetComponent<Animator>();
-        if (animator != null)
+        if (animator != null && animator.avatar != null && animator.avatar.isHuman)
         {
             Transform bone = animator.GetBoneTransform(HumanBodyBones.RightHand);
             if (bone != null) return bone;
@@ -304,7 +304,7 @@ public class WeaponTrailController : MonoBehaviour
     {
         Animator animator = weaponManager != null ? weaponManager.Animator : null;
         if (animator == null) animator = GetComponent<Animator>();
-        if (animator != null)
+        if (animator != null && animator.avatar != null && animator.avatar.isHuman)
         {
             Transform bone = animator.GetBoneTransform(HumanBodyBones.LeftHand);
             if (bone != null) return bone;

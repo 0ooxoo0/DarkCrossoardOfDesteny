@@ -250,7 +250,7 @@ public class MagicCombatVfxTests
         Assert.That(renderer, Is.Not.Null);
         Assert.That(renderer.time, Is.InRange(0.12f, 0.2f));
         Assert.That(renderer.widthMultiplier, Is.InRange(0.05f, 0.08f));
-        Assert.That(renderer.material, Is.Not.Null, "У трейла обязан быть материал.");
+        Assert.That(renderer.sharedMaterial, Is.Not.Null, "У трейла обязан быть материал.");
         Assert.That(renderer.emitting, Is.False, "Вне атаки trail не горит.");
         Assert.That(renderer.transform.parent, Is.EqualTo(hand.transform));
 
@@ -273,7 +273,7 @@ public class MagicCombatVfxTests
         Assert.That(swordTrail.transform.parent, Is.EqualTo(manager.WeaponModelInstance.transform));
         Assert.That(swordTrail.transform.localPosition.magnitude, Is.GreaterThan(0.3f),
             "Точка трейла меча должна быть у кончика клинка, а не в рукояти.");
-        Assert.That(swordTrail.material, Is.Not.Null);
+        Assert.That(swordTrail.sharedMaterial, Is.Not.Null);
         Assert.That(swordTrail.emitting, Is.False);
 
         manager.EquipWeapon(fists);
