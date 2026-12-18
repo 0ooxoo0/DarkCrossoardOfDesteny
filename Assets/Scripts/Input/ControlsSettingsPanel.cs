@@ -11,7 +11,7 @@ using UnityEngine.UI;
 /// не зависит от ручной разметки сцены и работает с любым реестром действий.
 /// </summary>
 [DisallowMultipleComponent]
-public sealed class ControlsSettingsPanel : MonoBehaviour
+public sealed class ControlsSettingsPanel : MonoBehaviour, ISettingsCloseGuard
 {
     private const float ActionRowHeight = 54f;
     private const float CategoryRowHeight = 30f;
@@ -54,6 +54,7 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
     private readonly List<BindingRow> rows = new List<BindingRow>();
 
     private InputRemapManager manager;
+    private InputRemapManager.BindingsSnapshot openSnapshot;
     private RectTransform content;
     private TMP_Text statusText;
     private Image blocker;
@@ -82,6 +83,7 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
         BuildIfNeeded();
         Subscribe();
         RefreshAll();
+        openSnapshot = manager != null ? manager.CaptureSnapshot() : null;
         SetStatus(string.Empty, false);
         resetArmedUntil = 0f;
         if (resetButtonLabel != null) resetButtonLabel.text = ResetLabel;
@@ -94,6 +96,7 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
 
     private void OnDisable()
     {
+        SettingsSavePrompt.CloseFor(gameObject);
         Unsubscribe();
 
         if (manager != null)
@@ -101,6 +104,8 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
             manager.CancelRebind();
             manager.Save();
         }
+
+        openSnapshot = null;
 
         if (blocker != null) blocker.gameObject.SetActive(false);
 
@@ -141,6 +146,7 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
 
         // Если GameMenuController есть, Esc закрывает панель через его стек.
         // Fallback нужен для сцен/тестов без контроллера.
+        if (SettingsSavePrompt.IsOpen || SettingsSavePrompt.EscapeConsumedThisFrame) return;
         if (GameMenuController.Instance != null) return;
         if (InputRemapManager.EscapeConsumedThisFrame) return;
 
@@ -541,15 +547,73 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
         manager.ResetToDefaults();
     }
 
+    public bool HasUnsavedChanges()
+    {
+        if (manager == null || openSnapshot == null) return false;
+        return !manager.MatchesSnapshot(openSnapshot);
+    }
+
+    public bool TryCloseFromMenu()
+    {
+        return RequestClose();
+    }
+
+    /// <summary>
+    /// Закрывает панель, но при несохранённых изменениях сначала показывает диалог
+    /// «Сохранить / Отменить изменения». Возвращает true, если панель закрыта.
+    /// </summary>
+    public bool RequestClose()
+    {
+        if (!isActiveAndEnabled) return true;
+
+        if (manager != null) manager.CancelRebind();
+
+        if (!HasUnsavedChanges())
+        {
+            CloseImmediately();
+            return true;
+        }
+
+        SettingsSavePrompt.Show(gameObject,
+            "Сохранить изменения управления?",
+            "Вы изменили привязки клавиш. Сохранить изменения или отменить их?",
+            SaveAndClose,
+            RevertAndClose);
+        return false;
+    }
+
     /// <summary>Закрывает панель. Вызывается кнопкой «Назад» и GameMenuController.</summary>
     public void Close()
+    {
+        RequestClose();
+    }
+
+    private void SaveAndClose()
     {
         if (manager != null)
         {
             manager.CancelRebind();
             manager.Save();
+            openSnapshot = manager.CaptureSnapshot();
         }
 
+        SetStatus(string.Empty, false);
+        CloseImmediately();
+    }
+
+    private void RevertAndClose()
+    {
+        if (manager != null && openSnapshot != null)
+            manager.RestoreSnapshot(openSnapshot, true);
+
+        RefreshAll();
+        SetStatus(string.Empty, false);
+        CloseImmediately();
+    }
+
+    private void CloseImmediately()
+    {
+        SettingsSavePrompt.CloseFor(gameObject);
         gameObject.SetActive(false);
     }
 

@@ -1,5 +1,27 @@
 using UnityEngine;
 
+/// <summary>Снимок настроек графики на момент открытия панели — для отмены изменений.</summary>
+public readonly struct GraphicsSettingsSnapshot
+{
+    public readonly int QualityIndex;
+    public readonly int ResolutionWidth;
+    public readonly int ResolutionHeight;
+    public readonly FullScreenMode FullscreenMode;
+    public readonly bool VSync;
+    public readonly int FpsLimit;
+
+    public GraphicsSettingsSnapshot(int qualityIndex, int resolutionWidth, int resolutionHeight,
+        FullScreenMode fullscreenMode, bool vsync, int fpsLimit)
+    {
+        QualityIndex = qualityIndex;
+        ResolutionWidth = resolutionWidth;
+        ResolutionHeight = resolutionHeight;
+        FullscreenMode = fullscreenMode;
+        VSync = vsync;
+        FpsLimit = fpsLimit;
+    }
+}
+
 /// <summary>
 /// Хранит и применяет настройки графики. Вызывается при старте игры, чтобы
 /// сохранённый выбор работал до открытия меню, и из панели «Настройки графики».
@@ -128,6 +150,47 @@ public static class GraphicsSettingsStore
         PlayerPrefs.SetInt(ResolutionHeightKey, height);
         PlayerPrefs.SetInt(FullscreenKey, (int)mode);
         PlayerPrefs.Save();
+    }
+
+    public static void Save()
+    {
+        PlayerPrefs.Save();
+    }
+
+    public static GraphicsSettingsSnapshot CaptureSnapshot()
+    {
+        int width = Mathf.Max(1, PlayerPrefs.GetInt(ResolutionWidthKey, Screen.width));
+        int height = Mathf.Max(1, PlayerPrefs.GetInt(ResolutionHeightKey, Screen.height));
+        return new GraphicsSettingsSnapshot(GetQualityIndex(), width, height, GetFullscreenMode(),
+            GetVSyncEnabled(), GetFpsLimit());
+    }
+
+    public static bool MatchesSnapshot(GraphicsSettingsSnapshot snapshot)
+    {
+        int width = PlayerPrefs.GetInt(ResolutionWidthKey, snapshot.ResolutionWidth);
+        int height = PlayerPrefs.GetInt(ResolutionHeightKey, snapshot.ResolutionHeight);
+        return GetQualityIndex() == snapshot.QualityIndex &&
+               width == snapshot.ResolutionWidth &&
+               height == snapshot.ResolutionHeight &&
+               GetFullscreenMode() == snapshot.FullscreenMode &&
+               GetVSyncEnabled() == snapshot.VSync &&
+               GetFpsLimit() == snapshot.FpsLimit;
+    }
+
+    public static void RestoreSnapshot(GraphicsSettingsSnapshot snapshot)
+    {
+        int qualityCount = QualitySettings.names.Length;
+        int quality = qualityCount > 0 ? Mathf.Clamp(snapshot.QualityIndex, 0, qualityCount - 1) : 0;
+
+        PlayerPrefs.SetInt(QualityKey, quality);
+        PlayerPrefs.SetInt(ResolutionWidthKey, Mathf.Max(1, snapshot.ResolutionWidth));
+        PlayerPrefs.SetInt(ResolutionHeightKey, Mathf.Max(1, snapshot.ResolutionHeight));
+        PlayerPrefs.SetInt(FullscreenKey, (int)snapshot.FullscreenMode);
+        PlayerPrefs.SetInt(VSyncKey, snapshot.VSync ? 1 : 0);
+        PlayerPrefs.SetInt(FpsLimitKey, Mathf.Max(0, snapshot.FpsLimit));
+
+        ApplyAll();
+        Save();
     }
 
     public static void ResetToDefaults()

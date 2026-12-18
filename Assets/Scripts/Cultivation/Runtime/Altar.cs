@@ -137,7 +137,7 @@ public class Altar : MonoBehaviour
             Destroy(vfx, 4f);
         }
 
-        Debug.Log("[Altar] Смена Дао разрешена. E — панель культивации, M — медитация (×" +
+        Debug.Log("[Altar] Смена Дао разрешена. E — панель культивации, B — медитация (×" +
                   meditationMultiplier.ToString("0.#") + ").");
     }
 

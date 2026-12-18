@@ -1,6 +1,30 @@
 using System;
 using UnityEngine;
 
+/// <summary>Снимок настроек звука на момент открытия панели — для отмены изменений.</summary>
+public readonly struct AudioSettingsSnapshot
+{
+    public readonly float Master;
+    public readonly float Music;
+    public readonly float Ui;
+    public readonly float Ambience;
+    public readonly float Combat;
+    public readonly float Footsteps;
+    public readonly bool Muted;
+
+    public AudioSettingsSnapshot(float master, float music, float ui, float ambience, float combat,
+        float footsteps, bool muted)
+    {
+        Master = master;
+        Music = music;
+        Ui = ui;
+        Ambience = ambience;
+        Combat = combat;
+        Footsteps = footsteps;
+        Muted = muted;
+    }
+}
+
 /// <summary>
 /// Единый источник громкостей для всех сцен. Значения живут в PlayerPrefs,
 /// поэтому панель в Game.unity и рантайм-панель в AutoMap показывают одно и то же.
@@ -103,6 +127,45 @@ public static class AudioSettingsStore
     public static void Save()
     {
         PlayerPrefs.Save();
+    }
+
+    public static AudioSettingsSnapshot CaptureSnapshot()
+    {
+        EnsureLoaded();
+        return new AudioSettingsSnapshot(Values[0], Values[1], Values[2], Values[3], Values[4], Values[5], muted);
+    }
+
+    public static bool MatchesSnapshot(AudioSettingsSnapshot snapshot)
+    {
+        EnsureLoaded();
+        return muted == snapshot.Muted &&
+               Mathf.Abs(Values[0] - snapshot.Master) < 0.0001f &&
+               Mathf.Abs(Values[1] - snapshot.Music) < 0.0001f &&
+               Mathf.Abs(Values[2] - snapshot.Ui) < 0.0001f &&
+               Mathf.Abs(Values[3] - snapshot.Ambience) < 0.0001f &&
+               Mathf.Abs(Values[4] - snapshot.Combat) < 0.0001f &&
+               Mathf.Abs(Values[5] - snapshot.Footsteps) < 0.0001f;
+    }
+
+    /// <summary>Возвращает настройки к снимку, применяет их и сохраняет.</summary>
+    public static void RestoreSnapshot(AudioSettingsSnapshot snapshot)
+    {
+        EnsureLoaded();
+
+        Values[0] = Mathf.Clamp01(snapshot.Master);
+        Values[1] = Mathf.Clamp01(snapshot.Music);
+        Values[2] = Mathf.Clamp01(snapshot.Ui);
+        Values[3] = Mathf.Clamp01(snapshot.Ambience);
+        Values[4] = Mathf.Clamp01(snapshot.Combat);
+        Values[5] = Mathf.Clamp01(snapshot.Footsteps);
+        muted = snapshot.Muted;
+
+        for (int i = 0; i < ChannelCount; i++)
+            PlayerPrefs.SetFloat(KeyFor((AudioChannel)i), Values[i]);
+        PlayerPrefs.SetInt(KeyMuted, muted ? 1 : 0);
+
+        Changed?.Invoke();
+        Save();
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
@@ -11,7 +12,9 @@ public sealed class TutorialController : MonoBehaviour
 {
     private const int TutorialCanvasSortingOrder = 500;
     private const float CardWidth = 460f;
-    private const float CardHeight = 600f;
+    private const float CardHeight = 620f;
+    private const float AutoAdvanceDelay = 0.55f;
+    private const float MeditationAutoAdvanceDelay = 2.5f;
 
     public static TutorialController Instance { get; private set; }
 
@@ -37,8 +40,7 @@ public sealed class TutorialController : MonoBehaviour
     private bool uiBuilt;
     private bool savedStateCaptured;
     private float savedTimeScale;
-    private CursorLockMode savedLockState;
-    private bool savedCursorVisible;
+    private float autoAdvanceAt = -1f;
 
     public bool IsOpen => progress.IsOpen;
     public int CurrentStepIndex => progress.CurrentIndex;
@@ -84,19 +86,18 @@ public sealed class TutorialController : MonoBehaviour
         EnsureUI();
 
         savedTimeScale = Time.timeScale;
-        savedLockState = Cursor.lockState;
-        savedCursorVisible = Cursor.visible;
         savedStateCaptured = true;
 
         ClosePauseMenu();
         if (Time.timeScale <= 0f) Time.timeScale = 1f;
-        KeepTutorialCursorFree();
 
         progress.Open();
+        autoAdvanceAt = -1f;
         tracker.SetPauseMenuRoot(pauseMenuRoot);
         tracker.BeginStep(progress.CurrentStep.Requirement);
 
         if (rootObject != null) rootObject.SetActive(true);
+        HideTutorialCursorIfNoPanelOpen();
         RefreshUI();
     }
 
@@ -120,6 +121,7 @@ public sealed class TutorialController : MonoBehaviour
 
         TutorialStepDefinition left = progress.CurrentStep;
         if (!progress.TryAdvance(out TutorialStepDefinition _, out TutorialStepDefinition next)) return;
+        autoAdvanceAt = -1f;
 
         ApplyLeaveAction(left.LeaveAction);
 
@@ -132,6 +134,7 @@ public sealed class TutorialController : MonoBehaviour
         }
 
         tracker.BeginStep(next.Requirement);
+        HideTutorialCursorIfNoPanelOpen();
         RefreshUI();
     }
 
@@ -140,7 +143,9 @@ public sealed class TutorialController : MonoBehaviour
         if (!progress.IsOpen) return;
         if (!progress.GoBack()) return;
 
+        autoAdvanceAt = -1f;
         tracker.BeginStep(progress.CurrentStep.Requirement);
+        HideTutorialCursorIfNoPanelOpen();
         RefreshUI();
     }
 
@@ -155,6 +160,9 @@ public sealed class TutorialController : MonoBehaviour
     {
         if (!progress.IsOpen) return;
 
+        HandleTutorialKeys();
+        if (!progress.IsOpen) return;
+
         TutorialStepDefinition step = progress.CurrentStep;
         if (step == null)
         {
@@ -162,18 +170,58 @@ public sealed class TutorialController : MonoBehaviour
             return;
         }
 
-        if (progress.IsCurrentComplete) return;
+        // Держим курсор в актуальном состоянии: в игровых шагах он скрыт,
+        // пока не открыта панель, а на справочных карточках свободен для кликов.
+        HideTutorialCursorIfNoPanelOpen();
 
-        if (tracker.Tick(step.Requirement, Time.unscaledDeltaTime))
+        if (!progress.IsCurrentComplete)
         {
-            progress.MarkCurrentComplete();
-            RefreshUI();
+            if (tracker.Tick(step.Requirement, Time.unscaledDeltaTime))
+            {
+                progress.MarkCurrentComplete();
+                autoAdvanceAt = Time.unscaledTime +
+                    (step.Requirement == TutorialRequirement.Meditate ? MeditationAutoAdvanceDelay : AutoAdvanceDelay);
+                RefreshUI();
+            }
+
+            return;
         }
+
+        if (!step.IsInformational && autoAdvanceAt > 0f && Time.unscaledTime >= autoAdvanceAt)
+        {
+            autoAdvanceAt = -1f;
+            GoToNextStep();
+        }
+    }
+
+    private void HandleTutorialKeys()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null) return;
+
+        if (keyboard.f3Key.wasPressedThisFrame)
+        {
+            CloseTutorial();
+            return;
+        }
+
+        if (keyboard.f2Key.wasPressedThisFrame)
+        {
+            SkipCurrentStep();
+            return;
+        }
+
+        if (keyboard.f1Key.wasPressedThisFrame && progress.IsCurrentComplete)
+            GoToNextStep();
     }
 
     private void ApplyLeaveAction(TutorialLeaveAction action)
     {
-        if (action == TutorialLeaveAction.None) return;
+        if (action == TutorialLeaveAction.None)
+        {
+            HideTutorialCursorIfNoPanelOpen();
+            return;
+        }
 
         switch (action)
         {
@@ -192,7 +240,7 @@ public sealed class TutorialController : MonoBehaviour
         }
 
         if (Time.timeScale <= 0f && !IsUiBlockingPause()) Time.timeScale = 1f;
-        KeepTutorialCursorFree();
+        HideTutorialCursorIfNoPanelOpen();
     }
 
     private void ClosePauseMenu()
@@ -217,8 +265,10 @@ public sealed class TutorialController : MonoBehaviour
         CultivationUIRoot root = CultivationUIRoot.Instance;
         if (root == null) return;
 
-        if (root.CultivationPanel != null && root.CultivationPanel.IsOpen) root.CultivationPanel.Close();
+        if (root.DaoTree != null && root.DaoTree.IsOpen) root.DaoTree.Close();
         if (root.Skills != null && root.Skills.IsOpen) root.Skills.Close();
+        if (root.CultivationPanel != null && root.CultivationPanel.IsOpen) root.CultivationPanel.Close();
+        if (root.Alchemy != null && root.Alchemy.IsOpen) root.Alchemy.Close();
     }
 
     private void StopMeditationIfNeeded()
@@ -255,9 +305,53 @@ public sealed class TutorialController : MonoBehaviour
         if (!savedStateCaptured) return;
 
         Time.timeScale = savedTimeScale > 0f ? savedTimeScale : 1f;
-        Cursor.lockState = savedLockState;
-        Cursor.visible = savedCursorVisible;
         savedStateCaptured = false;
+
+        // После обучения возвращаем игровой курсор: он скрыт и захвачен,
+        // если поверх игры не осталось открытой панели.
+        if (IsAnyPanelOpen()) KeepTutorialCursorFree();
+        else HideTutorialCursor();
+    }
+
+    private static void HideTutorialCursor()
+    {
+        if (Cursor.lockState != CursorLockMode.Locked) Cursor.lockState = CursorLockMode.Locked;
+        if (Cursor.visible) Cursor.visible = false;
+    }
+
+    private void HideTutorialCursorIfNoPanelOpen()
+    {
+        TutorialStepDefinition step = progress.IsOpen ? progress.CurrentStep : null;
+        bool gameplayStep = step != null && !step.IsInformational;
+
+        if (gameplayStep && !IsAnyPanelOpen())
+            HideTutorialCursor();
+        else
+            KeepTutorialCursorFree();
+    }
+
+    private bool IsAnyPanelOpen()
+    {
+        UiManager ui = Object.FindFirstObjectByType<UiManager>(FindObjectsInactive.Include);
+        if (ui != null && ui.IsOpen) return true;
+
+        if (pauseMenuRoot != null && pauseMenuRoot.gameObject.activeInHierarchy) return true;
+        if (GameMenuController.Instance != null && GameMenuController.Instance.IsAnyPanelOpen) return true;
+
+        InventoryPanelUI inventory = Object.FindFirstObjectByType<InventoryPanelUI>(FindObjectsInactive.Include);
+        if (inventory != null && inventory.IsOpen) return true;
+
+        LootPanelUI loot = Object.FindFirstObjectByType<LootPanelUI>(FindObjectsInactive.Include);
+        if (loot != null && loot.IsVisible) return true;
+
+        CultivationUIRoot root = CultivationUIRoot.Instance;
+        if (root != null)
+        {
+            if (root.IsInputBlocked) return true;
+            if (root.MeditationScreen != null && root.MeditationScreen.IsOpen) return true;
+        }
+
+        return false;
     }
 
     private static void KeepTutorialCursorFree()
@@ -376,6 +470,11 @@ public sealed class TutorialController : MonoBehaviour
             CloseTutorial, CultivationUIFactory.Danger, 22f);
         PlaceTopRight((RectTransform)closeButton.transform, 14f, 12f, 34f, 34f);
 
+        var keyHint = CultivationUIFactory.CreateText("KeyHint", card,
+            "F1 — далее   ·   F2 — пропустить   ·   F3 — закрыть", 11f,
+            CultivationUIFactory.TextMuted, TextAlignmentOptions.Center);
+        PlaceTopLeft(keyHint.rectTransform, 24f, 586f, 412f, 22f);
+
         rootObject.SetActive(false);
     }
 
@@ -402,7 +501,7 @@ public sealed class TutorialController : MonoBehaviour
         }
         else if (complete)
         {
-            statusLabel.text = "Действие выполнено — можно идти дальше";
+            statusLabel.text = "Действие выполнено — переход к следующему шагу…";
             statusLabel.color = CultivationUIFactory.Success;
         }
         else

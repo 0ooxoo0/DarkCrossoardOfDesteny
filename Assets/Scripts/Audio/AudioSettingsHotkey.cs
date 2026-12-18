@@ -15,10 +15,22 @@ public class AudioSettingsHotkey : MonoBehaviour
     {
         if (!Enabled || Panel == null) return;
         if (Keyboard.current == null || !Keyboard.current.f10Key.wasPressedThisFrame) return;
+        if (SettingsSavePrompt.IsOpen) return;
 
         bool willOpen = !Panel.activeSelf;
-        Panel.SetActive(willOpen);
 
+        if (!willOpen)
+        {
+            ISettingsCloseGuard guard = Panel.GetComponent<ISettingsCloseGuard>();
+            if (guard != null)
+            {
+                // Панель сама покажет диалог сохранения или закроется и проиграет звук.
+                guard.TryCloseFromMenu();
+                return;
+            }
+        }
+
+        Panel.SetActive(willOpen);
         AudioService.EnsureExists().Play(willOpen ? "ui.open" : "ui.close");
     }
 }

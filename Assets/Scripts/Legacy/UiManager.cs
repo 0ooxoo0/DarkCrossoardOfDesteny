@@ -71,6 +71,9 @@ public class UiManager : MonoBehaviour
 
     public void CloseUI()
     {
+        if (GameMenuController.Instance != null && GameMenuController.Instance.HandlePauseCloseRequest())
+            return;
+
         IsOpen = false;
 
         HideSubpanels();

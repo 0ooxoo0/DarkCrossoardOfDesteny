@@ -9,7 +9,7 @@ using UnityEngine.UI;
 /// 6 каналов, mute, «Проверить», «Сброс».
 /// </summary>
 [DisallowMultipleComponent]
-public class AudioSettingsPanel : MonoBehaviour
+public class AudioSettingsPanel : MonoBehaviour, ISettingsCloseGuard
 {
     private sealed class Binding
     {
@@ -26,11 +26,15 @@ public class AudioSettingsPanel : MonoBehaviour
     private bool built;
     private bool notifiedOpen;
     private bool closingParent;
+    private bool snapshotCaptured;
+    private AudioSettingsSnapshot openSnapshot;
 
     private void OnEnable()
     {
         BuildIfNeeded();
         RefreshFromSettings();
+        openSnapshot = AudioSettingsStore.CaptureSnapshot();
+        snapshotCaptured = true;
 
         GameMenuController.Instance?.OpenPanel(gameObject);
         notifiedOpen = true;
@@ -41,12 +45,15 @@ public class AudioSettingsPanel : MonoBehaviour
 
     private void OnDisable()
     {
+        SettingsSavePrompt.CloseFor(gameObject);
+
         if (notifiedOpen)
         {
             GameMenuController.Instance?.NotifyClosed(gameObject);
             notifiedOpen = false;
         }
 
+        snapshotCaptured = false;
         AudioSettingsStore.Save();
 
         // анель погасил родитель (закрылось меню паузы) — гасим и себя,
@@ -69,9 +76,65 @@ public class AudioSettingsPanel : MonoBehaviour
         AudioSettingsStore.Save();
     }
 
-    /// <summary>Закрытие панели: кнопка «Назад»/«Закрыть» и GameMenuController через SendMessage.</summary>
+    public bool HasUnsavedChanges()
+    {
+        return snapshotCaptured && !AudioSettingsStore.MatchesSnapshot(openSnapshot);
+    }
+
+    public bool TryCloseFromMenu()
+    {
+        return RequestClose();
+    }
+
+    /// <summary>
+    /// Закрытие панели: при изменённых настройках сначала спрашивает,
+    /// сохранить их или отменить. Возвращает true, если панель закрыта.
+    /// </summary>
+    public bool RequestClose()
+    {
+        if (!isActiveAndEnabled) return true;
+
+        if (!HasUnsavedChanges())
+        {
+            CloseImmediately();
+            return true;
+        }
+
+        SettingsSavePrompt.Show(gameObject,
+            "Сохранить настройки звука?",
+            "Вы изменили громкость или звук. Сохранить изменения или отменить их?",
+            SaveAndClose,
+            RevertAndClose);
+        return false;
+    }
+
+    /// <summary>Закрытие панели: кнопка «Назад»/«Закрыть» и GameMenuController.</summary>
     public void Close()
     {
+        RequestClose();
+    }
+
+    private void SaveAndClose()
+    {
+        AudioSettingsStore.Save();
+        openSnapshot = AudioSettingsStore.CaptureSnapshot();
+        CloseImmediately();
+    }
+
+    private void RevertAndClose()
+    {
+        if (snapshotCaptured)
+        {
+            AudioSettingsStore.RestoreSnapshot(openSnapshot);
+            RefreshFromSettings();
+        }
+
+        CloseImmediately();
+    }
+
+    private void CloseImmediately()
+    {
+        SettingsSavePrompt.CloseFor(gameObject);
         gameObject.SetActive(false);
     }
 

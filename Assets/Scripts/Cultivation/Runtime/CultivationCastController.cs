@@ -158,6 +158,7 @@ public class CultivationCastController : MonoBehaviour
 
         if (!IsEnabled) return;
         if (CultivationUIRoot.Instance != null && CultivationUIRoot.Instance.IsInputBlocked) return;
+        if (meditation != null && meditation.IsMeditating) return;
 
         for (int i = 0; i < SlotCount; i++)
         {

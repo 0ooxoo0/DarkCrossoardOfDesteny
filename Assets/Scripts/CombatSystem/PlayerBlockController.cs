@@ -59,7 +59,7 @@ public class PlayerBlockController : MonoBehaviour, ICombatBlockable
 
     private void Update()
     {
-        if (playerHealth.IsDead || playerController.IsAttacking)
+        if (playerHealth.IsDead || playerController.IsAttacking || playerController.IsMeditationLocked)
         {
             SetBlocking(false);
             return;
@@ -73,6 +73,12 @@ public class PlayerBlockController : MonoBehaviour, ICombatBlockable
         InputRemapManager remap = InputRemapManager.Instance;
         if (remap != null) return remap.GetKey(InputActionIds.Block);
         return blockOnRightMouse && Mouse.current != null && Mouse.current.rightButton.isPressed;
+    }
+
+    /// <summary>Принудительно снимает блок (например, при входе в медитацию).</summary>
+    public void CancelBlocking()
+    {
+        SetBlocking(false);
     }
 
     private void SetBlocking(bool value)

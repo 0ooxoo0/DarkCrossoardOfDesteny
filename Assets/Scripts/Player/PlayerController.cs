@@ -136,6 +136,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     private bool initialized;
     private bool subscribed;
     private bool movementLocked;
+    private bool meditationLocked;
     private bool suppressArrowMove;
     private Vector2 frameInput;
 
@@ -274,7 +275,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
     private void HandleAttackPressed()
     {
-        if (SuppressAttackInput) return;
+        if (SuppressAttackInput || meditationLocked) return;
         if (playerInteraction != null && !playerInteraction.CanStartAttack(comboWindowOpen))
             return;
 
@@ -427,7 +428,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
             return;
         }
 
-        if (isAttacking || isDead || movementLocked)
+        if (isAttacking || isDead || movementLocked || meditationLocked)
         {
             StopVelocity();
             return;
@@ -519,7 +520,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
     private void HandleRotation()
     {
-        if (isDead) return;
+        if (isDead || meditationLocked) return;
 
         // Разворот задан мгновенно на старте ролла: клип катится вдоль своей
         // оси, и доворот здесь уводил бы модель вбок от траектории.
@@ -752,7 +753,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     /// </summary>
     public bool TryJump()
     {
-        if (isDead || isJumping || isDodging) return false;
+        if (isDead || meditationLocked || isJumping || isDodging) return false;
         if (isAttacking && !CanCancelAttack) return false;
         if (blockController.IsBlocking) return false;
         if (mover == null || !mover.IsGrounded) return false;
@@ -876,7 +877,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     /// </summary>
     public bool TryDodge()
     {
-        if (isDead || isDodging || isJumping) return false;
+        if (isDead || meditationLocked || isDodging || isJumping) return false;
         if (blockController.IsBlocking) return false;
         if (mover == null) return false;
         if (Time.time < nextDodgeTime) return false;
@@ -1025,7 +1026,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
     public bool TryAttack()
     {
-        if (isDead) return false;
+        if (isDead || meditationLocked) return false;
         if (blockController.IsBlocking) return false;
         if (animator == null) return false;
 
@@ -1118,6 +1119,43 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     {
         if (isDead) return;
         movementLocked = false;
+    }
+
+    /// <summary>Игрок в медитации: движение, повороты, атаки, прыжки и уклонения заблокированы.</summary>
+    public bool IsMeditationLocked => meditationLocked;
+
+    /// <summary>
+    /// Переводит персонажа в состояние медитации: останавливает движение и отменяет
+    /// активные боевые действия, чтобы он оставался на месте в позе медитации.
+    /// </summary>
+    public void EnterMeditationState()
+    {
+        if (isDead || meditationLocked) return;
+
+        meditationLocked = true;
+        moveInput = Vector2.zero;
+        frameInput = Vector2.zero;
+        attackAimTimer = 0f;
+        attackBufferedUntil = -1f;
+        comboQueued = false;
+        isSprinting = false;
+
+        if (isAttacking) EndAttack();
+        if (isDodging) CancelDodge();
+        if (isJumping) CancelJump();
+        if (blockController != null) blockController.CancelBlocking();
+
+        if (weaponManager != null) weaponManager.SetHitboxActive(false, true);
+        else if (weapon != null) weapon.SetHitboxActive(false);
+
+        StopVelocity();
+        SetAnimationSpeed(0f);
+    }
+
+    public void ExitMeditationState()
+    {
+        if (!meditationLocked) return;
+        meditationLocked = false;
     }
 
     public void OnAttackWindowOpen()

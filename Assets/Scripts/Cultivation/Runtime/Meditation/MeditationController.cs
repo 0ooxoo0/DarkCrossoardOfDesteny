@@ -5,7 +5,7 @@ using UnityEngine;
 
 /// <summary>
 /// Медитация: тик опыта Ци и очков Дао, ускоренный реген Ци, прерывание уроном.
-/// Animator трогается только если в инспекторе задан существующий триггер.
+/// На время медитации персонаж блокируется и принимает процедурную позу сидя.
 /// </summary>
 [DisallowMultipleComponent]
 public class MeditationController : MonoBehaviour
@@ -44,6 +44,26 @@ public class MeditationController : MonoBehaviour
     [Tooltip("Префаб эффекта медитации. Пусто = процедурные частицы из CultivationVfxFactory.")]
     [SerializeField] private GameObject meditationVfxPrefab;
 
+    private const int JointHips = 0;
+    private const int JointSpine = 1;
+    private const int JointChest = 2;
+    private const int JointNeck = 3;
+    private const int JointHead = 4;
+    private const int JointLeftUpperLeg = 5;
+    private const int JointRightUpperLeg = 6;
+    private const int JointLeftLowerLeg = 7;
+    private const int JointRightLowerLeg = 8;
+    private const int JointLeftUpperArm = 9;
+    private const int JointRightUpperArm = 10;
+    private const int JointLeftLowerArm = 11;
+    private const int JointRightLowerArm = 12;
+    private const int JointLeftHand = 13;
+    private const int JointRightHand = 14;
+    private const int PoseJointCount = 15;
+
+    private const float PoseBlendInSpeed = 5.5f;
+    private const float HipSeatDrop = 0.55f;
+
     private readonly List<MeditationZone> zones = new List<MeditationZone>();
     private readonly List<IMeditationInterrupter> interrupters = new List<IMeditationInterrupter>();
 
@@ -54,6 +74,15 @@ public class MeditationController : MonoBehaviour
     private float restoreAccumulator;
     private float comprehensionAccumulator;
     private float threatTimer;
+
+    private PlayerController playerController;
+    private Animator poseAnimator;
+    private Transform[] poseJoints;
+    private Quaternion[] poseBaseRotations;
+    private Vector3[] poseBasePositions;
+    private bool poseBonesResolved;
+    private bool poseBaseCaptured;
+    private float meditationPoseWeight;
 
     public event Action OnMeditationStarted;
     public event Action OnMeditationStopped;
@@ -106,6 +135,8 @@ public class MeditationController : MonoBehaviour
 
     private void OnDisable()
     {
+        if (IsMeditating) ExitMeditation();
+
         SubscribeInterrupters(false);
         interrupters.Clear();
 
@@ -201,6 +232,11 @@ public class MeditationController : MonoBehaviour
         threatTimer = 0f;
         Session.Start(IsInSafeZone);
 
+        if (playerController == null) playerController = GetComponent<PlayerController>();
+        if (playerController != null) playerController.EnterMeditationState();
+        ResolvePoseBones();
+        meditationPoseWeight = 0f;
+
         if (qi != null)
         {
             savedRegenPerSecond = qi.RegenPerSecond;
@@ -232,6 +268,9 @@ public class MeditationController : MonoBehaviour
             qi.RegenPerSecond = savedRegenPerSecond;
             qi.Regenerate = savedRegenerate;
         }
+
+        if (playerController != null) playerController.ExitMeditationState();
+        RestorePoseBase();
 
         StopMeditationVfx();
         ApplyAnimatorTrigger(false);
@@ -489,6 +528,180 @@ public class MeditationController : MonoBehaviour
             if (entering) animator.SetTrigger(animatorTriggerName);
             else animator.ResetTrigger(animatorTriggerName);
             return;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Поза медитации
+    // ------------------------------------------------------------------
+
+    private void LateUpdate()
+    {
+        if (!IsMeditating) return;
+
+        if (!poseBonesResolved) ResolvePoseBones();
+        if (!poseBonesResolved) return;
+
+        // На паузе (timeScale = 0) Animator не обновляет кости, поэтому берём
+        // исходную позу из последнего живого кадра, иначе вращения накопятся.
+        if (!poseBaseCaptured || Time.timeScale > 0f)
+            CapturePoseBase();
+
+        meditationPoseWeight = Mathf.MoveTowards(meditationPoseWeight, 1f,
+            PoseBlendInSpeed * Time.unscaledDeltaTime);
+
+        ApplyMeditationPose(meditationPoseWeight);
+    }
+
+    private void ResolvePoseBones()
+    {
+        if (poseBonesResolved) return;
+        poseBonesResolved = true;
+
+        if (poseAnimator == null) poseAnimator = GetComponentInChildren<Animator>();
+        if (poseAnimator == null)
+        {
+            poseBonesResolved = false;
+            return;
+        }
+
+        Transform root = poseAnimator.transform;
+        poseJoints = new Transform[PoseJointCount];
+
+        poseJoints[JointHips] = FindBone(poseAnimator, HumanBodyBones.Hips, root, "pelvis_joint");
+        poseJoints[JointSpine] = FindBone(poseAnimator, HumanBodyBones.Spine, root, "waist_joint");
+        poseJoints[JointChest] = FindBone(poseAnimator, HumanBodyBones.Chest, root, "chest_joint");
+        poseJoints[JointNeck] = FindBone(poseAnimator, HumanBodyBones.Neck, root, "neck_joint");
+        poseJoints[JointHead] = FindBone(poseAnimator, HumanBodyBones.Head, root, "head_joint");
+        poseJoints[JointLeftUpperLeg] = FindBone(poseAnimator, HumanBodyBones.LeftUpperLeg, root, "L_thigh_joint");
+        poseJoints[JointRightUpperLeg] = FindBone(poseAnimator, HumanBodyBones.RightUpperLeg, root, "R_thigh_joint");
+        poseJoints[JointLeftLowerLeg] = FindBone(poseAnimator, HumanBodyBones.LeftLowerLeg, root, "L_knee_joint");
+        poseJoints[JointRightLowerLeg] = FindBone(poseAnimator, HumanBodyBones.RightLowerLeg, root, "R_knee_joint");
+        poseJoints[JointLeftUpperArm] = FindBone(poseAnimator, HumanBodyBones.LeftUpperArm, root, "L_shoulder_joint");
+        poseJoints[JointRightUpperArm] = FindBone(poseAnimator, HumanBodyBones.RightUpperArm, root, "R_shoulder_joint");
+        poseJoints[JointLeftLowerArm] = FindBone(poseAnimator, HumanBodyBones.LeftLowerArm, root, "L_elbow_joint");
+        poseJoints[JointRightLowerArm] = FindBone(poseAnimator, HumanBodyBones.RightLowerArm, root, "R_elbow_joint");
+        poseJoints[JointLeftHand] = FindBone(poseAnimator, HumanBodyBones.LeftHand, root, "L_wrist_joint");
+        poseJoints[JointRightHand] = FindBone(poseAnimator, HumanBodyBones.RightHand, root, "R_wrist_joint");
+
+        poseBaseRotations = new Quaternion[PoseJointCount];
+        poseBasePositions = new Vector3[PoseJointCount];
+
+        bool anyBone = false;
+        for (int i = 0; i < poseJoints.Length; i++)
+            if (poseJoints[i] != null) { anyBone = true; break; }
+
+        poseBonesResolved = anyBone;
+    }
+
+    private static Transform FindBone(Animator animator, HumanBodyBones humanBone, Transform root, string fallbackName)
+    {
+        Transform bone = null;
+        if (animator != null && animator.avatar != null && animator.avatar.isHuman)
+        {
+            try { bone = animator.GetBoneTransform(humanBone); }
+            catch (Exception) { bone = null; }
+        }
+
+        if (bone != null) return bone;
+
+        Transform[] all = root.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (all[i] != null && all[i].name == fallbackName) return all[i];
+        }
+
+        return null;
+    }
+
+    private void CapturePoseBase()
+    {
+        if (!poseBonesResolved || poseJoints == null) return;
+
+        for (int i = 0; i < poseJoints.Length; i++)
+        {
+            Transform bone = poseJoints[i];
+            if (bone == null) continue;
+
+            poseBaseRotations[i] = bone.localRotation;
+            poseBasePositions[i] = bone.localPosition;
+        }
+
+        poseBaseCaptured = true;
+    }
+
+    private void RestorePoseBase()
+    {
+        if (poseBaseCaptured && poseJoints != null)
+        {
+            for (int i = 0; i < poseJoints.Length; i++)
+            {
+                Transform bone = poseJoints[i];
+                if (bone == null) continue;
+
+                bone.localRotation = poseBaseRotations[i];
+                if (i == JointHips) bone.localPosition = poseBasePositions[i];
+            }
+        }
+
+        poseBaseCaptured = false;
+        meditationPoseWeight = 0f;
+    }
+
+    private void ApplyMeditationPose(float weight)
+    {
+        if (poseJoints == null || poseBaseRotations == null) return;
+
+        weight = Mathf.Clamp01(weight);
+        Vector3 right = transform.right;
+        Vector3 up = transform.up;
+        Vector3 forward = transform.forward;
+
+        ApplyPoseJoint(JointHips, Compose(right, up, forward, 4f, 0f, 0f), weight, true);
+        ApplyPoseJoint(JointSpine, Compose(right, up, forward, 6f, 0f, 0f), weight);
+        ApplyPoseJoint(JointChest, Compose(right, up, forward, 4f, 0f, 0f), weight);
+        ApplyPoseJoint(JointNeck, Compose(right, up, forward, 4f, 0f, 0f), weight);
+        ApplyPoseJoint(JointHead, Compose(right, up, forward, 8f, 0f, 0f), weight);
+
+        // Ноги: бёдра разведены в стороны и выведены вперёд, голени сходятся к центру.
+        ApplyPoseJoint(JointLeftUpperLeg, Compose(right, up, forward, -68f, 0f, -55f), weight);
+        ApplyPoseJoint(JointRightUpperLeg, Compose(right, up, forward, -68f, 0f, 55f), weight);
+        ApplyPoseJoint(JointLeftLowerLeg, Compose(right, up, forward, 0f, 120f, 0f), weight);
+        ApplyPoseJoint(JointRightLowerLeg, Compose(right, up, forward, 0f, -120f, 0f), weight);
+
+        // Руки опущены вдоль коленей, предплечья выведены вперёд к бёдрам.
+        ApplyPoseJoint(JointLeftUpperArm, Compose(right, up, forward, -18f, 0f, -22f), weight);
+        ApplyPoseJoint(JointRightUpperArm, Compose(right, up, forward, -18f, 0f, 22f), weight);
+        ApplyPoseJoint(JointLeftLowerArm, Compose(right, up, forward, -68f, 14f, 0f), weight);
+        ApplyPoseJoint(JointRightLowerArm, Compose(right, up, forward, -68f, -14f, 0f), weight);
+        ApplyPoseJoint(JointLeftHand, Compose(right, up, forward, -10f, 0f, 0f), weight);
+        ApplyPoseJoint(JointRightHand, Compose(right, up, forward, -10f, 0f, 0f), weight);
+    }
+
+    private static Quaternion Compose(Vector3 right, Vector3 up, Vector3 forward,
+        float pitch, float yaw, float roll)
+    {
+        return Quaternion.AngleAxis(yaw, up) *
+               Quaternion.AngleAxis(pitch, right) *
+               Quaternion.AngleAxis(roll, forward);
+    }
+
+    private void ApplyPoseJoint(int index, Quaternion worldDelta, float weight, bool lowerHips = false)
+    {
+        Transform bone = poseJoints[index];
+        if (bone == null) return;
+
+        Quaternion baseLocal = poseBaseRotations[index];
+        Quaternion parentRotation = bone.parent != null ? bone.parent.rotation : Quaternion.identity;
+        Quaternion desiredLocal = Quaternion.Inverse(parentRotation) * worldDelta * parentRotation * baseLocal;
+        bone.localRotation = weight >= 0.9995f
+            ? desiredLocal
+            : Quaternion.Slerp(baseLocal, desiredLocal, weight);
+
+        if (lowerHips && bone.parent != null)
+        {
+            Vector3 drop = Vector3.down * (HipSeatDrop * weight);
+            bone.localPosition = poseBasePositions[index] + bone.parent.InverseTransformVector(drop);
         }
     }
 }

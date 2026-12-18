@@ -57,7 +57,7 @@ public class CultivationQuickBarUI : MonoBehaviour
         CultivationUIFactory.Place(root, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0f, 34f), new Vector2(628f, 150f));
 
-        var hint = CultivationUIFactory.CreateText("Hint", root, "1–5 — техники   ·   Tab — культивация   ·   M — медитация",
+        var hint = CultivationUIFactory.CreateText("Hint", root, "1–5 — техники   ·   Tab — культивация   ·   B — медитация",
             13f, CultivationUIFactory.TextMuted, TextAlignmentOptions.Bottom);
         CultivationUIFactory.Place(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0f, 124f), new Vector2(700f, 22f));

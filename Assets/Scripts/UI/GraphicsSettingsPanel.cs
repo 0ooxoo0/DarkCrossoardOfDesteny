@@ -10,7 +10,7 @@ using UnityEngine.UI;
 /// через <see cref="GraphicsSettingsStore"/> (он же применяет настройки при старте).
 /// </summary>
 [DisallowMultipleComponent]
-public sealed class GraphicsSettingsPanel : MonoBehaviour
+public sealed class GraphicsSettingsPanel : MonoBehaviour, ISettingsCloseGuard
 {
     public const string QualityPrefsKey = GraphicsSettingsStore.QualityKey;
 
@@ -28,6 +28,8 @@ public sealed class GraphicsSettingsPanel : MonoBehaviour
     private bool notifiedOpen;
     private bool closingParent;
     private bool suppressCallbacks;
+    private bool snapshotCaptured;
+    private GraphicsSettingsSnapshot openSnapshot;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void HookSceneLoading()
@@ -69,6 +71,8 @@ public sealed class GraphicsSettingsPanel : MonoBehaviour
         BuildIfNeeded();
         BindUi();
         RefreshFromSettings();
+        openSnapshot = GraphicsSettingsStore.CaptureSnapshot();
+        snapshotCaptured = true;
 
         GameMenuController.Instance?.OpenPanel(gameObject);
         notifiedOpen = true;
@@ -76,11 +80,15 @@ public sealed class GraphicsSettingsPanel : MonoBehaviour
 
     private void OnDisable()
     {
+        SettingsSavePrompt.CloseFor(gameObject);
+
         if (notifiedOpen)
         {
             GameMenuController.Instance?.NotifyClosed(gameObject);
             notifiedOpen = false;
         }
+
+        snapshotCaptured = false;
 
         if (!closingParent && gameObject.activeSelf && !gameObject.activeInHierarchy)
         {
@@ -90,8 +98,64 @@ public sealed class GraphicsSettingsPanel : MonoBehaviour
         }
     }
 
+    public bool HasUnsavedChanges()
+    {
+        return snapshotCaptured && !GraphicsSettingsStore.MatchesSnapshot(openSnapshot);
+    }
+
+    public bool TryCloseFromMenu()
+    {
+        return RequestClose();
+    }
+
+    /// <summary>
+    /// Закрывает панель, но при изменённых настройках сначала предлагает
+    /// сохранить их или отменить. Возвращает true, если панель закрыта.
+    /// </summary>
+    public bool RequestClose()
+    {
+        if (!isActiveAndEnabled) return true;
+
+        if (!HasUnsavedChanges())
+        {
+            CloseImmediately();
+            return true;
+        }
+
+        SettingsSavePrompt.Show(gameObject,
+            "Сохранить настройки графики?",
+            "Вы изменили параметры графики. Сохранить изменения или отменить их?",
+            SaveAndClose,
+            RevertAndClose);
+        return false;
+    }
+
     public void Close()
     {
+        RequestClose();
+    }
+
+    private void SaveAndClose()
+    {
+        GraphicsSettingsStore.Save();
+        openSnapshot = GraphicsSettingsStore.CaptureSnapshot();
+        CloseImmediately();
+    }
+
+    private void RevertAndClose()
+    {
+        if (snapshotCaptured)
+        {
+            GraphicsSettingsStore.RestoreSnapshot(openSnapshot);
+            RefreshFromSettings();
+        }
+
+        CloseImmediately();
+    }
+
+    private void CloseImmediately()
+    {
+        SettingsSavePrompt.CloseFor(gameObject);
         gameObject.SetActive(false);
     }
 

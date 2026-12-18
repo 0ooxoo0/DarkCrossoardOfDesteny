@@ -121,6 +121,7 @@ public class AbilitySystem : MonoBehaviour
         if (uiManager != null && uiManager.IsOpen) return;
         // Панель культивации/техник перекрывает ввод 1–5.
         if (CultivationUIRoot.Instance != null && CultivationUIRoot.Instance.IsInputBlocked) return;
+        if (playerController != null && playerController.IsMeditationLocked) return;
         // Режим прицеливания сам обрабатывает выбор слота и каст.
         if (InputSuppressed) return;
 
@@ -412,6 +413,7 @@ public class AbilitySystem : MonoBehaviour
         if (index < 0 || index >= SlotCount) return false;
         if (Time.timeScale <= 0f) return false;
         if (uiManager != null && uiManager.IsOpen) return false;
+        if (playerController != null && playerController.IsMeditationLocked) return false;
 
         AbilityData ability = GetAbility(index);
         if (ability == null) return false;

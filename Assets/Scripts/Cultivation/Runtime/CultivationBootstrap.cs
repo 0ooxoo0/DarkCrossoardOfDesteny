@@ -192,7 +192,7 @@ public class CultivationBootstrap : MonoBehaviour
         Debug.Log("[Cultivation] Подключено: " + Cultivation.GetProgressLabel() +
                   ", Ци " + Qi.Current + "/" + Qi.Max +
                   (Bridge != null ? ", техники → AbilitySystem (хотбар 4–5)" : ", демо-каст (1–5)") +
-                  ". Tab — панель, M — медитация.");
+                  ". Tab — панель, B — медитация.");
     }
 
     private void BindExistingComponents()

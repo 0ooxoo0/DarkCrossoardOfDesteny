@@ -53,6 +53,19 @@ public sealed class InputRemapManager : MonoBehaviour
         }
     }
 
+    /// <summary>Снимок всех привязок на момент открытия панели управления.</summary>
+    public sealed class BindingsSnapshot
+    {
+        internal readonly InputChord[] Primary;
+        internal readonly InputChord[] Secondary;
+
+        internal BindingsSnapshot(int count)
+        {
+            Primary = new InputChord[count];
+            Secondary = new InputChord[count];
+        }
+    }
+
     private sealed class RuntimeAction
     {
         public InputActionDefinition Definition;
@@ -838,6 +851,68 @@ public sealed class InputRemapManager : MonoBehaviour
     {
         if (string.IsNullOrEmpty(actionId)) return null;
         return actions.TryGetValue(actionId, out RuntimeAction runtimeAction) ? runtimeAction : null;
+    }
+
+    // ------------------------------------------------------------------
+    // Снимок / откат изменений
+    // ------------------------------------------------------------------
+
+    public BindingsSnapshot CaptureSnapshot()
+    {
+        var snapshot = new BindingsSnapshot(definitions.Count);
+        for (int i = 0; i < definitions.Count; i++)
+        {
+            RuntimeAction runtimeAction = actions[definitions[i].id];
+            snapshot.Primary[i] = runtimeAction.Primary;
+            snapshot.Secondary[i] = runtimeAction.Secondary;
+        }
+
+        return snapshot;
+    }
+
+    public bool MatchesSnapshot(BindingsSnapshot snapshot)
+    {
+        if (snapshot == null) return true;
+        if (definitions.Count != snapshot.Primary.Length) return false;
+
+        for (int i = 0; i < definitions.Count; i++)
+        {
+            RuntimeAction runtimeAction = actions[definitions[i].id];
+            if (runtimeAction.Primary != snapshot.Primary[i]) return false;
+            if (runtimeAction.Secondary != snapshot.Secondary[i]) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Возвращает все привязки к снимку, перестраивает действия и сохраняет файл.</summary>
+    public void RestoreSnapshot(BindingsSnapshot snapshot, bool save = true)
+    {
+        if (snapshot == null) return;
+
+        CancelRebind();
+
+        int available = Math.Min(definitions.Count, snapshot.Primary.Length);
+        for (int i = 0; i < definitions.Count; i++)
+        {
+            RuntimeAction runtimeAction = actions[definitions[i].id];
+            if (i < available)
+            {
+                runtimeAction.Primary = snapshot.Primary[i];
+                runtimeAction.Secondary = snapshot.Secondary[i];
+            }
+            else
+            {
+                runtimeAction.Primary = runtimeAction.Definition.defaultPrimary;
+                runtimeAction.Secondary = runtimeAction.Definition.defaultSecondary;
+            }
+
+            RebuildAction(runtimeAction);
+        }
+
+        RebuildIndex();
+        if (save) Save();
+        BindingsReset?.Invoke();
     }
 
     // ------------------------------------------------------------------

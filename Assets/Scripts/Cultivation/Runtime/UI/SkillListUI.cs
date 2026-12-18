@@ -23,6 +23,7 @@ public class SkillListUI : MonoBehaviour
 
     private RectTransform window;
     private RectTransform content;
+    private SmoothScrollRect smoothScroll;
     private TextMeshProUGUI countLabel;
     private TextMeshProUGUI hintLabel;
     private float hintTimer;
@@ -125,7 +126,10 @@ public class SkillListUI : MonoBehaviour
         treeButton = tree;
     }
 
-    /// <summary>Древо Дао: тот же экран скиллов, но другой режим просмотра.</summary>
+    /// <summary>
+    /// Древо Дао открывается поверх списка скиллов, как из панели культивации:
+    /// после закрытия дерева игрок возвращается обратно в «Скиллы», а не в игру.
+    /// </summary>
     private void OpenTree()
     {
         if (tree == null)
@@ -134,8 +138,7 @@ public class SkillListUI : MonoBehaviour
             return;
         }
 
-        Close();
-        tree.Open();
+        tree.OpenFromPanel();
     }
 
     /// <summary>Ссылка на экран дерева (задаёт CultivationUIRoot).</summary>
@@ -151,14 +154,20 @@ public class SkillListUI : MonoBehaviour
         CultivationUIFactory.Place(scrollRect, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(24f, -108f), new Vector2(windowSize.x - 48f, windowSize.y - 136f));
 
-        var scroll = scrollRect.gameObject.AddComponent<ScrollRect>();
+        var scroll = scrollRect.gameObject.AddComponent<SmoothScrollRect>();
         scroll.horizontal = false;
         scroll.vertical = true;
         scroll.movementType = ScrollRect.MovementType.Clamped;
-        scroll.scrollSensitivity = 32f;
+        scroll.scrollSensitivity = 0f;
+        scroll.inertia = true;
+        scroll.decelerationRate = 0.135f;
 
         var viewport = CultivationUIFactory.CreateRect("Viewport", scrollRect);
-        CultivationUIFactory.Stretch(viewport);
+        viewport.anchorMin = Vector2.zero;
+        viewport.anchorMax = Vector2.one;
+        viewport.pivot = new Vector2(0.5f, 0.5f);
+        viewport.offsetMin = Vector2.zero;
+        viewport.offsetMax = new Vector2(-24f, 0f);
         var viewportImage = viewport.gameObject.AddComponent<Image>();
         viewportImage.color = new Color(0f, 0f, 0f, 0.001f);
         viewport.gameObject.AddComponent<RectMask2D>();
@@ -184,6 +193,61 @@ public class SkillListUI : MonoBehaviour
 
         scroll.viewport = viewport;
         scroll.content = content;
+        BuildVerticalScrollbar(scrollRect, scroll);
+        smoothScroll = scroll;
+    }
+
+    /// <summary>Видимая полоса прокрутки со стрелками направления и ползунком позиции.</summary>
+    private static void BuildVerticalScrollbar(RectTransform scrollRoot, ScrollRect scroll)
+    {
+        var scrollbarRect = CultivationUIFactory.CreateRect("Scrollbar", scrollRoot);
+        scrollbarRect.anchorMin = new Vector2(1f, 0f);
+        scrollbarRect.anchorMax = new Vector2(1f, 1f);
+        scrollbarRect.pivot = new Vector2(1f, 0.5f);
+        scrollbarRect.anchoredPosition = new Vector2(-2f, 0f);
+        scrollbarRect.sizeDelta = new Vector2(16f, 0f);
+
+        var background = scrollbarRect.gameObject.AddComponent<Image>();
+        background.sprite = CultivationUIFactory.RoundedSprite;
+        background.type = Image.Type.Sliced;
+        background.color = new Color(0.04f, 0.05f, 0.07f, 0.9f);
+        background.raycastTarget = true;
+
+        var sliding = CultivationUIFactory.CreateRect("Sliding Area", scrollbarRect);
+        sliding.anchorMin = Vector2.zero;
+        sliding.anchorMax = Vector2.one;
+        sliding.pivot = new Vector2(0.5f, 0.5f);
+        sliding.offsetMin = new Vector2(3f, 20f);
+        sliding.offsetMax = new Vector2(-3f, -20f);
+
+        var handleRect = CultivationUIFactory.CreateRect("Handle", sliding);
+        CultivationUIFactory.Stretch(handleRect);
+        var handle = handleRect.gameObject.AddComponent<Image>();
+        handle.sprite = CultivationUIFactory.RoundedSprite;
+        handle.type = Image.Type.Sliced;
+        handle.color = new Color(0.78f, 0.64f, 0.36f, 0.95f);
+        handle.raycastTarget = true;
+
+        var scrollbar = scrollbarRect.gameObject.AddComponent<Scrollbar>();
+        scrollbar.handleRect = handleRect;
+        scrollbar.targetGraphic = handle;
+        scrollbar.direction = Scrollbar.Direction.BottomToTop;
+        scrollbar.transition = Selectable.Transition.ColorTint;
+
+        CreateScrollArrow(scrollbarRect, "Up", "▲", new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(0.5f, 1f));
+        CreateScrollArrow(scrollbarRect, "Down", "▼", new Vector2(0.5f, 0f), new Vector2(0f, 2f), new Vector2(0.5f, 0f));
+
+        scroll.verticalScrollbar = scrollbar;
+        scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+        scroll.verticalScrollbarSpacing = 0f;
+    }
+
+    private static void CreateScrollArrow(RectTransform parent, string name, string glyph,
+        Vector2 anchor, Vector2 position, Vector2 pivot)
+    {
+        TextMeshProUGUI label = CultivationUIFactory.CreateText(name, parent, glyph, 11f,
+            CultivationUIFactory.GoldDim, TextAlignmentOptions.Center);
+        CultivationUIFactory.Place(label.rectTransform, anchor, pivot, position, new Vector2(16f, 16f));
     }
 
     public void Open()
@@ -194,11 +258,14 @@ public class SkillListUI : MonoBehaviour
         transform.SetAsLastSibling();
         PauseGame();
         Rebuild();
+        ResetScrollToTop();
     }
 
     public void Close()
     {
         if (!IsOpen) return;
+
+        if (tree != null && tree.IsOpen) tree.Close();
 
         IsOpen = false;
         gameObject.SetActive(false);
@@ -215,6 +282,7 @@ public class SkillListUI : MonoBehaviour
         transform.SetAsLastSibling();
         pausedByUs = false;
         Rebuild();
+        ResetScrollToTop();
     }
 
     /// <summary>Ставит паузу, как CultivationUI: иначе можно умереть в открытом меню.</summary>
@@ -240,9 +308,19 @@ public class SkillListUI : MonoBehaviour
 
     public void SelectTab(int index)
     {
-        tabIndex = Mathf.Clamp(index, 0, 1);
+        int nextTab = Mathf.Clamp(index, 0, 1);
+        bool changed = nextTab != tabIndex;
+        tabIndex = nextTab;
         RefreshTabColors();
-        if (IsOpen) Rebuild();
+        if (!IsOpen) return;
+
+        Rebuild();
+        if (changed) ResetScrollToTop();
+    }
+
+    private void ResetScrollToTop()
+    {
+        if (smoothScroll != null) smoothScroll.ResetToTop(true);
     }
 
     private void Rebuild()
@@ -269,6 +347,8 @@ public class SkillListUI : MonoBehaviour
 
         if (countLabel != null)
             countLabel.text = tabIndex == 0 ? "Активные техники: " + shown : "Пассивные скиллы: " + shown;
+
+        if (smoothScroll != null) smoothScroll.RefreshBounds();
     }
 
     private void BuildRow(TechniqueData technique)

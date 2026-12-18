@@ -151,6 +151,7 @@ public class GameMenuController : MonoBehaviour
     public void CloseSubpanel(GameObject panel)
     {
         if (panel == null) return;
+        if (TryCloseGuardedPanel(panel)) return;
 
         if (panel.activeSelf)
             panel.SendMessage("Close", SendMessageOptions.DontRequireReceiver);
@@ -160,6 +161,43 @@ public class GameMenuController : MonoBehaviour
             NotifyClosed(panel);
 
         RestoreCursorIfIdle();
+    }
+
+    /// <summary>
+    /// Закрывает панель, если её компонент реализует <see cref="ISettingsCloseGuard"/>.
+    /// Возвращает true, если закрытие обработано (панель закрыта или показан диалог).
+    /// </summary>
+    private bool TryCloseGuardedPanel(GameObject panel)
+    {
+        if (panel == null) return false;
+
+        var guard = panel.GetComponent<ISettingsCloseGuard>();
+        if (guard == null) return false;
+
+        if (guard.TryCloseFromMenu())
+        {
+            if (panel != null && panel.activeSelf) panel.SetActive(false);
+            if (panel != null && openPanels.Contains(panel)) NotifyClosed(panel);
+            RestoreCursorIfIdle();
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Вызывается из UiManager.CloseUI: если поверх паузы открыта панель настроек,
+    /// не даём закрыть паузу в обход диалога сохранения.
+    /// </summary>
+    public bool HandlePauseCloseRequest()
+    {
+        if (openPanels.Count == 0) return false;
+
+        GameObject top = openPanels[openPanels.Count - 1];
+        if (top == null) return false;
+        if (top.GetComponent<ISettingsCloseGuard>() == null) return false;
+
+        CloseTopPanel();
+        return true;
     }
 
     /// <summary>Закрывает верхнюю панель стека.</summary>
@@ -176,6 +214,9 @@ public class GameMenuController : MonoBehaviour
             RestoreCursorIfIdle();
             return;
         }
+
+        // Панели настроек сами решают, закрываться сразу или спросить о сохранении.
+        if (TryCloseGuardedPanel(panel)) return;
 
         // У панелей разный Close (инвентарь, культивация, скиллы, алхимия, настройки).
         panel.SendMessage("Close", SendMessageOptions.DontRequireReceiver);
@@ -204,6 +245,15 @@ public class GameMenuController : MonoBehaviour
     /// <summary>Esc: закрыть верхнюю панель или переключить меню паузы.</summary>
     public void ToggleMenu()
     {
+        // Открытый диалог сохранения настроек — отдельный модальный слой:
+        // Esc закрывает его как «Назад», не закрывая панель настроек.
+        if (SettingsSavePrompt.IsOpen)
+        {
+            SettingsSavePrompt.HandleEscape();
+            return;
+        }
+        if (SettingsSavePrompt.EscapeConsumedThisFrame) return;
+
         // Пока игрок назначает клавишу, Esc — это отмена ребинда,
         // а не закрытие паузы. Флаг EscapeConsumedThisFrame нужен потому,
         // что менеджер может отменить ребинд раньше в этом же кадре.

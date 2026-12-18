@@ -259,6 +259,7 @@ public class MagicAimController : MonoBehaviour
         if (uiManager != null && uiManager.IsOpen) return true;
 
         if (CultivationUIRoot.Instance != null && CultivationUIRoot.Instance.IsInputBlocked) return true;
+        if (playerController != null && playerController.IsMeditationLocked) return true;
 
         if (playerHealth == null && Time.unscaledTime >= nextHealthScan)
         {

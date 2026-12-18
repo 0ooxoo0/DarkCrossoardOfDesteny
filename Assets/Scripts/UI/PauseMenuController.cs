@@ -164,8 +164,20 @@ public sealed class PauseMenuController : MonoBehaviour
     private void CloseSettings()
     {
         if (settingsPanel == null) return;
-        if (gameMenu != null) gameMenu.CloseSubpanel(settingsPanel.gameObject);
-        else settingsPanel.gameObject.SetActive(false);
+
+        if (gameMenu != null)
+        {
+            // Закрываем верхнюю панель стека: если поверх меню настроек открыта
+            // дочерняя панель с несохранёнными изменениями, она покажет диалог.
+            if (gameMenu.IsAnyPanelOpen && settingsPanel.gameObject.activeSelf)
+                gameMenu.CloseTopPanel();
+            else
+                gameMenu.CloseSubpanel(settingsPanel.gameObject);
+        }
+        else
+        {
+            settingsPanel.gameObject.SetActive(false);
+        }
     }
 
     private void OpenSubpanel(string panelName)
