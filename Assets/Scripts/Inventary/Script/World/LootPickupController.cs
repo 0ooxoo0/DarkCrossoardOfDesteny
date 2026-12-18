@@ -310,8 +310,10 @@ public class LootPickupController : MonoBehaviour
     private bool HasAnimatorParameter(string parameterName)
     {
         if (animator == null || string.IsNullOrEmpty(parameterName)) return false;
+        if (animator.runtimeAnimatorController == null) return false;
 
         AnimatorControllerParameter[] parameters = animator.parameters;
+        if (parameters == null) return false;
         for (int i = 0; i < parameters.Length; i++)
         {
             if (parameters[i].name == parameterName) return true;
