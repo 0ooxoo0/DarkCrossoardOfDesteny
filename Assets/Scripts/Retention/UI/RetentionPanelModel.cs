@@ -39,6 +39,21 @@ public sealed class RetentionShopRowModel
     public string ButtonLabel;
 }
 
+public sealed class RetentionWeeklyRowModel
+{
+    public int Index;
+    public string Title;
+    public int Progress;
+    public int Target;
+    public int Reward;
+    public float Progress01;
+    public string ProgressText;
+    public string RewardText;
+    public string ButtonLabel;
+    public bool CanClaim;
+    public bool Claimed;
+}
+
 /// <summary>
 /// Чистая логика форматирования UI «Знамение Небес»: строки HUD-чипа, карточка омена,
 /// задания, печать дня, серия, товары лавки и причины недоступности покупки.
@@ -48,6 +63,56 @@ public static class RetentionPanelModel
 {
     public const string TabToday = "Сегодня";
     public const string TabShop = "Лавка";
+    public const string TabPath = "Путь";
+
+    public static string GetWeeklyTitle(int index)
+    {
+        switch (index)
+        {
+            case 0: return "Дыхание Луны";
+            case 1: return "Танец техник";
+            case 2: return "Алхимический долг";
+            default: return "Испытание Луны";
+        }
+    }
+
+    public static string FormatWeeklyLegend()
+    {
+        return "Испытания Луны сбрасываются в понедельник в 00:00. Редкий товар недели ждёт в лавке.";
+    }
+
+    public static RetentionWeeklyRowModel[] BuildWeeklyRows(RetentionState state)
+    {
+        if (state == null || state.Config == null || state.Config.WeeklyTargets == null)
+            return Array.Empty<RetentionWeeklyRowModel>();
+
+        int count = state.Config.WeeklyTargets.Count;
+        var rows = new RetentionWeeklyRowModel[count];
+        for (int i = 0; i < count; i++)
+        {
+            int target = state.Config.GetWeeklyTarget(i);
+            int progress = state.GetWeeklyProgress(i);
+            bool claimed = state.IsWeeklyClaimed(i);
+            int reward = state.Config.GetWeeklyReward(i);
+
+            var row = new RetentionWeeklyRowModel
+            {
+                Index = i,
+                Title = GetWeeklyTitle(i),
+                Progress = progress,
+                Target = target,
+                Reward = reward,
+                Progress01 = target > 0 ? Mathf.Clamp01((float)progress / target) : 0f,
+                ProgressText = progress + " / " + target,
+                RewardText = "+" + reward + " камней",
+                CanClaim = state.CanClaimWeekly(i),
+                Claimed = claimed
+            };
+            row.ButtonLabel = claimed ? "Получено" : row.CanClaim ? "Забрать" : "В процессе";
+            rows[i] = row;
+        }
+        return rows;
+    }
 
     public static string FormatOmenName(RetentionState state)
     {

@@ -354,6 +354,34 @@ public class RetentionTests
     }
 
     [Test]
+    public void WeeklyProgress_UpdatesByActions_CapsAndClaimsOnce()
+    {
+        var state = MakeState("2026-01-05"); // понедельник, 2026-W02
+        state.RegisterMeditationSeconds(650f);
+        Assert.That(state.GetWeeklyProgress(0), Is.EqualTo(600), "Недельная цель капается целью.");
+        for (int i = 0; i < 45; i++) state.RegisterAbilityCast();
+        Assert.That(state.GetWeeklyProgress(1), Is.EqualTo(40));
+        for (int i = 0; i < 4; i++) state.RegisterCraft();
+        Assert.That(state.GetWeeklyProgress(2), Is.EqualTo(3));
+
+        Assert.That(state.CanClaimWeekly(0), Is.True);
+        int stonesBefore = state.Stones;
+        Assert.That(state.TryClaimWeekly(0), Is.True);
+        Assert.That(state.Stones, Is.EqualTo(stonesBefore + 25));
+        Assert.That(state.TryClaimWeekly(0), Is.False, "Недельная награда выдаётся один раз.");
+        Assert.That(state.TryClaimWeekly(1), Is.True);
+        Assert.That(state.TryClaimWeekly(2), Is.True);
+        Assert.That(state.Stones, Is.EqualTo(stonesBefore + 80), "25 + 25 + 30 камней за неделю.");
+
+        state.Refresh("2026-01-12"); // следующий понедельник
+        Assert.That(state.GetWeeklyProgress(0), Is.EqualTo(0));
+        Assert.That(state.GetWeeklyProgress(1), Is.EqualTo(0));
+        Assert.That(state.GetWeeklyProgress(2), Is.EqualTo(0));
+        Assert.That(state.IsWeeklyClaimed(0), Is.False);
+        Assert.That(state.CanClaimWeekly(0), Is.False);
+    }
+
+    [Test]
     public void OmenMultipliers_MatchActiveOmen_AndResetWhenInactive()
     {
         var state = MakeState("2026-01-10", 99);

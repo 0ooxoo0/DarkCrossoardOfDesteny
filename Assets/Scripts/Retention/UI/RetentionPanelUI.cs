@@ -37,12 +37,24 @@ public class RetentionPanelUI : MonoBehaviour
         public TextMeshProUGUI BuyLabel;
     }
 
+    private sealed class WeeklyRowWidgets
+    {
+        public TextMeshProUGUI Title;
+        public Slider Bar;
+        public TextMeshProUGUI Progress;
+        public TextMeshProUGUI Reward;
+        public Button ClaimButton;
+        public TextMeshProUGUI ClaimLabel;
+    }
+
     private RetentionService service;
 
     private RectTransform todayTab;
     private RectTransform shopTab;
+    private RectTransform pathTab;
     private Image todayTabImage;
     private Image shopTabImage;
+    private Image pathTabImage;
     private TextMeshProUGUI headerStonesLabel;
 
     private TextMeshProUGUI omenNameLabel;
@@ -67,6 +79,9 @@ public class RetentionPanelUI : MonoBehaviour
     private TextMeshProUGUI shopStonesLabel;
     private TextMeshProUGUI shopStatusLabel;
     private readonly List<ShopRowWidgets> shopRows = new List<ShopRowWidgets>();
+
+    private TextMeshProUGUI weeklyLegendLabel;
+    private readonly List<WeeklyRowWidgets> weeklyRows = new List<WeeklyRowWidgets>();
 
     private int currentTab;
     private bool built;
@@ -116,6 +131,13 @@ public class RetentionPanelUI : MonoBehaviour
             new Vector2(208f, -66f), new Vector2(170f, 38f));
         shopTabImage = shopButton.targetGraphic as Image;
 
+        Button pathButton = CultivationUIFactory.CreateButton("Tab Path", window,
+            RetentionPanelModel.TabPath, new Vector2(170f, 38f), () => SelectTab(2),
+            CultivationUIFactory.GoldDim, 17f);
+        CultivationUIFactory.Place((RectTransform)pathButton.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(388f, -66f), new Vector2(170f, 38f));
+        pathTabImage = pathButton.targetGraphic as Image;
+
         headerStonesLabel = CultivationUIFactory.CreateText("HeaderStones", window, string.Empty, 18f,
             CultivationUIFactory.Gold, TextAlignmentOptions.TopRight);
         CultivationUIFactory.Place(headerStonesLabel.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
@@ -132,6 +154,12 @@ public class RetentionPanelUI : MonoBehaviour
             new Vector2(28f, -118f), new Vector2(ContentWidth, ContentHeight));
         shopTab = shopRect;
         BuildShopTab(shopRect);
+
+        var pathRect = CultivationUIFactory.CreateRect("Path Tab", window);
+        CultivationUIFactory.Place(pathRect, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(28f, -118f), new Vector2(ContentWidth, ContentHeight));
+        pathTab = pathRect;
+        BuildPathTab(pathRect);
 
         if (service != null) service.OnChanged += HandleServiceChanged;
         gameObject.SetActive(false);
@@ -313,6 +341,56 @@ public class RetentionPanelUI : MonoBehaviour
         }
     }
 
+    private void BuildPathTab(RectTransform parent)
+    {
+        weeklyLegendLabel = CultivationUIFactory.CreateText("Weekly Legend", parent,
+            RetentionPanelModel.FormatWeeklyLegend(), 14f, CultivationUIFactory.TextMuted, TextAlignmentOptions.TopLeft);
+        CultivationUIFactory.Place(weeklyLegendLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(4f, 0f), new Vector2(ContentWidth - 8f, 24f));
+
+        int count = service != null && service.Config != null && service.Config.WeeklyTargets != null
+            ? service.Config.WeeklyTargets.Count
+            : 3;
+
+        for (int i = 0; i < count; i++)
+        {
+            int index = i;
+            Image rowImage = CultivationUIFactory.CreateImage("Weekly Row " + i, parent,
+                new Color(0.08f, 0.09f, 0.11f, 0.9f));
+            CultivationUIFactory.Place(rowImage.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(0f, -40f - i * 82f), new Vector2(ContentWidth, 66f));
+
+            var widgets = new WeeklyRowWidgets();
+            widgets.Title = CultivationUIFactory.CreateText("Title", rowImage.rectTransform, string.Empty, 16f,
+                CultivationUIFactory.Gold, TextAlignmentOptions.MidlineLeft);
+            CultivationUIFactory.Place(widgets.Title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(12f, -6f), new Vector2(360f, 24f));
+
+            widgets.Bar = CultivationUIFactory.CreateBar("Progress", rowImage.rectTransform,
+                CultivationUIFactory.Success, out _, out _);
+            CultivationUIFactory.Place((RectTransform)widgets.Bar.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(12f, -38f), new Vector2(480f, 16f));
+
+            widgets.Progress = CultivationUIFactory.CreateText("Progress Text", rowImage.rectTransform,
+                string.Empty, 13f, CultivationUIFactory.TextMuted, TextAlignmentOptions.MidlineLeft);
+            CultivationUIFactory.Place(widgets.Progress.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(510f, -6f), new Vector2(160f, 24f));
+
+            widgets.Reward = CultivationUIFactory.CreateText("Reward", rowImage.rectTransform, string.Empty, 13f,
+                CultivationUIFactory.Gold, TextAlignmentOptions.MidlineLeft);
+            CultivationUIFactory.Place(widgets.Reward.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(510f, -36f), new Vector2(170f, 22f));
+
+            widgets.ClaimButton = CultivationUIFactory.CreateButton("Claim Weekly", rowImage.rectTransform,
+                "Забрать", new Vector2(150f, 40f), () => OnClaimWeekly(index), CultivationUIFactory.Gold, 14f);
+            CultivationUIFactory.Place((RectTransform)widgets.ClaimButton.transform, new Vector2(1f, 0.5f),
+                new Vector2(1f, 0.5f), new Vector2(-10f, 0f), new Vector2(150f, 40f));
+            widgets.ClaimLabel = widgets.ClaimButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+            weeklyRows.Add(widgets);
+        }
+    }
+
     private void OnDestroy()
     {
         if (service != null) service.OnChanged -= HandleServiceChanged;
@@ -355,7 +433,7 @@ public class RetentionPanelUI : MonoBehaviour
 
     public void SelectTab(int tabIndex)
     {
-        currentTab = Mathf.Clamp(tabIndex, 0, 1);
+        currentTab = Mathf.Clamp(tabIndex, 0, 2);
         if (IsOpen) Refresh();
     }
 
@@ -387,6 +465,13 @@ public class RetentionPanelUI : MonoBehaviour
         Refresh();
     }
 
+    private void OnClaimWeekly(int index)
+    {
+        if (service == null) return;
+        service.TryClaimWeekly(index);
+        Refresh();
+    }
+
     private void OnBuy(string entryId)
     {
         if (service == null) return;
@@ -409,13 +494,43 @@ public class RetentionPanelUI : MonoBehaviour
 
         if (todayTab != null) todayTab.gameObject.SetActive(currentTab == 0);
         if (shopTab != null) shopTab.gameObject.SetActive(currentTab == 1);
+        if (pathTab != null) pathTab.gameObject.SetActive(currentTab == 2);
+        Color activeTabColor = new Color(0.24f, 0.2f, 0.12f, 0.95f);
         if (todayTabImage != null)
-            todayTabImage.color = currentTab == 0 ? new Color(0.24f, 0.2f, 0.12f, 0.95f) : CultivationUIFactory.PanelLight;
+            todayTabImage.color = currentTab == 0 ? activeTabColor : CultivationUIFactory.PanelLight;
         if (shopTabImage != null)
-            shopTabImage.color = currentTab == 1 ? new Color(0.24f, 0.2f, 0.12f, 0.95f) : CultivationUIFactory.PanelLight;
+            shopTabImage.color = currentTab == 1 ? activeTabColor : CultivationUIFactory.PanelLight;
+        if (pathTabImage != null)
+            pathTabImage.color = currentTab == 2 ? activeTabColor : CultivationUIFactory.PanelLight;
 
         RefreshToday(state);
         RefreshShop(state);
+        RefreshWeekly(state);
+    }
+
+    private void RefreshWeekly(RetentionState state)
+    {
+        if (weeklyLegendLabel != null)
+            weeklyLegendLabel.text = RetentionPanelModel.FormatWeeklyLegend();
+
+        RetentionWeeklyRowModel[] rows = RetentionPanelModel.BuildWeeklyRows(state);
+        for (int i = 0; i < weeklyRows.Count; i++)
+        {
+            WeeklyRowWidgets widgets = weeklyRows[i];
+            if (i >= rows.Length)
+            {
+                widgets.ClaimButton.interactable = false;
+                continue;
+            }
+
+            RetentionWeeklyRowModel row = rows[i];
+            widgets.Title.text = row.Title;
+            widgets.Progress.text = row.ProgressText;
+            widgets.Reward.text = row.RewardText;
+            if (widgets.Bar != null) widgets.Bar.value = row.Progress01;
+            widgets.ClaimButton.interactable = row.CanClaim;
+            if (widgets.ClaimLabel != null) widgets.ClaimLabel.text = row.ButtonLabel;
+        }
     }
 
     private void RefreshToday(RetentionState state)

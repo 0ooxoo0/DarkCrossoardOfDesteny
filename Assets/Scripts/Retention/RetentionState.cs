@@ -387,19 +387,23 @@ public sealed class RetentionState
         return true;
     }
 
-    /// <summary>Учитывает секунды медитации (целые секунды копятся в цель meditate_60).</summary>
+    /// <summary>Учитывает секунды медитации (целые секунды копятся в цель meditate_60 и недельную цель).</summary>
     public bool RegisterMeditationSeconds(float seconds, string todayKey = null)
     {
         if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
         int whole = (int)Math.Floor(seconds + 0.0001f);
         if (whole <= 0) return false;
-        return AddTaskProgress(FindTaskIndex(RetentionDailyTasks.Meditate), whole);
+        bool changed = AddTaskProgress(FindTaskIndex(RetentionDailyTasks.Meditate), whole);
+        if (AddWeeklyProgress(0, whole)) changed = true;
+        return changed;
     }
 
     public bool RegisterAbilityCast(string todayKey = null)
     {
         if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
-        return AddTaskProgress(FindTaskIndex(RetentionDailyTasks.Cast), 1);
+        bool changed = AddTaskProgress(FindTaskIndex(RetentionDailyTasks.Cast), 1);
+        if (AddWeeklyProgress(1, 1)) changed = true;
+        return changed;
     }
 
     /// <summary>Прибавка опыта Ци: отрицательные дельты (сброс ступени/прорыв) игнорируются.</summary>
@@ -413,7 +417,9 @@ public sealed class RetentionState
     public bool RegisterCraft(string todayKey = null)
     {
         if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
-        return AddTaskProgress(FindTaskIndex(RetentionDailyTasks.Brew), 1);
+        bool changed = AddTaskProgress(FindTaskIndex(RetentionDailyTasks.Brew), 1);
+        if (AddWeeklyProgress(2, 1)) changed = true;
+        return changed;
     }
 
     public bool TryClaimTask(int index)
@@ -451,6 +457,17 @@ public sealed class RetentionState
     }
 
     // ------------------------------------------------------------ Недельные поля
+
+    private bool AddWeeklyProgress(int index, int amount)
+    {
+        if (amount <= 0 || index < 0 || index >= Data.weeklyProgress.Length) return false;
+        int target = Config.GetWeeklyTarget(index);
+        int before = Data.weeklyProgress[index];
+        int after = Math.Min(target, before + amount);
+        if (after == before) return false;
+        Data.weeklyProgress[index] = after;
+        return true;
+    }
 
     public int GetWeeklyProgress(int index)
     {

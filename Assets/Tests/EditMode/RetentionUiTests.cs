@@ -231,6 +231,51 @@ public class RetentionUiTests
     }
 
     [Test]
+    public void WeeklyRows_ReflectProgressAndClaimedState()
+    {
+        RetentionConfig config = MakeConfig();
+        try
+        {
+            RetentionState state = RetentionState.CreateNew(config, 4242, "2026-01-05");
+            Assert.That(RetentionPanelModel.TabPath, Is.EqualTo("Путь"));
+            Assert.That(RetentionPanelModel.FormatWeeklyLegend(), Does.Contain("понедельник"));
+
+            RetentionWeeklyRowModel[] rows = RetentionPanelModel.BuildWeeklyRows(state);
+            Assert.That(rows, Has.Length.EqualTo(3));
+            Assert.That(rows[0].Title, Is.EqualTo("Дыхание Луны"));
+            Assert.That(rows[0].ProgressText, Is.EqualTo("0 / 600"));
+            Assert.That(rows[0].RewardText, Is.EqualTo("+25 камней"));
+            Assert.That(rows[0].ButtonLabel, Is.EqualTo("В процессе"));
+            Assert.That(rows[0].CanClaim, Is.False);
+            Assert.That(rows[2].Title, Is.EqualTo("Алхимический долг"));
+
+            state.RegisterMeditationSeconds(600f);
+            for (int i = 0; i < 40; i++) state.RegisterAbilityCast();
+            for (int i = 0; i < 3; i++) state.RegisterCraft();
+
+            rows = RetentionPanelModel.BuildWeeklyRows(state);
+            Assert.That(rows[0].ProgressText, Is.EqualTo("600 / 600"));
+            Assert.That(rows[0].Progress01, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(rows[0].CanClaim, Is.True);
+            Assert.That(rows[0].ButtonLabel, Is.EqualTo("Забрать"));
+            Assert.That(rows[1].ProgressText, Is.EqualTo("40 / 40"));
+            Assert.That(rows[1].CanClaim, Is.True);
+            Assert.That(rows[2].ProgressText, Is.EqualTo("3 / 3"));
+            Assert.That(rows[2].RewardText, Is.EqualTo("+30 камней"));
+
+            Assert.That(state.TryClaimWeekly(0), Is.True);
+            rows = RetentionPanelModel.BuildWeeklyRows(state);
+            Assert.That(rows[0].Claimed, Is.True);
+            Assert.That(rows[0].ButtonLabel, Is.EqualTo("Получено"));
+            Assert.That(rows[0].CanClaim, Is.False);
+        }
+        finally
+        {
+            DestroyConfig(config);
+        }
+    }
+
+    [Test]
     public void RerollLabelsAndClockWarning_AreFormatted()
     {
         RetentionConfig config = MakeConfig();
