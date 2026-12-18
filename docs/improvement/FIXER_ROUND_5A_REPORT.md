@@ -97,3 +97,15 @@
 - `CombatHitbox.TryDamage` теперь молча пропускает любые триггеры без `IDamageable` (не только лут) — это убирает ложные warning'и от зон/лута.
 - `InputResolution`/`MagicAimController.cancelKey` (сейчас 60 в `Player.prefab`), cast-анимации, muzzle от руки, огонь в руке, щиты, trail оружия, кольцо прицела без опоры, хват меча, Alt-HUD, поза медитации, Дао/семена и Codex — не входили в 5A и оставлены на 5B–5E.
 - Новые `.csproj`-записи локальны и не коммитятся (`.csproj` в `.gitignore`); при перегенерации проекта Unity подхватит файлы по `.meta`.
+
+## Пост-фикс после Unity-прогона 5A
+
+Первый Unity EditMode-прогон после 5A: 423/485 passed, 62 failed. Две корневые причины (остальное — каскад):
+1. **`NameToLayer` в инициализаторах полей MonoBehaviour** (`LootPointerController.rayMask = LootLayer.Mask`, `LootViewArea.containerMask = LootLayer.Mask`): Unity бросал `UnityException: NameToLayer is not allowed to be called from a MonoBehaviour constructor (or instance field initializer)`.
+   - Исправлено в `LootInteractionRules.cs`: добавлена compile-time константа `LootLayer.FallbackMask = 1 << 19` (524288); в `LootPointerController.cs` и `LootViewArea.cs` инициализаторы полей используют `LootLayer.FallbackMask`. `NameToLayer`/`ResolveMask`/`LootLayer.Mask`/`Index` остались только в `Awake`/`Configure`/`Refresh`/рантайм-методах. Остальные вхождения `NameToLayer`/`GetMask` проверены — в инициализаторах полей MonoBehaviour их нет (только `Initialize`/`Awake`).
+   - Коммит: `82ffa866 fix(loot): не вызывать NameToLayer в инициализаторах полей MonoBehaviour`.
+2. **`InputActionRegistry.asset` не загружался** (`'InputActionDefinition' is missing the class attribute 'ExtensionOfNativeClass'!`, `Resources.Load<InputActionRegistry>` = null): `InputActionRegistry : ScriptableObject` был объявлен внутри `InputActionDefinition.cs`, а Unity требует совпадения имени файла и класса ScriptableObject.
+   - Класс `InputActionRegistry` (включая `CreateDefault()`) вынесен в новый `Assets/Scripts/Input/InputActionRegistry.cs` с новым `.meta` (`guid: 5f6e7d8c9b0a1f2e3d4c5b6a7f8e9d0c`), добавлен в `DarkCrossroad.Runtime.csproj`; `InputActionDefinition`/`InputActionIds` остались в `InputActionDefinition.cs`. В `Assets/Resources/InputActionRegistry.asset` обновлён `m_Script` на guid нового файла (`DarkCrossroad.Runtime::InputActionRegistry` сохранён).
+   - Коммит: `0a874f71 fix(input): вынести InputActionRegistry в отдельный файл ScriptableObject`.
+
+Финальная сборка после пост-фикса: `ThirdParty`, `World`, `Runtime`, `EditModeTests` — 0 ошибок (в `Runtime` одно старое `CS0414` `PlayerController.comboQueued`). Unity-прогон после пост-фикса — за оркестратором.
