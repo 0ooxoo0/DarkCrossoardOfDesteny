@@ -127,8 +127,9 @@ public class PersistenceTests
         Assert.That(catalog.Items, Is.Not.Null);
 
         string[] guids = AssetDatabase.FindAssets("t:ItemData", new[] { "Assets" });
-        Assert.That(guids.Length, Is.EqualTo(51), "Фактическое число ItemData-ассетов проекта.");
-        Assert.That(catalog.Items.Count, Is.EqualTo(51), "В каталоге должен быть каждый ItemData без пропусков.");
+        Assert.That(guids.Length, Is.GreaterThanOrEqualTo(51), "В проекте должно быть не меньше базового набора ItemData-ассетов.");
+        Assert.That(catalog.Items.Count, Is.EqualTo(guids.Length),
+            "В каталоге должен быть каждый ItemData-ассет проекта без пропусков.");
 
         var catalogIds = new HashSet<string>();
         for (int i = 0; i < catalog.Items.Count; i++)

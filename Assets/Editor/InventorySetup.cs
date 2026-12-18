@@ -154,7 +154,22 @@ public static class InventorySetup
         {
             string path = AssetDatabase.GUIDToAssetPath(guids[i]);
             ItemData item = AssetDatabase.LoadAssetAtPath<ItemData>(path);
-            if (item == null || item.DataVersion >= DataVersion) continue;
+            if (item == null) continue;
+
+            // Книги появились уже после старой раскладки ItemType: их нельзя
+            // прогонять через MapLegacyType, иначе тип 6 превратится в «Материал».
+            if (item.IsBook)
+            {
+                if (item.DataVersion < DataVersion)
+                {
+                    item.MarkMigrated(DataVersion);
+                    EditorUtility.SetDirty(item);
+                    migrated++;
+                }
+                continue;
+            }
+
+            if (item.DataVersion >= DataVersion) continue;
 
             SerializedObject serialized = new SerializedObject(item);
             SerializedProperty typeProperty = serialized.FindProperty("type");

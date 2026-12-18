@@ -8,6 +8,7 @@ public static class ItemTypeInfo
     private static readonly Color ConsumableColor = Hex("#8FBF7A");
     private static readonly Color QuestColor = Hex("#C98F5C");
     private static readonly Color MiscColor = Hex("#9C9384");
+    private static readonly Color BookColor = Hex("#D0A45E");
 
     /// <summary>Название категории для тултипа.</summary>
     public static string GetDisplayName(ItemType type)
@@ -19,6 +20,7 @@ public static class ItemTypeInfo
             case ItemType.Consumable: return "Расходник";
             case ItemType.Quest: return "Квестовый предмет";
             case ItemType.Misc: return "Материал";
+            case ItemType.Book: return "Книга";
             default: return type.ToString();
         }
     }
@@ -33,6 +35,7 @@ public static class ItemTypeInfo
             case ItemType.Consumable: return ConsumableColor;
             case ItemType.Quest: return QuestColor;
             case ItemType.Misc: return MiscColor;
+            case ItemType.Book: return BookColor;
             default: return Color.white;
         }
     }
@@ -57,6 +60,7 @@ public static class ItemUseKindInfo
             case ItemUseKind.Scroll: return "Свиток техники";
             case ItemUseKind.DaoSeed: return "Семя Дао";
             case ItemUseKind.BreakthroughMaterial: return "Материал прорыва";
+            case ItemUseKind.Book: return "Чтение";
             default: return string.Empty;
         }
     }

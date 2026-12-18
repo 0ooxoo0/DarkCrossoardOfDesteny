@@ -10,6 +10,7 @@
   <Project Path="GameCreator.Tests.Core.csproj" />
   <Project Path="DarkCrossroad.EditModeTests.csproj" />
   <Project Path="AllIn1VfxAssmebly.csproj" />
+  <Project Path="DarkCrossroad.BooksEditor.csproj" />
   <Project Path="AllIn1VfxTexDemoAssembly.csproj" />
   <Project Path="Arawn.Runtime.AutoOrbitCamera.csproj" />
   <Project Path="DarkCrossroad.ThirdParty.csproj" />

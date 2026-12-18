@@ -22,7 +22,10 @@ public enum ItemType
     /// <summary>Материалы, хлам и всё, что не попало в другие категории.</summary>
     Misc = 4,
     /// <summary>???.</summary>
-    Scroll = 5
+    Scroll = 5,
+
+    /// <summary>Книга. Не стакается и не надевается; читается через систему книг.</summary>
+    Book = 6
 }
 
 /// <summary>
@@ -48,7 +51,10 @@ public enum ItemUseKind
     DaoSeed = 4,
 
     /// <summary>Материал прорыва: применяется системой культивации, не вручную.</summary>
-    BreakthroughMaterial = 5
+    BreakthroughMaterial = 5,
+
+    /// <summary>Книга: открывает читалку через BookRuntimeBootstrap.</summary>
+    Book = 6
 }
 
 /// <summary>
@@ -150,6 +156,9 @@ public class ItemData : ScriptableObject
         }
     }
 
+    /// <summary>Книга (новый тип, появившийся уже после миграции старых ItemType).</summary>
+    public bool IsBook => type == ItemType.Book || useKind == ItemUseKind.Book;
+
     /// <summary>Версия данных, через которую работает миграция старых ассетов.</summary>
     public int DataVersion => dataVersion;
 
@@ -168,6 +177,10 @@ public class ItemData : ScriptableObject
     private void OnValidate()
     {
         maxStackSize = Mathf.Max(1, maxStackSize);
+
+        // В старой раскладке ItemType книг не было: такие ассеты не должны попасть
+        // под legacy-миграцию InventorySetup и превратиться в «Материал».
+        if (IsBook && dataVersion < 1) dataVersion = 1;
 
         // Оружие и броня никогда не стакаются: так проще и безопаснее для экипировки.
         if (IsEquipment)

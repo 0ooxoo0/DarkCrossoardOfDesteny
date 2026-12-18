@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 748f5366ad13bb847badf83a3d621242, type: 3}
+  m_Name: BookCatalog
+  m_EditorClassIdentifier: DarkCrossroad.Runtime::BookCatalog
+  entries:
+  - book: {fileID: 11400000, guid: 0dfe09f5bc7fbd743b7fa75ff0315238, type: 2}
+    item: {fileID: 11400000, guid: 5c8becf34912e0d41b0239cbc39f52c3, type: 2}
+  - book: {fileID: 11400000, guid: a6034b5ba154f8d4ba6e18ff9a5f5e2f, type: 2}
+    item: {fileID: 11400000, guid: 53cf6a99ed50cdd40a23ea75b5affe86, type: 2}
+  - book: {fileID: 11400000, guid: 350e1f2bda62f3743bb5984d3aad3c30, type: 2}
+    item: {fileID: 11400000, guid: 73091ad2e9307f54483079b6959b8101, type: 2}
+  - book: {fileID: 11400000, guid: 3871b9408ae457949b113f2ec08afb81, type: 2}
+    item: {fileID: 11400000, guid: 225764e70db0fcb478bb7bbce9afecc7, type: 2}
+  - book: {fileID: 11400000, guid: 7dd64724f90733f4eb01cf382705a2a2, type: 2}
+    item: {fileID: 11400000, guid: 17beccb84d4c90848bf1f35a0f80a5e4, type: 2}
+  - book: {fileID: 11400000, guid: e645131c6501db8459c8c936817ca220, type: 2}
+    item: {fileID: 11400000, guid: c37c60e26d54da5409194a9ec8b86f51, type: 2}
+  - book: {fileID: 11400000, guid: 60c1a125f393f6d48b41ef2f3eff495f, type: 2}
+    item: {fileID: 11400000, guid: 829b5e6b536663c4ba042d50084ad3a4, type: 2}
