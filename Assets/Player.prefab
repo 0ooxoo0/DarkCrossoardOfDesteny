@@ -5125,6 +5125,8 @@ MonoBehaviour:
   weaponModeParam: WeaponMode
   rightHand: {fileID: 2186707679935301323}
   startingWeapon: {fileID: 11400000, guid: d65852f5b49641d47aa67796aaf57fa3, type: 2}
+  criticalChance: 0.3
+  criticalDamageMultiplier: 2
 --- !u!114 &4103899246082561591
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5231,7 +5233,8 @@ MonoBehaviour:
   hitStopTimeScale: 0.05
   hitStopCooldown: 0.08
   hitStopOnPlayerDamage: 0
-  impactEffect: {fileID: 7434498302926140362, guid: 66209373dd5e22140a220a74414d244b, type: 3}
+  impactEffect: {fileID: 660604078598729712, guid: 8d182daa521f86f4aac13cae8b4bf5ce, type: 3}
+  criticalEffect: {fileID: 416251089823111746, guid: 089b419d7f219a14d9f3904728e82378, type: 3}
   killEffect: {fileID: 2133094190082574920, guid: 2e5def6525d468240bb3148fa1d83e83, type: 3}
   effectLifetime: 2
   cameraFollow: {fileID: 0}

@@ -31,6 +31,12 @@ public class WeaponManager : MonoBehaviour
     [Header("Start")]
     [SerializeField] private WeaponData startingWeapon;
 
+    [Header("Critical Hits")]
+    [Tooltip("Шанс критического удара игрока (0..1).")]
+    [SerializeField, Range(0f, 1f)] private float criticalChance = 0.3f;
+    [Tooltip("Множитель урона критического удара.")]
+    [SerializeField, Min(1f)] private float criticalDamageMultiplier = 2f;
+
     public WeaponData CurrentWeapon => currentWeapon;
 
     public event Action<WeaponData> OnWeaponEquipped;
@@ -86,6 +92,7 @@ public class WeaponManager : MonoBehaviour
             if (fistHitbox == null)
                 fistHitbox = fistWeapon.gameObject.AddComponent<CombatHitbox>();
             fistHitbox.DamageMultiplier = playerDamageMultiplier;
+            ApplyCritical(fistHitbox);
         }
 
         EnsureFistRigidbody();
@@ -197,6 +204,7 @@ public class WeaponManager : MonoBehaviour
                 {
                     fistHitbox.Configure(weapon.damage, CombatTeam.Player, transform);
                     fistHitbox.DamageMultiplier = playerDamageMultiplier;
+                    ApplyCritical(fistHitbox);
                 }
             }
         }
@@ -383,8 +391,16 @@ public class WeaponManager : MonoBehaviour
         swordHitbox = hitboxObject.AddComponent<CombatHitbox>();
         swordHitbox.Configure(weapon.damage, CombatTeam.Player, transform);
         swordHitbox.DamageMultiplier = playerDamageMultiplier;
+        ApplyCritical(swordHitbox);
         if (TechniqueDamage.HasValue) swordHitbox.SetDamageOverride(TechniqueDamage);
         swordHitbox.SetActive(false);
+    }
+
+    /// <summary>Переносит параметры крита игрока на хитбокс оружия или кулаков.</summary>
+    private void ApplyCritical(CombatHitbox hitbox)
+    {
+        if (hitbox == null) return;
+        hitbox.ConfigureCritical(criticalChance, criticalDamageMultiplier);
     }
 
     private void ClearWeaponModel()

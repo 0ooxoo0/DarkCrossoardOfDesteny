@@ -17,6 +17,12 @@ public class CombatHitbox : MonoBehaviour
     [SerializeField] private bool useOverlapFallback = true;
     [SerializeField] private LayerMask targetLayers = ~0;
 
+    [Header("Критические удары")]
+    [Tooltip("Шанс критического удара (0..1). 0 — криты выключены.")]
+    [SerializeField, Range(0f, 1f)] private float criticalChance;
+    [Tooltip("Множитель урона критического удара.")]
+    [SerializeField, Min(1f)] private float criticalDamageMultiplier = 2f;
+
     [Header("Проверка препятствий")]
     [Tooltip("Не бить сквозь стены: между владельцем и целью не должно быть препятствия.")]
     [SerializeField] private bool requireLineOfSight = true;
@@ -60,6 +66,27 @@ public class CombatHitbox : MonoBehaviour
     {
         get => damageMultiplier;
         set => damageMultiplier = Mathf.Max(0f, value);
+    }
+
+    /// <summary>Шанс критического удара (0..1). 0 — криты выключены.</summary>
+    public float CriticalChance
+    {
+        get => criticalChance;
+        set => criticalChance = Mathf.Clamp01(value);
+    }
+
+    /// <summary>Множитель урона критического удара.</summary>
+    public float CriticalDamageMultiplier
+    {
+        get => criticalDamageMultiplier;
+        set => criticalDamageMultiplier = Mathf.Max(1f, value);
+    }
+
+    /// <summary>Настраивает критический удар для этого хитбокса.</summary>
+    public void ConfigureCritical(float chance, float multiplier)
+    {
+        CriticalChance = chance;
+        CriticalDamageMultiplier = multiplier;
     }
 
     /// <summary>Слои целей. Для зон магии приходит из AbilityData.damageLayers.</summary>
@@ -232,6 +259,16 @@ public class CombatHitbox : MonoBehaviour
             return;
         }
 
+        // Критический удар: шанс и множитель урона. Блок уже отсечён выше,
+        // поэтому крит не тратится на заблокированный удар.
+        bool isCritical = criticalChance > 0f && Random.value < criticalChance;
+        if (isCritical)
+        {
+            appliedDamage *= Mathf.Max(1f, criticalDamageMultiplier);
+            info.Amount = appliedDamage;
+            info.IsCritical = true;
+        }
+
         target.TakeDamage(info);
 
         // Смерть отложена до конца кадра, поэтому «убил ли» спрашиваем до отчёта:
@@ -246,7 +283,7 @@ public class CombatHitbox : MonoBehaviour
             Attacker = myRoot.gameObject,
             Victim = targetRoot,
             Kind = killed ? ImpactKind.Killed : ImpactKind.Hit,
-            IsCritical = info.IsCritical,
+            IsCritical = isCritical,
             IsPeriodic = PeriodicImpacts
         });
     }

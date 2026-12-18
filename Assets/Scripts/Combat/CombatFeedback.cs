@@ -17,8 +17,10 @@ public class CombatFeedback : MonoBehaviour
     [SerializeField] private bool hitStopOnPlayerDamage = false;
 
     [Header("Impact VFX")]
-    [Tooltip("Префаб искр/вспышки в точке удара.")]
+    [Tooltip("Префаб искр/вспышки в точке обычного удара.")]
     [SerializeField] private GameObject impactEffect;
+    [Tooltip("Префаб эффекта критического удара.")]
+    [SerializeField] private GameObject criticalEffect;
     [Tooltip("Префаб эффекта добивания.")]
     [SerializeField] private GameObject killEffect;
     [SerializeField, Min(0.1f)] private float effectLifetime = 2f;
@@ -216,7 +218,15 @@ public class CombatFeedback : MonoBehaviour
 
     private void SpawnEffect(CombatImpact impact)
     {
-        GameObject prefab = impact.Kind == ImpactKind.Killed && killEffect != null ? killEffect : impactEffect;
+        // Критический удар важнее добивания: огненный эффект должен быть виден и на крит-килле.
+        GameObject prefab;
+        if (impact.IsCritical && criticalEffect != null)
+            prefab = criticalEffect;
+        else if (impact.Kind == ImpactKind.Killed && killEffect != null)
+            prefab = killEffect;
+        else
+            prefab = impactEffect;
+
         if (prefab == null) return;
 
         Vector3 forward = Vector3.up;
