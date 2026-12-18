@@ -188,6 +188,214 @@ public class DaoProgressionTests
     }
 
     [Test]
+    public void MeditationProgress_ShowsLiveRatesGoalsAndSession()
+    {
+        var input = new MeditationProgressInput
+        {
+            ExperienceQi = 40,
+            ExperienceToNext = 100,
+            HasActiveDao = true,
+            DaoName = "Путь Меча",
+            DaoTotalPoints = 14,
+            DaoFreePoints = 12,
+            DaoLevel = 2,
+            DaoIntoLevel = 4,
+            DaoPointsPerLevel = 10,
+            Comprehension = 3,
+            ComprehensionFraction = 0.5f,
+            XpPerSecond = 15f,
+            DaoPerSecond = 2f,
+            QiPerSecond = 6f,
+            ComprehensionPerMinute = 3f,
+            SessionExperience = 40,
+            SessionDaoPoints = 6,
+            SessionComprehension = 1,
+            SessionQi = 24,
+            IsMeditating = true,
+            IsSafeZone = true,
+            Multiplier = 2f,
+            AnyFreeDaoPoints = true
+        };
+
+        MeditationProgressSnapshot snapshot = MeditationProgressModel.Build(input);
+
+        Assert.That(snapshot.ExperienceLine, Does.Contain("40 / 100"));
+        Assert.That(snapshot.ExperienceLine, Does.Contain("+15/с"));
+        Assert.That(snapshot.ExperienceLine, Does.Contain("до следующей ступени"));
+        Assert.That(snapshot.ExperienceLine, Does.Contain("~4 с"));
+        Assert.That(snapshot.Experience01, Is.EqualTo(0.4f).Within(0.001f));
+
+        Assert.That(snapshot.DaoLine, Does.Contain("Путь Меча"));
+        Assert.That(snapshot.DaoLine, Does.Contain("всего 14"));
+        Assert.That(snapshot.DaoLine, Does.Contain("уровень 2"));
+        Assert.That(snapshot.DaoLine, Does.Contain("свободно 12"));
+        Assert.That(snapshot.DaoLine, Does.Contain("до следующего уровня"));
+        Assert.That(snapshot.DaoLine, Does.Contain("~3 с"));
+        Assert.That(snapshot.Dao01, Is.EqualTo(0.4f).Within(0.001f));
+
+        Assert.That(snapshot.ComprehensionLine, Does.Contain("Прозрение: 3"));
+        Assert.That(snapshot.ComprehensionLine, Does.Contain("+0.05/с"));
+        Assert.That(snapshot.ComprehensionLine, Does.Contain("до +1"));
+        Assert.That(snapshot.ComprehensionLine, Does.Contain("~10 с"));
+
+        Assert.That(snapshot.RateLine, Does.Contain("+15 XP/с"));
+        Assert.That(snapshot.RateLine, Does.Contain("+2 Дао/с"));
+        Assert.That(snapshot.RateLine, Does.Contain("Прозрение +3/мин"));
+        Assert.That(snapshot.RateLine, Does.Contain("Ци +6/с"));
+
+        Assert.That(snapshot.SessionLine, Does.Contain("опыт +40"));
+        Assert.That(snapshot.SessionLine, Does.Contain("Дао +6"));
+        Assert.That(snapshot.SessionLine, Does.Contain("Прозрение +1"));
+        Assert.That(snapshot.SessionLine, Does.Contain("Ци +24"));
+
+        Assert.That(snapshot.PointsHintLine, Does.Contain("Доступны очки Дао"));
+        Assert.That(snapshot.ZoneLine, Does.Contain("У Алтаря"));
+        Assert.That(snapshot.ZoneLine, Does.Contain("×2.0"));
+        Assert.That(snapshot.ZoneLine, Does.Contain("без штрафа"));
+        Assert.That(snapshot.ExperienceCapped, Is.False);
+        Assert.That(snapshot.ShowOpenCultivationButton, Is.False);
+    }
+
+    [Test]
+    public void MeditationProgress_AtCap_ShowsBreakthroughBannerAndButton()
+    {
+        var input = new MeditationProgressInput
+        {
+            ExperienceQi = 100,
+            ExperienceToNext = 100,
+            CanBreakthrough = true,
+            HasActiveDao = true,
+            DaoName = "Путь Меча",
+            DaoTotalPoints = 10,
+            DaoFreePoints = 10,
+            DaoLevel = 2,
+            DaoIntoLevel = 0,
+            DaoPointsPerLevel = 10,
+            XpPerSecond = 15f,
+            DaoPerSecond = 2f,
+            QiPerSecond = 6f,
+            IsMeditating = true,
+            IsSafeZone = false,
+            Multiplier = 1f
+        };
+
+        MeditationProgressSnapshot snapshot = MeditationProgressModel.Build(input);
+        Assert.That(snapshot.ExperienceCapped, Is.True);
+        Assert.That(snapshot.ShowOpenCultivationButton, Is.True);
+        Assert.That(snapshot.ExperienceLine, Does.Contain("ступень заполнена"));
+        Assert.That(snapshot.NextStepLine, Does.Contain("Опыт ступени заполнен"));
+        Assert.That(snapshot.NextStepLine, Does.Contain("Прорыв"));
+        Assert.That(snapshot.ZoneLine, Does.Contain("Срыв Ци"));
+        Assert.That(snapshot.Experience01, Is.EqualTo(1f).Within(0.001f));
+
+        input.AtMaxStage = true;
+        MeditationProgressSnapshot max = MeditationProgressModel.Build(input);
+        Assert.That(max.ExperienceCapped, Is.False);
+        Assert.That(max.ShowOpenCultivationButton, Is.False);
+        Assert.That(max.NextStepLine, Does.Contain("предел"));
+    }
+
+    [Test]
+    public void InterruptionMessage_HasNumbersAndAltarAdvice_NoTornado()
+    {
+        CultivationConfig config = CultivationConfig.Load();
+        Assert.That(config, Is.Not.Null);
+        MeditationRiskConfig risk = config.MeditationRisk;
+        Assert.That(risk, Is.Not.Null);
+        CultivationFailureStage stage = risk.GetStage(1);
+        Assert.That(stage, Is.Not.Null);
+
+        string message = MeditationProgressModel.FormatInterruptionMessage(stage, 15);
+        Assert.That(message, Does.Contain("Медитация прервана"));
+        Assert.That(message, Does.Contain("15% опыта сессии"));
+        Assert.That(message, Does.Contain("Срыв Ци 30 с"));
+        Assert.That(message, Does.Contain("реген Ци −25%"));
+        Assert.That(message, Does.Contain("урон −10%"));
+        Assert.That(message, Does.Contain("HP −10%"));
+        Assert.That(message, Does.Contain("медитация недоступна 5 с"));
+        Assert.That(message, Does.Contain("Совет: медитируйте у Алтаря"));
+        Assert.That(message, Does.Contain("×2"));
+        Assert.That(message, Does.Contain("без штрафа"));
+        Assert.That(message.ToLowerInvariant(), Does.Not.Contain("торнадо"));
+    }
+
+    [Test]
+    public void QiSurgeVfx_IsNotBlueTornado()
+    {
+        CultivationConfig config = CultivationConfig.Load();
+        Assert.That(config, Is.Not.Null);
+        Assert.That(config.VfxConfig, Is.Not.Null);
+        GameObject surge = config.VfxConfig.QiSurgePrefab;
+        if (surge != null)
+        {
+            string path = UnityEditor.AssetDatabase.GetAssetPath(surge);
+            Assert.That(path, Does.Not.Contain("Blue Tornado"));
+        }
+        else
+        {
+            Assert.That(surge, Is.Null, "«Буря» Blue Tornado убрана из конфига.");
+        }
+    }
+
+    [Test]
+    public void MeditationController_BlockedEnterReason_AndCapTickKeepsDaoAndComprehension()
+    {
+        CultivationConfig config = CultivationConfig.Load();
+        MeditationRiskConfig risk = config.MeditationRisk;
+
+        var host = Track(new GameObject("MeditationProbe"));
+        CultivationSystem cultivation = host.AddComponent<CultivationSystem>();
+        var realm = Track(ScriptableObject.CreateInstance<CultivationRealm>());
+        realm.Setup("Смертное тело", string.Empty, string.Empty, 0, 3, 0f, 0f, 0f, 0, 0.35f,
+            new List<string>());
+        cultivation.Initialize(new List<CultivationRealm> { realm }, 0, 1, 100, 1.45f, 0.35f);
+
+        QiComponent qi = host.AddComponent<QiComponent>();
+        qi.Configure(100f, 1f, true);
+        qi.SetCurrent(50f);
+
+        DaoSystem dao = host.AddComponent<DaoSystem>();
+        var swordPath = Track(ScriptableObject.CreateInstance<DaoPath>());
+        swordPath.Setup(DaoType.Sword, "Путь Меча", string.Empty, string.Empty, Color.white, 4, null,
+            new List<TechniqueData>());
+        dao.Initialize(new List<DaoPath> { swordPath }, cultivation, true,
+            new List<DaoType> { DaoType.Sword }, 10, 1);
+
+        CultivationDebuffController debuffs = host.AddComponent<CultivationDebuffController>();
+        debuffs.Initialize(risk, cultivation, qi);
+        MeditationConsequenceService consequences = host.AddComponent<MeditationConsequenceService>();
+        consequences.Initialize(risk, debuffs, cultivation);
+
+        MeditationController meditation = host.AddComponent<MeditationController>();
+        meditation.Initialize(cultivation, dao, qi, 1f, 15, 2, 6f, 3f);
+        meditation.InitializeRisk(risk, debuffs, consequences, null);
+
+        debuffs.Apply(risk.GetStage(1), 1);
+        Assert.That(meditation.EnterMeditation(out string blockedReason), Is.False);
+        Assert.That(blockedReason, Does.Contain("недоступна"));
+        Assert.That(meditation.LastBlockReason, Is.EqualTo(blockedReason));
+        Assert.That(meditation.IsMeditating, Is.False);
+
+        debuffs.ClearAll();
+
+        // Опыт ступени уже на максимуме: медитация обязана продолжать копить Дао и Прозрение.
+        cultivation.SetExperienceQi(cultivation.ExperienceQiToNextStageInt);
+        Assert.That(meditation.EnterMeditation(out string okReason), Is.True, okReason);
+        for (int i = 0; i < 21; i++) meditation.ApplyTickForTests();
+
+        Assert.That(cultivation.ExperienceQi, Is.EqualTo(cultivation.ExperienceQiToNextStageInt));
+        Assert.That(dao.GetPoints(DaoType.Sword), Is.EqualTo(42), "21 тик × 2 очка Дао.");
+        Assert.That(meditation.Session.AccumulatedDaoPoints, Is.EqualTo(42));
+        Assert.That(meditation.Session.AccumulatedExperience, Is.EqualTo(0),
+            "При полном опыте переполнение не записывается как полученный опыт.");
+        Assert.That(cultivation.Comprehension, Is.EqualTo(1), "Прозрение копится непрерывно: 21 × 0.05 = +1.");
+        Assert.That(meditation.Session.AccumulatedComprehension, Is.EqualTo(1));
+        Assert.That(meditation.Session.AccumulatedQi, Is.GreaterThan(0), "Ци за сессию учитывается.");
+
+        meditation.ExitMeditation();
+    }
+
+    [Test]
     public void UserFacingDaoTexts_DoNotContainDeveloperPrompt()
     {
         string uiSource = File.ReadAllText(Path.Combine(Application.dataPath,

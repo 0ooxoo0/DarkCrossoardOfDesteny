@@ -519,8 +519,15 @@ public class CultivationUI : MonoBehaviour
             return;
         }
 
-        if (meditation.EnterMeditation())
+        if (meditation.EnterMeditation(out string reason))
+        {
             Close();
+            return;
+        }
+
+        string message = "Медитация недоступна: " + (string.IsNullOrEmpty(reason) ? "причина неизвестна" : reason);
+        ShowHint(message);
+        CultivationUIRoot.Instance?.ShowToast(message);
     }
 
     private void StartBreakthrough()

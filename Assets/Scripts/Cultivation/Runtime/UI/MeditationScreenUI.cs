@@ -28,8 +28,10 @@ public class MeditationScreenUI : MonoBehaviour
     private TextMeshProUGUI multiplierLabel;
     private TextMeshProUGUI debuffLabel;
     private TextMeshProUGUI reasonLabel;
+    private TextMeshProUGUI nextStepLabel;
     private TextMeshProUGUI buttonLabel;
     private Button actionButton;
+    private Button openCultivationButton;
 
     private float refreshTimer;
 
@@ -79,9 +81,12 @@ public class MeditationScreenUI : MonoBehaviour
         zoneLabel = CreateLine(windowRect, "Zone", 17f, CultivationUIFactory.Success, -170f);
         multiplierLabel = CreateLine(windowRect, "Multiplier", 15f, CultivationUIFactory.TextMuted, -198f);
 
-        sessionLabel = CreateBox(windowRect, "Session", -232f, 180f, CultivationUIFactory.TextMain);
+        sessionLabel = CreateBox(windowRect, "Session", -232f, 146f, CultivationUIFactory.TextMain);
 
-        debuffLabel = CreateBox(windowRect, "Debuffs", -424f, 138f, CultivationUIFactory.TextMuted);
+        nextStepLabel = CreateBox(windowRect, "NextStep", -382f, 44f, CultivationUIFactory.Gold);
+        nextStepLabel.textWrappingMode = TextWrappingModes.Normal;
+
+        debuffLabel = CreateBox(windowRect, "Debuffs", -432f, 120f, CultivationUIFactory.TextMuted);
 
         reasonLabel = CultivationUIFactory.CreateText("Reason", windowRect, string.Empty, 15f,
             CultivationUIFactory.Danger, TextAlignmentOptions.Center);
@@ -91,8 +96,14 @@ public class MeditationScreenUI : MonoBehaviour
         actionButton = CultivationUIFactory.CreateButton("Action", windowRect, "Медитировать",
             new Vector2(280f, 54f), ToggleMeditation, CultivationUIFactory.Gold, 20f);
         CultivationUIFactory.Place((RectTransform)actionButton.transform, new Vector2(0.5f, 0f),
-            new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(280f, 54f));
+            new Vector2(0.5f, 0f), new Vector2(-150f, 26f), new Vector2(280f, 54f));
         buttonLabel = actionButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+        openCultivationButton = CultivationUIFactory.CreateButton("Open Cultivation", windowRect,
+            "Открыть культивацию", new Vector2(270f, 54f), OpenCultivation, CultivationUIFactory.Success, 18f);
+        CultivationUIFactory.Place((RectTransform)openCultivationButton.transform, new Vector2(0.5f, 0f),
+            new Vector2(0.5f, 0f), new Vector2(155f, 26f), new Vector2(270f, 54f));
+        openCultivationButton.gameObject.SetActive(false);
 
         var hint = CultivationUIFactory.CreateText("Hint", windowRect, "Esc — закрыть экран",
             13f, CultivationUIFactory.TextMuted, TextAlignmentOptions.Center);
@@ -286,19 +297,31 @@ public class MeditationScreenUI : MonoBehaviour
         if (meditation.IsMeditating)
         {
             meditation.RequestManualStop();
+            Refresh();
             return;
         }
 
-        if (IsBlocked(out string reason))
+        if (!meditation.EnterMeditation(out string reason))
         {
-            reasonLabel.text = reason;
+            string message = string.IsNullOrEmpty(reason) ? "Не удалось начать медитацию" : reason;
+            if (reasonLabel != null) reasonLabel.text = message;
+            CultivationUIRoot.Instance?.ShowToast("Медитация недоступна: " + message);
+            Refresh();
             return;
         }
 
-        if (!meditation.EnterMeditation())
-            reasonLabel.text = "Не удалось начать медитацию";
-
+        if (reasonLabel != null) reasonLabel.text = string.Empty;
         Refresh();
+    }
+
+    private void OpenCultivation()
+    {
+        if (CultivationUIRoot.Instance != null)
+        {
+            CultivationUIRoot.Instance.OpenCultivationPanel();
+            return;
+        }
+        Close();
     }
 
     private bool IsBlocked(out string reason)
@@ -326,14 +349,16 @@ public class MeditationScreenUI : MonoBehaviour
     {
         if (meditation == null || cultivation == null) return;
 
-        RefreshRealm();
-        RefreshZone();
-        RefreshSession();
+        MeditationProgressSnapshot progress = meditation.GetProgressSnapshot();
+        RefreshRealm(progress);
+        RefreshZone(progress);
+        RefreshSession(progress);
+        RefreshNextStep(progress);
         RefreshDebuffs();
-        RefreshButton();
+        RefreshButton(progress);
     }
 
-    private void RefreshRealm()
+    private void RefreshRealm(MeditationProgressSnapshot progress)
     {
         CultivationRealm realm = cultivation.CurrentRealm;
         string realmName = realm != null ? realm.RealmName : "Неизвестно";
@@ -342,22 +367,14 @@ public class MeditationScreenUI : MonoBehaviour
                               "/" + cultivation.StagesInCurrentRealm;
 
         if (experienceLabel != null)
-        {
-            int current = cultivation.ExperienceQi;
-            int next = cultivation.ExperienceQiToNextStageInt;
-            experienceLabel.text = cultivation.IsAtMaxStage
-                ? "Опыт Ци: " + current + " (предел)"
-                : "Опыт Ци: " + current + "/" + next + "   (" +
-                  Mathf.RoundToInt(cultivation.ExperienceNormalized * 100f) + "%)";
-        }
+            experienceLabel.text = progress.ExperienceLine;
 
         if (comprehensionLabel != null)
-            comprehensionLabel.text = "Прозрение: " + cultivation.Comprehension +
-                                      "   ·   шанс прорыва " +
+            comprehensionLabel.text = progress.ComprehensionLine + "   ·   шанс прорыва " +
                                       Mathf.RoundToInt(cultivation.ComputeSuccessChance() * 100f) + "%";
     }
 
-    private void RefreshZone()
+    private void RefreshZone(MeditationProgressSnapshot progress)
     {
         bool safe = meditation.IsInSafeZone;
         float multiplier = meditation.CurrentMultiplier;
@@ -365,45 +382,33 @@ public class MeditationScreenUI : MonoBehaviour
         if (zoneLabel != null)
         {
             zoneLabel.text = safe
-                ? "Безопасное место · множитель ×" + multiplier.ToString("0.0")
-                : "Опасная зона · риск прерывания";
+                ? "Безопасное место · множитель ×" + multiplier.ToString("0.0") + " · без штрафа за остановку"
+                : "Опасная зона · ручная остановка оставит последствия";
             zoneLabel.color = safe ? CultivationUIFactory.Success : CultivationUIFactory.Danger;
         }
 
         if (multiplierLabel != null)
-        {
-            multiplierLabel.text = "В секунду: опыт +" + Mathf.RoundToInt(meditation.ExperiencePerSecond) +
-                                   "   ·   Дао +" + meditation.DaoPointsPerSecond.ToString("0.#") +
-                                   "   ·   Ци +" + meditation.QiRestorePerSecond.ToString("0.#");
-
-            if (dao != null && dao.ActiveDao.HasValue)
-                multiplierLabel.text += "   ·   путь " + DaoTypeInfo.GetDisplayName(dao.ActiveDao.Value);
-
-            if (risk != null)
-                multiplierLabel.text += "   ·   радиус угрозы " + risk.ThreatRadius.ToString("0.#") + " м";
-        }
+            multiplierLabel.text = progress.RateLine;
     }
 
-    private void RefreshSession()
+    private void RefreshSession(MeditationProgressSnapshot progress)
     {
         if (sessionLabel == null) return;
 
         if (!meditation.IsMeditating)
         {
             MeditationSession snapshot = meditation.Session;
-            if (snapshot.AccumulatedExperience > 0 || snapshot.AccumulatedDaoPoints > 0)
+            if (snapshot.AccumulatedExperience > 0 || snapshot.AccumulatedDaoPoints > 0 ||
+                snapshot.AccumulatedComprehension > 0 || snapshot.AccumulatedQi > 0)
             {
                 sessionLabel.text = "Прошлая медитация:\n" +
-                                    "  опыт Ци +" + snapshot.AccumulatedExperience + "\n" +
-                                    "  Дао +" + snapshot.AccumulatedDaoPoints + "\n" +
-                                    "  Прозрение +" + snapshot.AccumulatedComprehension;
+                                    "  " + progress.SessionLine + "\n" +
+                                    "  " + progress.DaoLine;
             }
             else
             {
-                sessionLabel.text = "Медитация не начата.\n" +
-                                    (meditation.IsInSafeZone
-                                        ? "В безопасном месте риск отсутствует."
-                                        : "Вне безопасного места прерывание оставит последствия.");
+                sessionLabel.text = "Медитация не начата.\n" + progress.ZoneLine + "\n" +
+                                    DaoProgressionModel.PointsHint;
             }
 
             return;
@@ -414,9 +419,24 @@ public class MeditationScreenUI : MonoBehaviour
 
         sessionLabel.text = "Идёт медитация · " + Mathf.FloorToInt(seconds / 60f) + ":" +
                             Mathf.FloorToInt(seconds % 60f).ToString("00") + "\n" +
-                            "  опыт Ци +" + session.AccumulatedExperience + "\n" +
-                            "  Дао +" + session.AccumulatedDaoPoints + "\n" +
-                            "  Прозрение +" + session.AccumulatedComprehension;
+                            progress.DaoLine + "\n" +
+                            progress.SessionLine;
+    }
+
+    private void RefreshNextStep(MeditationProgressSnapshot progress)
+    {
+        if (nextStepLabel == null) return;
+
+        if (!string.IsNullOrEmpty(progress.NextStepLine) && !string.IsNullOrEmpty(progress.PointsHintLine))
+            nextStepLabel.text = progress.NextStepLine + "\n" + progress.PointsHintLine;
+        else if (!string.IsNullOrEmpty(progress.NextStepLine))
+            nextStepLabel.text = progress.NextStepLine;
+        else
+            nextStepLabel.text = progress.PointsHintLine;
+
+        nextStepLabel.color = progress.ExperienceCapped
+            ? CultivationUIFactory.Success
+            : CultivationUIFactory.Gold;
     }
 
     private void RefreshDebuffs()
@@ -467,8 +487,11 @@ public class MeditationScreenUI : MonoBehaviour
                " · HP ×" + stage.MaxHealthMultiplier.ToString("0.00");
     }
 
-    private void RefreshButton()
+    private void RefreshButton(MeditationProgressSnapshot progress)
     {
+        if (openCultivationButton != null)
+            openCultivationButton.gameObject.SetActive(progress != null && progress.ShowOpenCultivationButton);
+
         if (actionButton == null) return;
 
         bool meditating = meditation.IsMeditating;
@@ -487,7 +510,9 @@ public class MeditationScreenUI : MonoBehaviour
             image.color = new Color(accent.r * 0.35f, accent.g * 0.35f, accent.b * 0.35f, 1f);
         }
 
-        if (reasonLabel != null)
-            reasonLabel.text = blocked ? reason : string.Empty;
+        if (reasonLabel != null && blocked)
+            reasonLabel.text = reason;
+        else if (reasonLabel != null && meditating)
+            reasonLabel.text = string.Empty;
     }
 }

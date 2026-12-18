@@ -27,6 +27,7 @@ public class CultivationUIRoot : MonoBehaviour
     public BreakthroughUI BreakthroughPanel { get; private set; }
     public CultivationQuickBarUI QuickBar { get; private set; }
     public DaoSettingsPanelUI DaoSettings { get; private set; }
+    public CultivationToastUI Toast { get; private set; }
 
     private MeditationController meditation;
     private CultivationCastController caster;
@@ -162,6 +163,10 @@ public class CultivationUIRoot : MonoBehaviour
         BreakthroughPanel = breakthroughRect.gameObject.AddComponent<BreakthroughUI>();
         BreakthroughPanel.Build(breakthrough, cultivation);
 
+        var toastRect = CultivationUIFactory.CreateRect("Cultivation Toast", canvas.transform);
+        Toast = toastRect.gameObject.AddComponent<CultivationToastUI>();
+        Toast.Build(canvas.transform);
+
         if (caster == null) return;
 
         var quickRect = CultivationUIFactory.CreateRect("Quick Bar", transform);
@@ -200,11 +205,27 @@ public class CultivationUIRoot : MonoBehaviour
 
         if (CultivationInput.Pressed(InputActionIds.Meditation, Key.B, KeyCode.B) && !IsInputBlocked && meditation != null)
         {
-            if (meditation.IsMeditating) meditation.RequestManualStop();
-            else meditation.EnterMeditation();
+            if (meditation.IsMeditating)
+                meditation.RequestManualStop();
+            else if (!meditation.EnterMeditation(out string reason))
+                ShowToast("Медитация недоступна: " + reason);
         }
 
         UpdateQuickBarVisibility();
+    }
+
+    /// <summary>Показать тост культивации (причина отказа, последствия прерывания).</summary>
+    public void ShowToast(string message, float duration = 6f)
+    {
+        if (Toast != null) Toast.Show(message, duration);
+    }
+
+    /// <summary>Открыть панель культивации (например, кнопкой «Открыть культивацию» при заполненном опыте).</summary>
+    public void OpenCultivationPanel()
+    {
+        if (MeditationScreen != null && MeditationScreen.IsOpen) MeditationScreen.Close();
+        if (CultivationPanel == null || CultivationPanel.IsOpen) return;
+        CultivationPanel.Open();
     }
 
     private void UpdateQuickBarVisibility()

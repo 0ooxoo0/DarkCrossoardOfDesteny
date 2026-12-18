@@ -95,6 +95,11 @@ public class MeditationController : MonoBehaviour
     public DaoSystem Dao => dao;
     public QiComponent Qi => qi;
     public bool InterruptOnDamage { get => interruptOnDamage; set => interruptOnDamage = value; }
+    /// <summary>Причина последнего отказа EnterMeditation (пусто — вход удался).</summary>
+    public string LastBlockReason { get; private set; } = string.Empty;
+    /// <summary>Итог последнего прерывания (стадия, потеря опыта, текст тоста).</summary>
+    public MeditationInterruptionResult LastInterruption { get; private set; } = new MeditationInterruptionResult();
+    public string LastInterruptionMessage => LastInterruption != null ? LastInterruption.Message : string.Empty;
 
     /// <summary>Снимок текущей медитации: сколько накоплено до прерывания.</summary>
     public MeditationSession Session { get; } = new MeditationSession();
@@ -147,6 +152,11 @@ public class MeditationController : MonoBehaviour
         ? 0f
         : daoPointsPerTick / tickInterval * CurrentMultiplier * externalDaoMultiplier;
     public float QiRestorePerSecond => qiRestorePerSecond * CurrentMultiplier;
+    public float ComprehensionPerMinuteEffective => comprehensionPerMinute * externalComprehensionMultiplier *
+                                                     (cultivation != null ? cultivation.ComprehensionGainMultiplier : 1f);
+    public float ComprehensionPerSecond => ComprehensionPerMinuteEffective / 60f;
+    /// <summary>Дробная часть Прозрения к следующему +1 (0..1).</summary>
+    public float ComprehensionAccumulator => Mathf.Clamp01(comprehensionAccumulator);
 
     private void OnEnable()
     {
@@ -232,24 +242,55 @@ public class MeditationController : MonoBehaviour
         if (whole <= 0) return;
 
         restoreAccumulator -= whole;
-        qi.Restore(whole);
+        int restored = qi.Restore(whole);
+        if (restored > 0) Session.AddQi(restored);
     }
 
     public bool EnterMeditation()
     {
-        if (IsMeditating) return false;
+        return EnterMeditation(out _);
+    }
+
+    /// <summary>Вход в медитацию с причиной отказа (для тоста/подсказки UI).</summary>
+    public bool EnterMeditation(out string reason)
+    {
+        reason = string.Empty;
+        LastBlockReason = string.Empty;
+
+        if (IsMeditating)
+        {
+            reason = "Медитация уже идёт";
+            LastBlockReason = reason;
+            return false;
+        }
+
         if (cultivation == null)
         {
+            reason = "Нет системы культивации — медитация невозможна";
+            LastBlockReason = reason;
             Debug.LogWarning("[Meditation] Нет CultivationSystem — медитация невозможна.");
             return false;
         }
 
         if (playerHealth != null && playerHealth.IsDead)
+        {
+            reason = "Персонаж мёртв — медитация невозможна";
+            LastBlockReason = reason;
             return false;
+        }
 
         if (debuffs != null && debuffs.IsMeditationBlocked)
         {
-            Debug.Log("[Meditation] Медитация заблокирована последствиями срыва.");
+            if (debuffs.MeditationBlockRemaining > 0f)
+                reason = "Медитация недоступна ещё " + Mathf.CeilToInt(debuffs.MeditationBlockRemaining) +
+                         " с (последствия срыва Ци)";
+            else if (debuffs.QiRegenMultiplier <= 0f)
+                reason = "Ци не восстанавливается — медитация невозможна";
+            else
+                reason = "Медитация заблокирована последствиями срыва Ци";
+
+            LastBlockReason = reason;
+            Debug.Log("[Meditation] " + reason);
             return false;
         }
 
@@ -273,7 +314,7 @@ public class MeditationController : MonoBehaviour
 
         StartMeditationVfx();
         ApplyAnimatorTrigger(true);
-        tickRoutine = StartCoroutine(TickRoutine());
+        if (Application.isPlaying) tickRoutine = StartCoroutine(TickRoutine());
         OnMeditationStarted?.Invoke();
         return true;
     }
@@ -340,8 +381,15 @@ public class MeditationController : MonoBehaviour
         bool wasSafe = Session.WasSafe;
         ExitMeditation();
 
+        LastInterruption = new MeditationInterruptionResult();
         if (consequences != null)
+        {
             consequences.Apply(reason, Session, wasSafe);
+            LastInterruption = consequences.LastResult ?? new MeditationInterruptionResult();
+        }
+
+        if (string.IsNullOrEmpty(LastInterruption.Message))
+            LastInterruption.Message = "Медитация прервана.";
 
         Session.Reset();
         OnMeditationInterrupted?.Invoke();
@@ -374,36 +422,111 @@ public class MeditationController : MonoBehaviour
             yield return wait;
             if (!IsMeditating) yield break;
 
-            float multiplier = CurrentMultiplier;
-            int experience = Mathf.RoundToInt(experienceQiPerTick * multiplier * externalXpMultiplier);
-            int points = Mathf.RoundToInt(daoPointsPerTick * multiplier * externalDaoMultiplier);
-
-            if (cultivation != null)
-            {
-                cultivation.AddExperienceQi(experience);
-                Session.AddExperience(experience);
-            }
-
-            if (dao != null && dao.ActiveDao.HasValue)
-            {
-                dao.AddPoints(dao.ActiveDao.Value, points);
-                Session.AddDaoPoints(points);
-            }
-
-            if (cultivation != null && comprehensionPerMinute > 0f)
-            {
-                comprehensionAccumulator += comprehensionPerMinute * externalComprehensionMultiplier * (tickInterval / 60f);
-                int comprehension = Mathf.FloorToInt(comprehensionAccumulator);
-                if (comprehension > 0)
-                {
-                    comprehensionAccumulator -= comprehension;
-                    cultivation.AddComprehension(comprehension);
-                    Session.AddComprehension(comprehension);
-                }
-            }
-
+            ApplyTick(out int experience, out int points, out float multiplier);
             OnMeditationTick?.Invoke(experience, points, multiplier);
         }
+    }
+
+    /// <summary>Один тик медитации: опыт (клампится ступенью), очки Дао, Прозрение.</summary>
+    private void ApplyTick(out int experience, out int points, out float multiplier)
+    {
+        multiplier = CurrentMultiplier;
+        experience = Mathf.RoundToInt(experienceQiPerTick * multiplier * externalXpMultiplier);
+        points = Mathf.RoundToInt(daoPointsPerTick * multiplier * externalDaoMultiplier);
+
+        if (cultivation != null)
+        {
+            int before = cultivation.ExperienceQi;
+            cultivation.AddExperienceQi(experience);
+            Session.AddExperience(cultivation.ExperienceQi - before);
+        }
+
+        if (dao != null && dao.ActiveDao.HasValue)
+        {
+            DaoType active = dao.ActiveDao.Value;
+            int before = dao.GetPoints(active);
+            dao.AddPoints(active, points);
+            Session.AddDaoPoints(dao.GetPoints(active) - before);
+        }
+
+        if (cultivation != null && comprehensionPerMinute > 0f)
+        {
+            comprehensionAccumulator += comprehensionPerMinute * externalComprehensionMultiplier * (tickInterval / 60f);
+            int comprehension = Mathf.FloorToInt(comprehensionAccumulator);
+            if (comprehension > 0)
+            {
+                comprehensionAccumulator -= comprehension;
+                int before = cultivation.Comprehension;
+                cultivation.AddComprehension(comprehension);
+                Session.AddComprehension(cultivation.Comprehension - before);
+            }
+        }
+    }
+
+    /// <summary>Тестовый вызов одного тика без ожидания корутины (EditMode).</summary>
+    internal void ApplyTickForTests()
+    {
+        ApplyTick(out _, out _, out _);
+    }
+
+    /// <summary>Собирает входные данные для чистой модели прогресса медитации.</summary>
+    internal MeditationProgressInput BuildProgressInput()
+    {
+        var input = new MeditationProgressInput();
+        if (cultivation != null)
+        {
+            input.ExperienceQi = cultivation.ExperienceQi;
+            input.ExperienceToNext = cultivation.ExperienceQiToNextStageInt;
+            input.AtMaxStage = cultivation.IsAtMaxStage;
+            input.CanBreakthrough = cultivation.CanAttemptBreakthrough(out _);
+            input.Comprehension = cultivation.Comprehension;
+        }
+
+        if (dao != null && dao.ActiveDao.HasValue)
+        {
+            DaoType active = dao.ActiveDao.Value;
+            input.HasActiveDao = true;
+            input.DaoName = DaoProgressionModel.GetPathName(dao, active);
+            input.DaoTotalPoints = dao.GetPoints(active);
+            input.DaoFreePoints = dao.GetFreePoints(active);
+            input.DaoLevel = dao.GetLevel(active);
+            input.DaoIntoLevel = dao.GetPointsIntoLevel(active);
+            input.DaoPointsPerLevel = dao.PointsPerLevel;
+            input.DaoMaxLevel = dao.IsMaxLevel(active);
+        }
+
+        if (dao != null)
+        {
+            for (int i = 0; i < DaoTypeInfo.All.Length; i++)
+            {
+                DaoType type = DaoTypeInfo.All[i];
+                if (dao.IsDaoUnlocked(type) && dao.GetFreePoints(type) > 0)
+                {
+                    input.AnyFreeDaoPoints = true;
+                    break;
+                }
+            }
+        }
+
+        input.ComprehensionFraction = comprehensionAccumulator;
+        input.XpPerSecond = ExperiencePerSecond;
+        input.DaoPerSecond = DaoPointsPerSecond;
+        input.QiPerSecond = QiRestorePerSecond;
+        input.ComprehensionPerMinute = ComprehensionPerMinuteEffective;
+        input.SessionExperience = Session.AccumulatedExperience;
+        input.SessionDaoPoints = Session.AccumulatedDaoPoints;
+        input.SessionComprehension = Session.AccumulatedComprehension;
+        input.SessionQi = Session.AccumulatedQi;
+        input.IsMeditating = IsMeditating;
+        input.IsSafeZone = IsInSafeZone;
+        input.Multiplier = CurrentMultiplier;
+        return input;
+    }
+
+    /// <summary>Готовый снимок строк/шкал прогресса для оверлея и окна медитации.</summary>
+    public MeditationProgressSnapshot GetProgressSnapshot()
+    {
+        return MeditationProgressModel.Build(BuildProgressInput());
     }
 
     private void StartMeditationVfx()

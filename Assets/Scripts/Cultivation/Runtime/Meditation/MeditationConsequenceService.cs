@@ -1,4 +1,15 @@
+using System;
 using UnityEngine;
+
+/// <summary>Итог применения последствий прерывания: для тоста и тестов.</summary>
+public sealed class MeditationInterruptionResult
+{
+    public bool Applied;
+    public int Severity;
+    public int LostExperience;
+    public CultivationFailureStage Stage;
+    public string Message = string.Empty;
+}
 
 /// <summary>
 /// Считает последствия прерванной медитации: выбирает стадию, отнимает опыт
@@ -12,6 +23,10 @@ public class MeditationConsequenceService : MonoBehaviour
     [SerializeField] private CultivationDebuffController debuffs;
     [SerializeField] private CultivationSystem cultivation;
     [SerializeField] private MeditationRiskConfig config;
+
+    /// <summary>Последний применённый результат (для тоста «Медитация прервана: …»).</summary>
+    public MeditationInterruptionResult LastResult { get; private set; } = new MeditationInterruptionResult();
+    public event Action<MeditationInterruptionResult> OnConsequencesApplied;
 
     /// <summary>Передаёт ссылки из bootstrap.</summary>
     public void Initialize(MeditationRiskConfig riskConfig, CultivationDebuffController debuffController,
@@ -28,6 +43,8 @@ public class MeditationConsequenceService : MonoBehaviour
     /// </summary>
     public void Apply(MeditationInterruptionReason reason, MeditationSession session, bool wasSafe)
     {
+        LastResult = new MeditationInterruptionResult();
+
         if (reason == MeditationInterruptionReason.Death) return;
         if (config == null) return;
 
@@ -42,6 +59,15 @@ public class MeditationConsequenceService : MonoBehaviour
         if (debuffs != null)
             debuffs.Apply(stage, severity);
 
+        LastResult = new MeditationInterruptionResult
+        {
+            Applied = true,
+            Severity = severity,
+            LostExperience = lost,
+            Stage = stage,
+            Message = MeditationProgressModel.FormatInterruptionMessage(stage, lost)
+        };
+        OnConsequencesApplied?.Invoke(LastResult);
         Debug.Log($"[Meditation] {reason}: {stage.DisplayName} (стадия {severity}), потеряно {lost} опыта.");
     }
 

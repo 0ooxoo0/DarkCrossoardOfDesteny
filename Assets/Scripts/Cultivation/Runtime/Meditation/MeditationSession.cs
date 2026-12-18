@@ -12,6 +12,7 @@ public class MeditationSession
     public int AccumulatedExperience { get; private set; }
     public int AccumulatedDaoPoints { get; private set; }
     public int AccumulatedComprehension { get; private set; }
+    public int AccumulatedQi { get; private set; }
 
     /// <summary>Начинает новую сессию и обнуляет накопления.</summary>
     public void Start(bool safe)
@@ -22,6 +23,7 @@ public class MeditationSession
         AccumulatedExperience = 0;
         AccumulatedDaoPoints = 0;
         AccumulatedComprehension = 0;
+        AccumulatedQi = 0;
     }
 
     /// <summary>Сбрасывает сессию без начисления последствий.</summary>
@@ -33,6 +35,7 @@ public class MeditationSession
         AccumulatedExperience = 0;
         AccumulatedDaoPoints = 0;
         AccumulatedComprehension = 0;
+        AccumulatedQi = 0;
     }
 
     public void AddExperience(int amount)
@@ -48,5 +51,10 @@ public class MeditationSession
     public void AddComprehension(int amount)
     {
         if (amount > 0) AccumulatedComprehension += amount;
+    }
+
+    public void AddQi(int amount)
+    {
+        if (amount > 0) AccumulatedQi += amount;
     }
 }

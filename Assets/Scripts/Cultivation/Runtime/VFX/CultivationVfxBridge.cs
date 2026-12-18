@@ -151,6 +151,15 @@ public class CultivationVfxBridge : MonoBehaviour
     {
         if (kind == CultivationVfxKind.None || origin == null) return;
 
+        // «Буря» при срыве Ци больше не используется: только слабый локальный всплеск,
+        // чтобы прерывание не выглядело как торнадо вокруг игрока.
+        if (kind == CultivationVfxKind.QiSurge)
+        {
+            Vector3 surgePoint = origin.position + Vector3.up * effectHeight;
+            CultivationVfxFactory.CreateCastBurst(surgePoint, qiSurgeColor, 0.65f);
+            return;
+        }
+
         if (Spawn(PrefabFor(kind), origin) != null)
         {
             if (kind == CultivationVfxKind.Severing) ShowVignette();
@@ -162,9 +171,6 @@ public class CultivationVfxBridge : MonoBehaviour
         Vector3 point = origin.position + Vector3.up * effectHeight;
         switch (kind)
         {
-            case CultivationVfxKind.QiSurge:
-                CultivationVfxFactory.CreateCastBurst(point, qiSurgeColor, 1.2f);
-                break;
             case CultivationVfxKind.QiDeviation:
                 CultivationVfxFactory.CreateCastBurst(point, qiDeviationColor, 1.7f);
                 CultivationVfxFactory.PlayFlash(origin, qiDeviationColor, 3f, 1.2f);
