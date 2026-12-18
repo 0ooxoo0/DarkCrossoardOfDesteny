@@ -4874,6 +4874,7 @@ GameObject:
   - component: {fileID: 3517849316680144806}
   - component: {fileID: 7712345678901234567}
   - component: {fileID: 8812345678901234567}
+  - component: {fileID: 8812345678901234568}
   m_Layer: 7
   m_Name: Player
   m_TagString: Player
@@ -5666,3 +5667,22 @@ MonoBehaviour:
   handFirePrefab: {fileID: 179617693071064624, guid: 1c915fc3826055a42869a7ddcc4680ee, type: 3}
   handScale: 0.085
   castHoldSeconds: 0.5
+--- !u!114 &8812345678901234568
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4621653112199636550}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a504c672a5b482ea860894d94ddb61f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WeaponTrailController
+  weaponManager: {fileID: 7359351532270535140}
+  playerController: {fileID: 2797467021992692300}
+  trailMaterial: {fileID: 2100000, guid: 27540318ac9b7e9409b221aa3f4b3b7f, type: 2}
+  trailTime: 0.16
+  trailWidth: 0.07
+  trailColor: {r: 1, g: 0.55, b: 0.2, a: 0.9}
+  minVertexDistance: 0.04

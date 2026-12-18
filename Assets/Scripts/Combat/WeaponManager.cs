@@ -38,6 +38,9 @@ public class WeaponManager : MonoBehaviour
     [SerializeField, Min(1f)] private float criticalDamageMultiplier = 2f;
 
     public WeaponData CurrentWeapon => currentWeapon;
+    public GameObject WeaponModelInstance => weaponModelInstance;
+    public Transform RightHand => rightHand;
+    public Animator Animator => animator;
 
     public event Action<WeaponData> OnWeaponEquipped;
 
@@ -409,7 +412,8 @@ public class WeaponManager : MonoBehaviour
         swordHitbox = null;
         if (weaponModelInstance == null) return;
 
-        Destroy(weaponModelInstance);
+        if (Application.isPlaying) Destroy(weaponModelInstance);
+        else DestroyImmediate(weaponModelInstance);
         weaponModelInstance = null;
     }
 

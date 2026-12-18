@@ -21,20 +21,20 @@ MonoBehaviour:
     \u043D\u0430 \u0438\u0433\u0440\u043E\u043A\u0435, \u0441\u0438\u043B\u0430 \u2014,
     \u0426\u0438 35, \u041A\u0414 25 \u0441."
   daoType: 2
-  kind: 0
+  kind: 3
   rank: 8
   requiredDaoLevel: 4
   requiredRealmIndex: 0
   qiCost: 35
   cooldown: 25
-  power: 0
+  power: 35
   castAnimationClip: {fileID: 0}
   vfxPrefab: {fileID: 5950102653247709576, guid: 67835848808b2f447966a8254c425056, type: 3}
   range: 4
   radius: 1.5
   delivery: 4
   speed: 0
-  lifetime: 10
+  lifetime: 5
   impactPrefab: {fileID: 0}
   muzzlePrefab: {fileID: 0}
   homing: 0

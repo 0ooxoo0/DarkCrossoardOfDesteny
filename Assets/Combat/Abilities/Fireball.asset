@@ -42,7 +42,7 @@ MonoBehaviour:
   delivery: 1
   speed: 28
   lifetime: 3
-  impactPrefab: {fileID: 416251089823111746, guid: 089b419d7f219a14d9f3904728e82378, type: 3}
+  impactPrefab: {fileID: 389972561583142955, guid: 87c98964701f3c24e85447def3205030, type: 3}
   muzzlePrefab: {fileID: 2590524686154786745, guid: c36d5378bbd530f4f9bf1ddacb282ab3, type: 3}
   homing: 0
   qiOnImpact: 0

@@ -363,10 +363,12 @@ public class CultivationAbilityBridge : MonoBehaviour
         }
     }
 
-    private static bool IsMeleeTechnique(TechniqueData technique)
+    internal static bool IsMeleeTechnique(TechniqueData technique)
     {
         if (technique.Kind == TechniqueKind.Passive) return false;
         if (technique.Kind == TechniqueKind.Aura) return false;
+        // Щит (Block) — всегда Self-заклинание, даже если школа Меча/Кулака/Тела.
+        if (technique.Kind == TechniqueKind.Block) return false;
 
         // Школа решает только для удара в упор: снаряд, луч и аура — магия,
         // даже если техника принадлежит Мечу или Кулаку.

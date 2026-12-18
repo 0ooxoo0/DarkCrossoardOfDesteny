@@ -27,7 +27,7 @@ MonoBehaviour:
   power: 35
   lifetime: 5
   castAnimationClip: {fileID: 0}
-  vfxPrefab: {fileID: 0}
+  vfxPrefab: {fileID: 6875871598205834589, guid: 9550b0e9bb6a31e418251bc80db726af, type: 3}
   range: 4
   radius: 1.5
   passiveEffect: 0

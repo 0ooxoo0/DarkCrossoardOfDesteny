@@ -8,7 +8,9 @@ public enum ImpactVfxProfile
     Impact,
     Critical,
     Kill,
-    MagicImpact
+    MagicImpact,
+    Explosion,
+    ExplosionBomb
 }
 
 /// <summary>
@@ -23,11 +25,16 @@ public static class ImpactEffectNormalizer
     public const float CriticalScale = 0.2f;
     public const float KillScale = 1f;
     public const float MagicImpactScale = 0.22f;
+    public const float ExplosionScale = 0.33f;
+    public const float ExplosionBombScale = 0.28f;
 
     public const float ImpactLifetime = 0.9f;
     public const float CriticalLifetime = 0.7f;
     public const float MagicImpactLifetime = 1.5f;
+    public const float ExplosionLifetime = 2.7f;
+    public const float ExplosionBombLifetime = 2.3f;
     public const float KillLifetimeDefault = 2f;
+    public const int ExplosionMaxParticlesPerSystem = 120;
 
     private static readonly string[] ImpactDisabled = { "ImpactSmoke" };
     private static readonly string[] CriticalDisabled =
@@ -38,6 +45,14 @@ public static class ImpactEffectNormalizer
     {
         "ImpactGlow", "ImpactGlowLight", "ImpactFlare", "ImpactSmoke",
         "Glow", "ShockwaveDistortion"
+    };
+    private static readonly string[] ExplosionDisabled =
+    {
+        "FaintOrange", "Burnmark", "Burnmark2", "Distort", "SmokeVerticalToon", "SmokeSideToon"
+    };
+    private static readonly string[] ExplosionBombDisabled =
+    {
+        "Glow", "Burnmark", "LateSmoke", "SmokeSide", "SmokeTop", "ShockwaveDistortion"
     };
     private static readonly string[] NoneDisabled = Array.Empty<string>();
 
@@ -57,6 +72,8 @@ public static class ImpactEffectNormalizer
             case ImpactVfxProfile.Critical: return CriticalScale;
             case ImpactVfxProfile.Kill: return KillScale;
             case ImpactVfxProfile.MagicImpact: return MagicImpactScale;
+            case ImpactVfxProfile.Explosion: return ExplosionScale;
+            case ImpactVfxProfile.ExplosionBomb: return ExplosionBombScale;
             default: return ImpactScale;
         }
     }
@@ -71,6 +88,10 @@ public static class ImpactEffectNormalizer
                 return ImpactLifetime;
             case ImpactVfxProfile.MagicImpact:
                 return MagicImpactLifetime;
+            case ImpactVfxProfile.Explosion:
+                return ExplosionLifetime;
+            case ImpactVfxProfile.ExplosionBomb:
+                return ExplosionBombLifetime;
             case ImpactVfxProfile.Kill:
                 return Mathf.Clamp(configuredLifetime > 0f ? configuredLifetime : KillLifetimeDefault, 1f, 3f);
             default:
@@ -86,6 +107,8 @@ public static class ImpactEffectNormalizer
             case ImpactVfxProfile.Critical: return CriticalDisabled;
             case ImpactVfxProfile.MagicImpact: return MagicDisabled;
             case ImpactVfxProfile.Impact: return ImpactDisabled;
+            case ImpactVfxProfile.Explosion: return ExplosionDisabled;
+            case ImpactVfxProfile.ExplosionBomb: return ExplosionBombDisabled;
             default: return NoneDisabled;
         }
     }
@@ -110,13 +133,42 @@ public static class ImpactEffectNormalizer
             if (!string.IsNullOrEmpty(childName)) DisableByName(root, childName);
         }
 
+        if (profile == ImpactVfxProfile.Explosion || profile == ImpactVfxProfile.ExplosionBomb)
+            ClampParticles(root, ExplosionMaxParticlesPerSystem);
+
         return ResolveLifetime(profile, configuredLifetime);
     }
 
-    /// <summary>Взрыв снаряда/магии: локальный эффект без 9-метрового глоу и полноэкранной вспышки.</summary>
+    /// <summary>
+    /// Взрыв снаряда/магии: локальный эффект без 9-метрового глоу и полноэкранной вспышки.
+    /// Toon Explosion и Explosion Bomb получают собственные компактные профили (3–4 м / 2–3 с).
+    /// </summary>
     public static float ApplyMagicImpact(GameObject instance)
     {
+        if (instance != null)
+        {
+            string name = instance.name ?? string.Empty;
+            if (name.IndexOf("Toon Explosion", StringComparison.OrdinalIgnoreCase) >= 0)
+                return Apply(instance, ImpactVfxProfile.Explosion);
+            if (name.IndexOf("Explosion Bomb", StringComparison.OrdinalIgnoreCase) >= 0)
+                return Apply(instance, ImpactVfxProfile.ExplosionBomb);
+        }
+
         return Apply(instance, ImpactVfxProfile.MagicImpact);
+    }
+
+    /// <summary>Ограничивает частицы каждого PS взрыва, чтобы 12–15 тысяч частиц не заливали экран.</summary>
+    private static void ClampParticles(Transform root, int maxPerSystem)
+    {
+        ParticleSystem[] systems = root.GetComponentsInChildren<ParticleSystem>(true);
+        for (int i = 0; i < systems.Length; i++)
+        {
+            ParticleSystem system = systems[i];
+            if (system == null) continue;
+            ParticleSystem.MainModule main = system.main;
+            main.maxParticles = Mathf.Min(Mathf.Max(1, main.maxParticles), Mathf.Max(1, maxPerSystem));
+            main.stopAction = ParticleSystemStopAction.None;
+        }
     }
 
     private static void DisableByName(Transform root, string targetName)

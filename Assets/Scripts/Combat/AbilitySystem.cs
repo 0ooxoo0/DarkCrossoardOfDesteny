@@ -76,6 +76,7 @@ public class AbilitySystem : MonoBehaviour
     private SpellHandAnchor handAnchor;
     private SpellHandVfx handVfx;
     private SpellCastAnimator castAnimator;
+    private GameObject selfVfxInstance;
 
     // Окно генерации Ци от Impact: подписываемся на CombatEvents, пока зона урона жива.
     private Transform impactQiOwner;
@@ -97,6 +98,7 @@ public class AbilitySystem : MonoBehaviour
     {
         CombatEvents.Impact -= HandleCombatImpact;
         StopAuraQiRegen();
+        DestroySelfVfx();
     }
 
     private void Awake()
@@ -132,6 +134,8 @@ public class AbilitySystem : MonoBehaviour
 
     private void Update()
     {
+        UpdateSelfVfxState();
+
         InputRemapManager remap = InputRemapManager.Instance;
         if (remap == null && Keyboard.current == null) return;
         if (Time.timeScale <= 0f) return;
@@ -777,10 +781,9 @@ public class AbilitySystem : MonoBehaviour
                 break;
 
             case AbilityDelivery.Self:
-                // Щит/бафф на игроке: VFX живёт столько же, сколько эффект.
+                // Щит/бафф на игроке: VFX привязан к игроку и нормализован под ~1.4 м.
                 // Без префаба механика щита всё равно работает.
-                Destroy(CreateEffectInstance(ability, caster.position, caster.rotation),
-                    Mathf.Max(0.1f, ability.lifetime));
+                SpawnSelfVfx(ability, caster);
                 ApplySelfShield(ability);
                 break;
 
@@ -847,6 +850,50 @@ public class AbilitySystem : MonoBehaviour
         var line = beam.AddComponent<MagicBeam>();
         line.Configure(aimPoint, ResolveMagicPower(ability), ability.magicRadius,
             ability.lifetime, ability.magicHitboxLifetime, ResolveCaster(), ability.damageLayers);
+    }
+
+    /// <summary>
+    /// Self-VFX щита: один экземпляр-ребёнок игрока на высоте груди, нормализованный
+    /// по диаметру, без коллайдеров; предыдущий щит заменяется, смерть/выключение убирают VFX.
+    /// </summary>
+    private void SpawnSelfVfx(AbilityData ability, Transform caster)
+    {
+        DestroySelfVfx();
+        if (ability == null || ability.vfxPrefab == null || caster == null) return;
+
+        GameObject vfx = Instantiate(ability.vfxPrefab, caster, false);
+        vfx.name = "SelfVfx_" + (string.IsNullOrEmpty(ability.abilityId) ? ability.name : ability.abilityId);
+        vfx.transform.localPosition = new Vector3(0f, ShieldVfxNormalizer.ShieldHeight, 0f);
+        vfx.transform.localRotation = Quaternion.identity;
+
+        float diameter = ShieldVfxNormalizer.MeasureDiameter(vfx);
+        float scale = ShieldVfxNormalizer.ResolveScale(ability.vfxPrefab.name, diameter);
+        ShieldVfxNormalizer.Normalize(vfx, scale);
+
+        selfVfxInstance = vfx;
+        if (Application.isPlaying)
+            Destroy(vfx, Mathf.Max(0.1f, ability.lifetime));
+    }
+
+    private void UpdateSelfVfxState()
+    {
+        if (selfVfxInstance == null) return;
+        PlayerHealth health = ResolvePlayerHealth();
+        if (health != null && health.IsDead) DestroySelfVfx();
+    }
+
+    private void DestroySelfVfx()
+    {
+        if (selfVfxInstance == null) return;
+        SafeDestroy(selfVfxInstance);
+        selfVfxInstance = null;
+    }
+
+    private static void SafeDestroy(GameObject target)
+    {
+        if (target == null) return;
+        if (Application.isPlaying) Destroy(target);
+        else DestroyImmediate(target);
     }
 
     private void SpawnAura(AbilityData ability, Transform caster)
