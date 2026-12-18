@@ -180,6 +180,16 @@ public class HudAltModeController : MonoBehaviour
         modalProbe.Reset();
     }
 
+    private void OnApplicationFocus(bool hasFocus)
+    {
+        if (hasFocus) return;
+        if (!state.PointerActive && !state.IsHeld) return;
+
+        // Потеря фокуса окна не должна оставлять залипший Alt-режим/курсор.
+        HudAltTransition transition = state.Step(false, false, false, Cursor.lockState, Cursor.visible);
+        ApplyTransition(transition, applyCursor: true);
+    }
+
     private void RestoreOnDisable()
     {
         if (state.PointerActive)

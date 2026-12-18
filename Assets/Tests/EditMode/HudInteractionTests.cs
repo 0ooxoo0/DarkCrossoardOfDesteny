@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.UI;
 using DarkCrossroad.World;
@@ -16,6 +17,12 @@ public class HudInteractionTests
 
     private readonly List<Object> created = new List<Object>();
     private float savedTimeScale;
+
+    [OneTimeSetUp]
+    public void OneTimeSetUp()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+    }
 
     [SetUp]
     public void SetUp()
@@ -303,8 +310,8 @@ public class HudInteractionTests
         var vitalsHost = Track(new GameObject("VitalsClickProbe", typeof(RectTransform)));
         PlayerVitalsUI vitals = vitalsHost.AddComponent<PlayerVitalsUI>();
 
-        Assert.That(typeof(PlayerVitalsUI).GetField("panelButton", Private), Is.Not.Null,
-            "У панели HP должна быть кнопка/обработчик клика.");
+        Assert.That(vitals is UnityEngine.EventSystems.IPointerClickHandler, Is.True,
+            "Панель HP должна обрабатывать клик мышью (IPointerClickHandler).");
 
         vitals.ConfigureMeditationScreen(screen);
         vitals.OpenCultivationWindow();

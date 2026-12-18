@@ -78,9 +78,11 @@ public class DaoHudBarUI : MonoBehaviour
 
         var track = CultivationUIFactory.CreateImage("Track", barRect, new Color(0.02f, 0.03f, 0.04f, 0.95f));
         CultivationUIFactory.Stretch(track.rectTransform);
+        track.raycastTarget = false;
         CultivationUIFactory.AddGoldBorder(track, 0.35f, 1f);
 
         fill = CultivationUIFactory.CreateImage("Fill", barRect, CultivationUIFactory.Gold);
+        fill.raycastTarget = false;
         fill.type = Image.Type.Filled;
         fill.fillMethod = Image.FillMethod.Vertical;
         fill.fillOrigin = (int)Image.OriginVertical.Bottom;
@@ -102,6 +104,7 @@ public class DaoHudBarUI : MonoBehaviour
         {
             var node = CultivationUIFactory.CreateImage("Node " + i, root,
                 CultivationUIFactory.GoldDim);
+            node.raycastTarget = false;
             CultivationUIFactory.Place(node.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 74f - i * 20f), new Vector2(14f, 14f));
             nodes[i] = node;

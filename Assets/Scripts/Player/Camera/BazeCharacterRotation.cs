@@ -159,7 +159,7 @@ public class BazeCharacterRotation : MonoBehaviour
         mouseX = 0f;
         mouseY = 0f;
 
-        if (HudPointerMode.IsActive || Cursor.lockState != CursorLockMode.Locked) return;
+        if (HudPointerMode.BlocksCombatInput || Cursor.lockState != CursorLockMode.Locked) return;
 
         InputRemapManager remap = InputRemapManager.Instance;
         if (remap != null && remap.GetDefinition(InputActionIds.Look) != null)

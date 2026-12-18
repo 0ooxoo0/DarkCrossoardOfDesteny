@@ -1,14 +1,16 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
 /// HUD игрока: здоровье, Ци и текущий реалм. Собирается процедурно,
 /// чтобы не зависеть от ручной разметки сцены. Полоса Ци переиспользует
-/// <see cref="QiBarUI"/> и встаёт под полосой HP.
+/// <see cref="QiBarUI"/> и встаёт под полосой HP. Клик по панели/полосам
+/// открывает окно культивации (медитацию не запускает).
 /// </summary>
 [DisallowMultipleComponent]
-public class PlayerVitalsUI : MonoBehaviour
+public class PlayerVitalsUI : MonoBehaviour, IPointerClickHandler
 {
     [Header("Вид")]
     [SerializeField] private Color healthColor = new Color(0.71f, 0.26f, 0.18f, 1f);
@@ -24,7 +26,6 @@ public class PlayerVitalsUI : MonoBehaviour
     private TextMeshProUGUI healthLabel;
     private TextMeshProUGUI realmLabel;
     private Image panelBackground;
-    private Button panelButton;
 
     /// <summary>Полоса Ци, созданная внутри панели.</summary>
     public QiBarUI QiBar { get; private set; }
@@ -45,20 +46,6 @@ public class PlayerVitalsUI : MonoBehaviour
         CultivationUIFactory.Stretch(panelBackground.rectTransform);
         panelBackground.raycastTarget = true;
 
-        // Клик по HP/панели открывает окно культивации (не запускает медитацию).
-        panelButton = panelBackground.gameObject.AddComponent<Button>();
-        panelButton.targetGraphic = panelBackground;
-        panelButton.transition = Selectable.Transition.ColorTint;
-        panelButton.navigation = new Navigation { mode = Navigation.Mode.None };
-        ColorBlock colors = panelButton.colors;
-        colors.normalColor = new Color(0.92f, 0.92f, 0.92f, 1f);
-        colors.highlightedColor = Color.white;
-        colors.pressedColor = new Color(0.78f, 0.78f, 0.78f, 1f);
-        colors.selectedColor = new Color(0.92f, 0.92f, 0.92f, 1f);
-        colors.fadeDuration = 0.1f;
-        panelButton.colors = colors;
-        panelButton.onClick.AddListener(OpenCultivationWindow);
-
         realmLabel = CultivationUIFactory.CreateText("Realm", root, string.Empty, 15f,
             CultivationUIFactory.TextMain);
         CultivationUIFactory.Place(realmLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
@@ -72,6 +59,7 @@ public class PlayerVitalsUI : MonoBehaviour
         Image fillImage;
         healthSlider = CultivationUIFactory.CreateBar("Bar", hpRect, healthColor,
             out backgroundImage, out fillImage);
+        healthSlider.interactable = false;
         CultivationUIFactory.Stretch((RectTransform)healthSlider.transform);
 
         healthLabel = CultivationUIFactory.CreateText("Value", hpRect, "HP —", 14f,
@@ -93,6 +81,12 @@ public class PlayerVitalsUI : MonoBehaviour
     public void ConfigureMeditationScreen(MeditationScreenUI screen)
     {
         meditationScreen = screen;
+    }
+
+    public void OnPointerClick(PointerEventData eventData)
+    {
+        if (eventData == null || eventData.button != PointerEventData.InputButton.Left) return;
+        OpenCultivationWindow();
     }
 
     /// <summary>Клик по виталам: открывает окно культивации, медитацию не запускает.</summary>

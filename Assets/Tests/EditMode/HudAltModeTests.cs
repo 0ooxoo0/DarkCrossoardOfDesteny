@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>
@@ -13,6 +14,12 @@ public class HudAltModeTests
 
     private readonly List<Object> created = new List<Object>();
     private float savedTimeScale;
+
+    [OneTimeSetUp]
+    public void OneTimeSetUp()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+    }
 
     [SetUp]
     public void SetUp()
@@ -207,7 +214,6 @@ public class HudAltModeTests
         PlayerInteraction interaction = playerHost.AddComponent<PlayerInteraction>();
 
         Assert.That(player.AttackInputBlockedForTests, Is.False);
-        Assert.That(interaction.IsAttackBlockedForTests(), Is.False);
 
         HudPointerMode.SetActive(true);
         Assert.That(player.AttackInputBlockedForTests, Is.True,

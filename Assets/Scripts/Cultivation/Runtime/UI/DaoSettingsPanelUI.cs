@@ -189,6 +189,8 @@ public class DaoSettingsPanelUI : MonoBehaviour
             if (skills != null) skills.CloseHosted();
             if (tree != null) tree.CloseHosted();
             if (alchemy != null) alchemy.CloseHosted();
+            GameMenuController.Instance?.NotifyClosed(gameObject);
+            IsOpen = false;
         }
 
         PauseCoordinator.Release(PauseOwner);

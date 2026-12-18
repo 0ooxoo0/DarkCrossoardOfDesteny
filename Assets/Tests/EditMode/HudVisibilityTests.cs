@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>
@@ -10,6 +11,12 @@ public class HudVisibilityTests
 {
     private readonly List<Object> created = new List<Object>();
     private float savedTimeScale;
+
+    [OneTimeSetUp]
+    public void OneTimeSetUp()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+    }
 
     [SetUp]
     public void SetUp()

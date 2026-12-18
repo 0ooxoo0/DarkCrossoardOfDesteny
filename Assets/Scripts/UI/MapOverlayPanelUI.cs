@@ -171,6 +171,8 @@ public class MapOverlayPanelUI : MonoBehaviour
 
     internal void TickForTests()
     {
+        // В тестах объекты-панели могут создаваться между тиками — сбрасываем кэш проб.
+        modalProbe.Reset();
         SyncMapState();
     }
 }

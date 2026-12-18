@@ -53,6 +53,7 @@ public class QiBarUI : MonoBehaviour
         }
 
         slider = CultivationUIFactory.CreateBar("Bar", root, DaoTypeInfo.GetColor(DaoType.Sword), out backgroundImage, out fillImage);
+        slider.interactable = false;
         var sliderRect = (RectTransform)slider.transform;
         CultivationUIFactory.Stretch(sliderRect);
 
