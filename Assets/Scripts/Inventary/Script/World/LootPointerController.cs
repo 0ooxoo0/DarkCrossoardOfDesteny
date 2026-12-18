@@ -107,7 +107,10 @@ public class LootPointerController : MonoBehaviour
         // перехватывать/гасить её панель.
         if (LootInteractionRules.CurrentCursorLockMode == CursorLockMode.Locked)
         {
-            HideOutlineOnly();
+            if (keyboardController != null && keyboardController.IsKeyboardActive)
+                HideOutlineOnly(); // панель ведёт клавиатура — её не гасим
+            else
+                HideCurrent();
             PointerGuard.IsBlockingAttack = false;
             return;
         }
