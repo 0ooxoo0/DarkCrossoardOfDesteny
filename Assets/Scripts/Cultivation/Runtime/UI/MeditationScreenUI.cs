@@ -32,6 +32,7 @@ public class MeditationScreenUI : MonoBehaviour
     private TextMeshProUGUI buttonLabel;
     private Button actionButton;
     private Button openCultivationButton;
+    private string manualReason = string.Empty;
 
     private float refreshTimer;
 
@@ -123,6 +124,7 @@ public class MeditationScreenUI : MonoBehaviour
     {
         if (IsOpen) return;
 
+        manualReason = string.Empty;
         IsOpen = true;
         gameObject.SetActive(true);
         transform.SetAsLastSibling();
@@ -296,6 +298,7 @@ public class MeditationScreenUI : MonoBehaviour
 
         if (meditation.IsMeditating)
         {
+            manualReason = string.Empty;
             meditation.RequestManualStop();
             Refresh();
             return;
@@ -304,12 +307,14 @@ public class MeditationScreenUI : MonoBehaviour
         if (!meditation.EnterMeditation(out string reason))
         {
             string message = string.IsNullOrEmpty(reason) ? "Не удалось начать медитацию" : reason;
-            if (reasonLabel != null) reasonLabel.text = message;
-            CultivationUIRoot.Instance?.ShowToast("Медитация недоступна: " + message);
+            manualReason = message;
+            string toast = message.StartsWith("Медитация") ? message : "Медитация недоступна: " + message;
+            CultivationUIRoot.Instance?.ShowToast(toast);
             Refresh();
             return;
         }
 
+        manualReason = string.Empty;
         if (reasonLabel != null) reasonLabel.text = string.Empty;
         Refresh();
     }
@@ -510,9 +515,11 @@ public class MeditationScreenUI : MonoBehaviour
             image.color = new Color(accent.r * 0.35f, accent.g * 0.35f, accent.b * 0.35f, 1f);
         }
 
-        if (reasonLabel != null && blocked)
-            reasonLabel.text = reason;
-        else if (reasonLabel != null && meditating)
-            reasonLabel.text = string.Empty;
+        if (reasonLabel != null)
+        {
+            if (blocked) reasonLabel.text = reason;
+            else if (meditating) reasonLabel.text = string.Empty;
+            else reasonLabel.text = manualReason;
+        }
     }
 }

@@ -18,7 +18,7 @@ public class DaoSystem : MonoBehaviour
     [SerializeField, Min(0)] private int startingLevel = 1;
 
     [Header("Смена активного Дао")]
-    [Tooltip("false = менять Дао можно только у алтаря (SetNearAltar(true) вызывает Промт B).")]
+    [Tooltip("false = менять Дао можно только у алтаря (Altar вызывает SetNearAltar(true)).")]
     [SerializeField] private bool canSwitchAnywhere = false;
 
     [Header("Ссылки")]

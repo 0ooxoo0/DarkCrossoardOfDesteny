@@ -525,7 +525,8 @@ public class CultivationUI : MonoBehaviour
             return;
         }
 
-        string message = "Медитация недоступна: " + (string.IsNullOrEmpty(reason) ? "причина неизвестна" : reason);
+        string reasonText = string.IsNullOrEmpty(reason) ? "причина неизвестна" : reason;
+        string message = reasonText.StartsWith("Медитация") ? reasonText : "Медитация недоступна: " + reasonText;
         ShowHint(message);
         CultivationUIRoot.Instance?.ShowToast(message);
     }

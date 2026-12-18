@@ -206,9 +206,14 @@ public class CultivationUIRoot : MonoBehaviour
         if (CultivationInput.Pressed(InputActionIds.Meditation, Key.B, KeyCode.B) && !IsInputBlocked && meditation != null)
         {
             if (meditation.IsMeditating)
+            {
                 meditation.RequestManualStop();
+            }
             else if (!meditation.EnterMeditation(out string reason))
-                ShowToast("Медитация недоступна: " + reason);
+            {
+                string message = string.IsNullOrEmpty(reason) ? "причина неизвестна" : reason;
+                ShowToast(message.StartsWith("Медитация") ? message : "Медитация недоступна: " + message);
+            }
         }
 
         UpdateQuickBarVisibility();

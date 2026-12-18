@@ -5,7 +5,7 @@ using UnityEngine;
 
 /// <summary>
 /// Понятная прогрессия Дао и скиллов: статусы изучения, стартовые узлы,
-/// подсказки про очки/семена, фильтр экспериментальных эффектов и тексты без «Промт B».
+/// подсказки про очки/семена, фильтр экспериментальных эффектов и чистые тексты UI.
 /// </summary>
 public class DaoProgressionTests
 {
@@ -356,7 +356,7 @@ public class DaoProgressionTests
 
         DaoSystem dao = host.AddComponent<DaoSystem>();
         var swordPath = Track(ScriptableObject.CreateInstance<DaoPath>());
-        swordPath.Setup(DaoType.Sword, "Путь Меча", string.Empty, string.Empty, Color.white, 4, null,
+        swordPath.Setup(DaoType.Sword, "Путь Меча", string.Empty, string.Empty, Color.white, 20, null,
             new List<TechniqueData>());
         dao.Initialize(new List<DaoPath> { swordPath }, cultivation, true,
             new List<DaoType> { DaoType.Sword }, 10, 1);
@@ -382,6 +382,7 @@ public class DaoProgressionTests
         cultivation.SetExperienceQi(cultivation.ExperienceQiToNextStageInt);
         Assert.That(meditation.EnterMeditation(out string okReason), Is.True, okReason);
         for (int i = 0; i < 21; i++) meditation.ApplyTickForTests();
+        meditation.RestoreQiForTests(10f);
 
         Assert.That(cultivation.ExperienceQi, Is.EqualTo(cultivation.ExperienceQiToNextStageInt));
         Assert.That(dao.GetPoints(DaoType.Sword), Is.EqualTo(42), "21 тик × 2 очка Дао.");

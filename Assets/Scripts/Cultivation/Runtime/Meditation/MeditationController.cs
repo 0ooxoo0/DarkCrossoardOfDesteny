@@ -252,10 +252,14 @@ public class MeditationController : MonoBehaviour
         if (!IsMeditating) return;
 
         ScanForThreat();
+        RestoreQi(Time.deltaTime);
+    }
 
+    private void RestoreQi(float deltaTime)
+    {
         if (qi == null || qiRestorePerSecond <= 0f) return;
 
-        restoreAccumulator += qiRestorePerSecond * CurrentMultiplier * Time.deltaTime;
+        restoreAccumulator += qiRestorePerSecond * CurrentMultiplier * Mathf.Max(0f, deltaTime);
         int whole = Mathf.FloorToInt(restoreAccumulator);
         if (whole <= 0) return;
 
@@ -263,6 +267,8 @@ public class MeditationController : MonoBehaviour
         int restored = qi.Restore(whole);
         if (restored > 0) Session.AddQi(restored);
     }
+
+    internal void RestoreQiForTests(float deltaTime) => RestoreQi(deltaTime);
 
     public bool EnterMeditation()
     {

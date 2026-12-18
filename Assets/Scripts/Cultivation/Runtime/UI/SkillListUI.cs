@@ -538,8 +538,7 @@ public class SkillListUI : MonoBehaviour
         if (status == null || status.Learned) return;
         if (technique.Kind == TechniqueKind.Passive) return;
 
-        string label = status.Cost <= 0 ? "Изучить (0)" : "Изучить";
-        var learn = CultivationUIFactory.CreateButton("Learn", rowRect, label,
+        var learn = CultivationUIFactory.CreateButton("Learn", rowRect, "Изучить",
             new Vector2(110f, 30f), () => Learn(technique), CultivationUIFactory.Success, 13f);
         CultivationUIFactory.Place((RectTransform)learn.transform, new Vector2(1f, 0f), new Vector2(1f, 0f),
             new Vector2(-390f, 46f), new Vector2(110f, 30f));
