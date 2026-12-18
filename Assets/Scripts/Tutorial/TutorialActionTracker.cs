@@ -129,10 +129,21 @@ public sealed class TutorialActionTracker : IDisposable
                 return true;
         }
 
-        Keyboard keyboard = Keyboard.current;
-        if (keyboard != null &&
-            (keyboard.wKey.isPressed || keyboard.aKey.isPressed ||
-             keyboard.sKey.isPressed || keyboard.dKey.isPressed))
+        bool moveKeyHeld = false;
+        InputRemapManager remap = InputRemapManager.Instance;
+        if (remap != null)
+        {
+            moveKeyHeld = remap.GetMovementVector().sqrMagnitude > 0.0001f;
+        }
+        else
+        {
+            Keyboard keyboard = Keyboard.current;
+            moveKeyHeld = keyboard != null &&
+                (keyboard.wKey.isPressed || keyboard.aKey.isPressed ||
+                 keyboard.sKey.isPressed || keyboard.dKey.isPressed);
+        }
+
+        if (moveKeyHeld)
         {
             moveKeyTime += Time.deltaTime;
             if (moveKeyTime >= MoveKeyFallbackSeconds) return true;
@@ -160,10 +171,12 @@ public sealed class TutorialActionTracker : IDisposable
         if (player != null && (player.IsJumping || player.IsDodging))
             jumpOrDodgeObserved = true;
 
-        Keyboard keyboard = Keyboard.current;
-        if (keyboard != null &&
-            (keyboard.spaceKey.wasPressedThisFrame || keyboard.leftCtrlKey.wasPressedThisFrame))
-            jumpOrDodgeObserved = true;
+        InputRemapManager remap = InputRemapManager.Instance;
+        bool pressed = remap != null
+            ? remap.GetKeyDown(InputActionIds.Jump) || remap.GetKeyDown(InputActionIds.Dodge)
+            : (Keyboard.current != null &&
+               (Keyboard.current.spaceKey.wasPressedThisFrame || Keyboard.current.leftCtrlKey.wasPressedThisFrame));
+        if (pressed) jumpOrDodgeObserved = true;
 
         return jumpOrDodgeObserved;
     }
@@ -175,12 +188,12 @@ public sealed class TutorialActionTracker : IDisposable
         if (player != null && (player.IsAttacking || player.IsBlocking))
             attackOrBlockObserved = true;
 
-        Mouse mouse = Mouse.current;
-        if (mouse != null && !IsPointerOverUi())
-        {
-            if (mouse.leftButton.wasPressedThisFrame || mouse.rightButton.isPressed)
-                attackOrBlockObserved = true;
-        }
+        InputRemapManager remap = InputRemapManager.Instance;
+        bool pressed = remap != null
+            ? remap.GetKeyDown(InputActionIds.Attack) || remap.GetKey(InputActionIds.Block)
+            : (Mouse.current != null && (Mouse.current.leftButton.wasPressedThisFrame || Mouse.current.rightButton.isPressed));
+        if (pressed && !IsPointerOverUi())
+            attackOrBlockObserved = true;
 
         return attackOrBlockObserved;
     }
@@ -189,12 +202,21 @@ public sealed class TutorialActionTracker : IDisposable
     {
         if (!IsGameplayActive()) return false;
 
-        Keyboard keyboard = Keyboard.current;
-        if (keyboard != null &&
-            (keyboard.digit1Key.wasPressedThisFrame || keyboard.digit2Key.wasPressedThisFrame ||
-             keyboard.digit3Key.wasPressedThisFrame || keyboard.digit4Key.wasPressedThisFrame ||
-             keyboard.digit5Key.wasPressedThisFrame))
-            abilityObserved = true;
+        InputRemapManager remap = InputRemapManager.Instance;
+        if (remap != null)
+        {
+            for (int i = 0; i < 5; i++)
+                if (remap.GetKeyDown(InputActionIds.Ability(i))) { abilityObserved = true; break; }
+        }
+        else
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null &&
+                (keyboard.digit1Key.wasPressedThisFrame || keyboard.digit2Key.wasPressedThisFrame ||
+                 keyboard.digit3Key.wasPressedThisFrame || keyboard.digit4Key.wasPressedThisFrame ||
+                 keyboard.digit5Key.wasPressedThisFrame))
+                abilityObserved = true;
+        }
 
         return abilityObserved;
     }
@@ -206,8 +228,11 @@ public sealed class TutorialActionTracker : IDisposable
         if (magicAim != null && magicAim.IsAiming)
             magicAimObserved = true;
 
-        Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard.qKey.wasPressedThisFrame)
+        InputRemapManager remap = InputRemapManager.Instance;
+        bool pressed = remap != null
+            ? remap.GetKeyDown(InputActionIds.Aim)
+            : (Keyboard.current != null && Keyboard.current.qKey.wasPressedThisFrame);
+        if (pressed)
             magicAimObserved = true;
 
         return magicAimObserved;
@@ -217,8 +242,14 @@ public sealed class TutorialActionTracker : IDisposable
     {
         if (inventoryPanel != null && inventoryPanel.IsOpen)
             inventoryOpenObserved = true;
-        else if (inventoryPanel == null && Keyboard.current != null && Keyboard.current.iKey.wasPressedThisFrame)
-            inventoryOpenObserved = true;
+        else if (inventoryPanel == null)
+        {
+            InputRemapManager remap = InputRemapManager.Instance;
+            bool pressed = remap != null
+                ? remap.GetKeyDown(InputActionIds.Inventory)
+                : (Keyboard.current != null && Keyboard.current.iKey.wasPressedThisFrame);
+            if (pressed) inventoryOpenObserved = true;
+        }
 
         return inventoryOpenObserved;
     }

@@ -15,6 +15,8 @@ public class SceneAudioDirector : MonoBehaviour
     private bool overlayChecked;
     private Component mapOverlay;
     private System.Reflection.FieldInfo mapOpenField;
+    private System.Reflection.MethodInfo mapToggleMethod;
+    private System.Reflection.PropertyInfo mapCloseKeyProperty;
 
     /// <summary>
     /// World-сборка не видима из Runtime, поэтому оверлей карты ищем по имени типа
@@ -31,6 +33,16 @@ public class SceneAudioDirector : MonoBehaviour
         mapOverlay = found as Component;
         mapOpenField = overlayType.GetField("_fullOpen",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        mapToggleMethod = overlayType.GetMethod("ToggleFullMap",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
+        mapCloseKeyProperty = overlayType.GetProperty("CloseKeyLabel",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
+
+        if (mapCloseKeyProperty != null && InputRemapManager.Instance != null)
+        {
+            mapCloseKeyProperty.SetValue(mapOverlay,
+                InputRemapManager.Instance.GetBindingDisplayName(InputActionIds.Map, InputBindingSlot.Primary), null);
+        }
     }
 
     private bool ReadMapOpen(Component overlay)
@@ -127,17 +139,23 @@ public class SceneAudioDirector : MonoBehaviour
 
     private void HandleMapToggle()
     {
-        // M — полная карта в WorldMapOverlay. World-сборка не видит аудио,
+        // Действие «Карта мира» в WorldMapOverlay. World-сборка не видит аудио,
         // поэтому ловим клавишу снаружи и озвучиваем переход.
-        if (Keyboard.current == null || !Keyboard.current.mKey.wasPressedThisFrame) return;
+        bool mapPressed = InputRemapManager.Instance != null
+            ? InputRemapManager.Instance.GetKeyDown(InputActionIds.Map)
+            : (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame);
+        if (!mapPressed) return;
         if (!overlayChecked)
         {
             overlayChecked = true;
             ResolveMapOverlay();
         }
 
-        // ет оверлея — нет и карты: не озвучиваем пустое нажатие.
+        // Нет оверлея — нет и карты: не озвучиваем пустое нажатие.
         if (mapOverlay == null) return;
+
+        if (mapToggleMethod != null) mapToggleMethod.Invoke(mapOverlay, null);
+        else if (mapOpenField != null) mapOpenField.SetValue(mapOverlay, !ReadMapOpen(mapOverlay));
 
         mapOpen = ReadMapOpen(mapOverlay);
         AudioService.EnsureExists().Play(mapOpen ? "ui.open" : "ui.close");

@@ -59,7 +59,7 @@ public class MagicAimController : MonoBehaviour
             return;
         }
 
-        if (Keyboard.current == null)
+        if (Keyboard.current == null && InputRemapManager.Instance == null)
         {
             if (aiming) ExitAim();
             return;
@@ -79,7 +79,7 @@ public class MagicAimController : MonoBehaviour
 
         if (!aiming)
         {
-            if (WasPressed(aimKey) && HasAimableAbility())
+            if (WasActionPressed(InputActionIds.Aim, aimKey) && HasAimableAbility())
                 EnterAim();
             return;
         }
@@ -87,13 +87,16 @@ public class MagicAimController : MonoBehaviour
         HandleSlotSelection();
         UpdateSelectionIfInvalid();
 
-        if (WasPressed(cancelKey) || WasPressed(aimKey))
+        if (WasPressed(cancelKey) || WasActionPressed(InputActionIds.Aim, aimKey))
         {
             ExitAim();
             return;
         }
 
-        if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && !IsPointerOverUi())
+        bool attackPressed = InputRemapManager.Instance != null
+            ? InputRemapManager.Instance.GetKeyDown(InputActionIds.Attack)
+            : (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame);
+        if (attackPressed && !IsPointerOverUi())
             CastSelected();
     }
 
@@ -149,7 +152,7 @@ public class MagicAimController : MonoBehaviour
         for (int i = 0; i < AbilitySystem.SlotCount; i++)
         {
             Key key = SlotKeys[i];
-            if (!WasPressed(key)) continue;
+            if (!WasActionPressed(InputActionIds.Ability(i), key)) continue;
 
             AbilityData ability = abilitySystem.GetAbility(i);
             if (ability == null || ability.type != AbilityType.Magic) continue;
@@ -285,6 +288,13 @@ public class MagicAimController : MonoBehaviour
     private static bool WasPressed(Key key)
     {
         return key != Key.None && Keyboard.current != null && Keyboard.current[key].wasPressedThisFrame;
+    }
+
+    private static bool WasActionPressed(string actionId, Key fallbackKey)
+    {
+        InputRemapManager remap = InputRemapManager.Instance;
+        if (remap != null) return remap.GetKeyDown(actionId);
+        return WasPressed(fallbackKey);
     }
 
     /// <summary>Проверка для тестов: доступные слоты и корректный выбор первого.</summary>

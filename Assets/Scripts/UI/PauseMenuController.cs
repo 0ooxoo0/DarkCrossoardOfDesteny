@@ -1,4 +1,6 @@
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
@@ -14,13 +16,44 @@ public sealed class PauseMenuController : MonoBehaviour
     private Transform pauseRoot;
     private Transform mainPanel;
     private Transform settingsPanel;
+
+    private Button continueButton;
+    private TMP_Text quitLabel;
+    private float quitArmedUntil;
+    private bool wasPauseOpen;
     private bool wired;
+
+    private const float QuitArmSeconds = 3f;
+    private const string QuitLabel = "Выход";
+    private const string QuitConfirmLabel = "Точно выйти?";
 
     private void Start()
     {
         Resolve();
         Wire();
         ApplyVisibility();
+        ConfigureButtons();
+    }
+
+    private void Update()
+    {
+        if (pauseRoot == null) return;
+
+        bool pauseOpen = pauseRoot.gameObject.activeInHierarchy;
+        if (pauseOpen && !wasPauseOpen)
+        {
+            quitArmedUntil = 0f;
+            if (quitLabel != null) quitLabel.text = QuitLabel;
+            if (EventSystem.current != null && continueButton != null)
+                EventSystem.current.SetSelectedGameObject(continueButton.gameObject);
+        }
+        wasPauseOpen = pauseOpen;
+
+        if (quitArmedUntil > 0f && Time.unscaledTime >= quitArmedUntil)
+        {
+            quitArmedUntil = 0f;
+            if (quitLabel != null) quitLabel.text = QuitLabel;
+        }
     }
 
     private void Resolve()
@@ -53,15 +86,29 @@ public sealed class PauseMenuController : MonoBehaviour
 
         wired = true;
 
-        WireButton(mainPanel, "Назад (1)", ClosePause);
+        continueButton = WireButton(mainPanel, "Назад (1)", ClosePause);
         WireButton(mainPanel, "Настройки", OpenSettings);
-        WireButton(mainPanel, "Выход", QuitGame);
+        WireQuitButton();
         WireButton(mainPanel, "Инвентарь", OpenInventory);
 
         WireButton(settingsPanel, "Графика", () => OpenSubpanel("Настройки графики"));
         WireButton(settingsPanel, "Звук", () => OpenSubpanel("Настройки звука"));
         WireButton(settingsPanel, "Управление", () => OpenSubpanel("Настройки Управления"));
         WireButton(settingsPanel, "Назад (1)", CloseSettings);
+    }
+
+    private void WireQuitButton()
+    {
+        if (mainPanel == null) return;
+        Transform child = mainPanel.Find("Выход");
+        if (child == null) return;
+
+        Button button = child.GetComponent<Button>();
+        if (button == null) return;
+
+        quitLabel = child.GetComponentInChildren<TMP_Text>(true);
+        button.onClick.RemoveAllListeners();
+        button.onClick.AddListener(OnQuitClicked);
     }
 
     /// <summary>
@@ -77,12 +124,34 @@ public sealed class PauseMenuController : MonoBehaviour
         HideButton(mainPanel, "Сохранение");
         HideButton(mainPanel, "Журнал");
         HideButton(settingsPanel, "гардероб");
-        HideButton(settingsPanel, "Управление");
         HideButton(settingsPanel, "Сохранение");
 
         Transform legacyUpgrade = pauseRoot.Find("Улучшение навыков");
         if (legacyUpgrade != null && legacyUpgrade.gameObject.activeSelf)
             legacyUpgrade.gameObject.SetActive(false);
+    }
+
+    /// <summary>Кнопки паузы живут при Time.timeScale = 0, поэтому анимации — unscaled.</summary>
+    private void ConfigureButtons()
+    {
+        if (pauseRoot == null) return;
+
+        Button[] buttons = pauseRoot.GetComponentsInChildren<Button>(true);
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            Button button = buttons[i];
+            if (button == null) continue;
+
+            Animator animator = button.GetComponent<Animator>();
+            if (animator != null) animator.updateMode = AnimatorUpdateMode.UnscaledTime;
+
+            Navigation navigation = button.navigation;
+            if (navigation.mode == Navigation.Mode.None)
+            {
+                navigation.mode = Navigation.Mode.Automatic;
+                button.navigation = navigation;
+            }
+        }
     }
 
     private void OpenSettings()
@@ -128,6 +197,20 @@ public sealed class PauseMenuController : MonoBehaviour
         if (inventory != null) inventory.Open();
     }
 
+    private void OnQuitClicked()
+    {
+        if (Time.unscaledTime > quitArmedUntil)
+        {
+            quitArmedUntil = Time.unscaledTime + QuitArmSeconds;
+            if (quitLabel != null) quitLabel.text = QuitConfirmLabel;
+            return;
+        }
+
+        quitArmedUntil = 0f;
+        if (quitLabel != null) quitLabel.text = QuitLabel;
+        QuitGame();
+    }
+
     private void QuitGame()
     {
         Time.timeScale = 1f;
@@ -138,18 +221,19 @@ public sealed class PauseMenuController : MonoBehaviour
 #endif
     }
 
-    private static void WireButton(Transform root, string objectName, UnityEngine.Events.UnityAction action)
+    private static Button WireButton(Transform root, string objectName, UnityEngine.Events.UnityAction action)
     {
-        if (root == null || action == null) return;
+        if (root == null || action == null) return null;
 
         Transform child = root.Find(objectName);
-        if (child == null) return;
+        if (child == null) return null;
 
         Button button = child.GetComponent<Button>();
-        if (button == null) return;
+        if (button == null) return null;
 
-        button.onClick.RemoveListener(action);
+        button.onClick.RemoveAllListeners();
         button.onClick.AddListener(action);
+        return button;
     }
 
     private static void HideButton(Transform root, string objectName)

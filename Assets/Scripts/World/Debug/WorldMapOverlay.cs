@@ -129,6 +129,16 @@ namespace DarkCrossroad.World
 
         /// <summary>Открыта ли полная карта; читается внешним UI, если ему нужно блокировать ввод.</summary>
         public bool IsFullMapOpen => _fullOpen;
+
+        /// <summary>Подпись клавиши закрытия для строки под картой (задаёт аудио/UI-хук).</summary>
+        public string CloseKeyLabel { get; set; }
+
+        /// <summary>Переключает полную карту. Ввод обрабатывает внешний слой (SceneAudioDirector/меню).</summary>
+        public void ToggleFullMap()
+        {
+            if (!IsReady) return;
+            _fullOpen = !_fullOpen;
+        }
         /// <summary>Готовность: без высот и конфига карту строить не из чего.</summary>
         public bool IsReady => _bootstrap != null && _worldConfig != null && _bootstrap.HeightField != null;
         /// <summary>Число пересчётов слоёв с момента старта, для отладки.</summary>
@@ -154,8 +164,6 @@ namespace DarkCrossroad.World
         private void Update()
         {
             if (!IsReady) return;
-
-            if (Input.GetKeyDown(_fullMapKey)) _fullOpen = !_fullOpen;
 
             TryBake();
         }
@@ -186,8 +194,9 @@ namespace DarkCrossroad.World
                     DrawPlayerMarker(_full, rect, target);
                 }
 
+                string closeKey = string.IsNullOrEmpty(CloseKeyLabel) ? _fullMapKey.ToString() : CloseKeyLabel;
                 GUI.Label(new Rect(rect.x, rect.y + rect.height + 6f, rect.width, 24f),
-                    "Карта мира: " + _fullMapWorldSize.ToString("F0") + " м. " + _fullMapKey + " — закрыть");
+                    "Карта мира: " + _fullMapWorldSize.ToString("F0") + " м. " + closeKey + " — закрыть");
                 return;
             }
 

@@ -113,6 +113,7 @@ public sealed class AudioService : MonoBehaviour
 
         if (loops.TryGetValue(id, out LoopChannel existing) && existing.Source != null)
         {
+            existing.VolumeScale = volumeScale;
             existing.TargetVolume = Mathf.Clamp01(AudioSettingsStore.Get(definition.channel) * definition.volume * volumeScale);
             existing.FadingOut = false;
             existing.FadeSpeed = fadeIn > 0.01f ? Time.unscaledDeltaTime : 0f;
@@ -417,6 +418,7 @@ public sealed class AudioService : MonoBehaviour
     {
         if (loops.TryGetValue(id, out LoopChannel existing) && existing.Source != null)
         {
+            existing.VolumeScale = volumeScale;
             existing.TargetVolume = Mathf.Clamp01(AudioSettingsStore.Get(AudioChannel.Ambience) * volumeScale);
             existing.FadingOut = false;
             if (!existing.Source.isPlaying) existing.Source.Play();
@@ -438,6 +440,7 @@ public sealed class AudioService : MonoBehaviour
             Source = source,
             TargetVolume = Mathf.Clamp01(AudioSettingsStore.Get(AudioChannel.Ambience) * volumeScale),
             FadeSpeed = fadeIn,
+            VolumeScale = volumeScale,
             FadingOut = false
         };
 

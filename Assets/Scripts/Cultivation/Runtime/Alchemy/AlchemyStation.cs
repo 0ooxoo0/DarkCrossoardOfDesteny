@@ -65,7 +65,7 @@ public class AlchemyStation : MonoBehaviour
         if (playerInside && !panel.IsOpen && !hintShown)
             ShowHint();
 
-        if (!CultivationInput.Pressed(Key.E, KeyCode.E)) return;
+        if (!CultivationInput.Pressed(InputActionIds.Interact, Key.E, KeyCode.E)) return;
 
         if (panel.IsOpen)
         {

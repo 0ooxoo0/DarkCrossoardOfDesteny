@@ -69,15 +69,7 @@ public class AudioSettingsPanel : MonoBehaviour
         AudioSettingsStore.Save();
     }
 
-    private void Update()
-    {
-        if (!gameObject.activeInHierarchy) return;
-
-        if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
-        if (!Cursor.visible) Cursor.visible = true;
-    }
-
-    /// <summary>акрытие панели: кнопка «азад»/«акрыть» и GameMenuController через SendMessage.</summary>
+    /// <summary>Закрытие панели: кнопка «Назад»/«Закрыть» и GameMenuController через SendMessage.</summary>
     public void Close()
     {
         gameObject.SetActive(false);
@@ -120,9 +112,32 @@ public class AudioSettingsPanel : MonoBehaviour
         BindButton("Назад (1)", Close);
         BindButton("Закрыть", Close);
         PlaceBackInsidePanel();
+        PlaceTitleInsidePanel();
 
         if (bindings.Count == 0 && muteToggle == null)
             Debug.LogWarning("[AudioSettings] на панели нет виджетов. Дети: " + CollectNames(transform));
+    }
+
+    private void PlaceTitleInsidePanel()
+    {
+        Transform title = FindDeep(transform, "Text (TMP) (1)") ?? FindDeep(transform, "Title");
+        if (title == null) return;
+
+        if (title is RectTransform rect)
+        {
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = new Vector2(0f, 230f);
+            rect.sizeDelta = new Vector2(520f, 56f);
+        }
+
+        TMP_Text text = title.GetComponent<TMP_Text>();
+        if (text != null)
+        {
+            text.fontSize = 44f;
+            text.alignment = TextAlignmentOptions.Center;
+        }
     }
 
     private void PlaceBackInsidePanel()

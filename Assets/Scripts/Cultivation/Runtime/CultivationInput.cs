@@ -7,6 +7,14 @@ using UnityEngine.InputSystem;
 /// </summary>
 public static class CultivationInput
 {
+    /// <summary>Переназначаемое действие с откатом на старую клавишу вне рантайма.</summary>
+    public static bool Pressed(string actionId, Key key, KeyCode legacy)
+    {
+        InputRemapManager remap = InputRemapManager.Instance;
+        if (remap != null) return remap.GetKeyDown(actionId);
+        return Pressed(key, legacy);
+    }
+
     public static bool Pressed(Key key, KeyCode legacy)
     {
         Keyboard keyboard = Keyboard.current;

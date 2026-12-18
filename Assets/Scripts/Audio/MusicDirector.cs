@@ -39,6 +39,8 @@ public sealed class MusicDirector : MonoBehaviour
     private float fadeSpeed = 1f;
     private float retryAt;
     private bool ducked;
+    private bool pauseDucked;
+    private bool stingerDucked;
     private float duckMultiplier = 1f;
     private SoundLibrary library;
     private bool missingReported;
@@ -86,16 +88,24 @@ public sealed class MusicDirector : MonoBehaviour
 
         if (duckSeconds > 0f)
         {
-            SetDucked(true);
+            stingerDucked = true;
+            ApplyDuckState();
             CancelInvoke(nameof(Unduck));
             Invoke(nameof(Unduck), duckSeconds);
         }
     }
 
+    /// <summary>Приглушение паузой/панелями. Не конфликтует с таймером стингера.</summary>
     public void SetDucked(bool value)
     {
-        ducked = value;
-        duckMultiplier = Mathf.MoveTowards(duckMultiplier, value ? 0.35f : 1f, Time.unscaledDeltaTime * 4f);
+        pauseDucked = value;
+        ApplyDuckState();
+    }
+
+    private void ApplyDuckState()
+    {
+        ducked = pauseDucked || stingerDucked;
+        duckMultiplier = Mathf.MoveTowards(duckMultiplier, ducked ? 0.35f : 1f, Time.unscaledDeltaTime * 4f);
     }
 
     public void Stop(float fade = 1f)
@@ -249,6 +259,7 @@ public sealed class MusicDirector : MonoBehaviour
 
     private void Unduck()
     {
-        ducked = false;
+        stingerDucked = false;
+        ApplyDuckState();
     }
 }

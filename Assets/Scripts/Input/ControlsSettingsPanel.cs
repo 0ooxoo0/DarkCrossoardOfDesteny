@@ -60,6 +60,11 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
     private bool built;
     private BindingRow conflictRow;
     private float conflictFlashUntil;
+    private TMP_Text resetButtonLabel;
+    private float resetArmedUntil;
+    private const float ResetArmSeconds = 3f;
+    private const string ResetLabel = "Сбросить всё";
+    private const string ResetConfirmLabel = "Точно сбросить?";
 
     // ------------------------------------------------------------------
     // Жизненный цикл
@@ -78,6 +83,8 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
         Subscribe();
         RefreshAll();
         SetStatus(string.Empty, false);
+        resetArmedUntil = 0f;
+        if (resetButtonLabel != null) resetButtonLabel.text = ResetLabel;
 
         if (blocker != null && (manager == null || !manager.IsRebindingActive))
             blocker.gameObject.SetActive(false);
@@ -108,6 +115,12 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
     private void Update()
     {
         if (!built) return;
+
+        if (resetArmedUntil > 0f && Time.unscaledTime >= resetArmedUntil)
+        {
+            resetArmedUntil = 0f;
+            if (resetButtonLabel != null) resetButtonLabel.text = ResetLabel;
+        }
 
         if (conflictRow != null && Time.unscaledTime >= conflictFlashUntil)
         {
@@ -213,7 +226,7 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
         scrollRect.anchorMin = Vector2.zero;
         scrollRect.anchorMax = Vector2.one;
         scrollRect.offsetMin = new Vector2(12f, 56f);
-        scrollRect.offsetMax = new Vector2(-12f, -34f);
+        scrollRect.offsetMax = new Vector2(-24f, -34f);
 
         var scrollImage = scrollObject.GetComponent<Image>();
         scrollImage.color = new Color(0f, 0f, 0f, 0.16f);
@@ -264,8 +277,51 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
         scroll.viewport = viewport;
         scroll.content = content;
 
+        BuildVerticalScrollbar(scrollObject.transform, scroll);
         BuildHeader();
         BuildActionRows();
+    }
+
+    private static void BuildVerticalScrollbar(Transform parent, ScrollRect scroll)
+    {
+        var scrollbarObject = new GameObject("Scrollbar", typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+        scrollbarObject.transform.SetParent(parent, false);
+
+        var scrollbarRect = (RectTransform)scrollbarObject.transform;
+        scrollbarRect.anchorMin = new Vector2(1f, 0f);
+        scrollbarRect.anchorMax = new Vector2(1f, 1f);
+        scrollbarRect.pivot = new Vector2(1f, 0.5f);
+        scrollbarRect.anchoredPosition = new Vector2(-8f, 0f);
+        scrollbarRect.sizeDelta = new Vector2(12f, 0f);
+
+        var background = scrollbarObject.GetComponent<Image>();
+        background.color = new Color(0f, 0f, 0f, 0.35f);
+        background.raycastTarget = true;
+
+        var slidingObject = new GameObject("Sliding Area", typeof(RectTransform));
+        slidingObject.transform.SetParent(scrollbarObject.transform, false);
+        var slidingRect = (RectTransform)slidingObject.transform;
+        Stretch(slidingRect, 2f, 2f, 2f, 2f);
+
+        var handleObject = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+        handleObject.transform.SetParent(slidingObject.transform, false);
+        var handleRect = (RectTransform)handleObject.transform;
+        handleRect.anchorMin = Vector2.zero;
+        handleRect.anchorMax = Vector2.one;
+        handleRect.offsetMin = Vector2.zero;
+        handleRect.offsetMax = Vector2.zero;
+
+        var handleImage = handleObject.GetComponent<Image>();
+        handleImage.color = new Color(0.72f, 0.68f, 0.60f, 0.9f);
+
+        var scrollbar = scrollbarObject.GetComponent<Scrollbar>();
+        scrollbar.handleRect = handleRect;
+        scrollbar.targetGraphic = handleImage;
+        scrollbar.direction = Scrollbar.Direction.BottomToTop;
+
+        scroll.verticalScrollbar = scrollbar;
+        scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+        scroll.verticalScrollbarSpacing = 2f;
     }
 
     private void BuildHeader()
@@ -356,7 +412,7 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
         backRect.sizeDelta = new Vector2(160f, 44f);
         backButton.onClick.AddListener(Close);
 
-        Button resetButton = CreateTextButton(root, "Reset All", "Сбросить всё", 200f, 44f);
+        Button resetButton = CreateTextButton(root, "Reset All", ResetLabel, 200f, 44f);
         RectTransform resetRect = (RectTransform)resetButton.transform;
         resetRect.anchorMin = new Vector2(1f, 0f);
         resetRect.anchorMax = new Vector2(1f, 0f);
@@ -364,6 +420,7 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
         resetRect.anchoredPosition = new Vector2(-16f, 8f);
         resetRect.sizeDelta = new Vector2(200f, 44f);
         resetButton.onClick.AddListener(OnResetAll);
+        resetButtonLabel = resetButton.GetComponentInChildren<TMP_Text>(true);
     }
 
     private void BuildBlocker()
@@ -469,6 +526,18 @@ public sealed class ControlsSettingsPanel : MonoBehaviour
     private void OnResetAll()
     {
         if (manager == null) return;
+
+        // Двухшаговое подтверждение вместо мгновенного сброса всех привязок.
+        if (Time.unscaledTime > resetArmedUntil)
+        {
+            resetArmedUntil = Time.unscaledTime + ResetArmSeconds;
+            if (resetButtonLabel != null) resetButtonLabel.text = ResetConfirmLabel;
+            SetStatus("Нажмите «Точно сбросить?» ещё раз в течение 3 секунд или выберите другое действие.", false);
+            return;
+        }
+
+        resetArmedUntil = 0f;
+        if (resetButtonLabel != null) resetButtonLabel.text = ResetLabel;
         manager.ResetToDefaults();
     }
 

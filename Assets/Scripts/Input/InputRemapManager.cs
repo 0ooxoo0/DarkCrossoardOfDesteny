@@ -396,6 +396,52 @@ public sealed class InputRemapManager : MonoBehaviour
         return new Vector2(value, 0f);
     }
 
+    /// <summary>Вектор движения из четырёх переназначаемых действий (WASD/стрелки/кастом).</summary>
+    public Vector2 GetMovementVector()
+    {
+        float x = (GetKey(InputActionIds.MoveRight) ? 1f : 0f) - (GetKey(InputActionIds.MoveLeft) ? 1f : 0f);
+        float y = (GetKey(InputActionIds.MoveForward) ? 1f : 0f) - (GetKey(InputActionIds.MoveBack) ? 1f : 0f);
+        return new Vector2(x, y);
+    }
+
+    /// <summary>
+    /// Движение только по основным привязкам — нужно при выборе лута,
+    /// где стрелки/дополнительные клавиши листают список.
+    /// </summary>
+    public Vector2 GetMovementVectorPrimaryOnly()
+    {
+        float x = (IsPrimaryControlPressed(InputActionIds.MoveRight) ? 1f : 0f) -
+                  (IsPrimaryControlPressed(InputActionIds.MoveLeft) ? 1f : 0f);
+        float y = (IsPrimaryControlPressed(InputActionIds.MoveForward) ? 1f : 0f) -
+                  (IsPrimaryControlPressed(InputActionIds.MoveBack) ? 1f : 0f);
+        return new Vector2(x, y);
+    }
+
+    public bool AnyMovementPressedThisFrame()
+    {
+        return GetKeyDown(InputActionIds.MoveForward) ||
+               GetKeyDown(InputActionIds.MoveBack) ||
+               GetKeyDown(InputActionIds.MoveLeft) ||
+               GetKeyDown(InputActionIds.MoveRight);
+    }
+
+    private bool IsPrimaryControlPressed(string actionId)
+    {
+        RuntimeAction runtimeAction = GetRuntime(actionId);
+        if (runtimeAction == null) return false;
+        return IsChordControlPressed(runtimeAction.Primary);
+    }
+
+    private static bool IsChordControlPressed(InputChord chord)
+    {
+        if (chord.IsEmpty || chord.modifier != InputModifier.None) return false;
+
+        InputControl control = InputSystem.FindControl(chord.controlPath);
+        if (control is ButtonControl button) return button.isPressed;
+        if (control is AxisControl axis) return Mathf.Abs(axis.ReadValue()) > 0.5f;
+        return false;
+    }
+
     // ------------------------------------------------------------------
     // Чтение привязок
     // ------------------------------------------------------------------

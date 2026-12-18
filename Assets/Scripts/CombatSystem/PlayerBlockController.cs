@@ -70,6 +70,8 @@ public class PlayerBlockController : MonoBehaviour, ICombatBlockable
 
     private bool IsBlockInputHeld()
     {
+        InputRemapManager remap = InputRemapManager.Instance;
+        if (remap != null) return remap.GetKey(InputActionIds.Block);
         return blockOnRightMouse && Mouse.current != null && Mouse.current.rightButton.isPressed;
     }
 

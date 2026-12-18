@@ -106,6 +106,50 @@ public sealed class InputActionDefinition
     }
 }
 
+/// <summary>Стабильные id действий, которые читает геймплей.</summary>
+public static class InputActionIds
+{
+    public const string Attack = "Attack";
+    public const string Block = "Block";
+    public const string Interact = "Interact";
+    public const string Aim = "Aim";
+
+    public const string MoveForward = "MoveForward";
+    public const string MoveBack = "MoveBack";
+    public const string MoveLeft = "MoveLeft";
+    public const string MoveRight = "MoveRight";
+    public const string Jump = "Jump";
+    public const string Sprint = "Sprint";
+    public const string Dodge = "Dodge";
+
+    public const string Inventory = "Inventory";
+    public const string Map = "Map";
+    public const string TechniquePanel = "TechniquePanel";
+    public const string Meditation = "Meditation";
+
+    public const string LootTakeAll = "LootTakeAll";
+    public const string LootTakeOne = "LootTakeOne";
+    public const string LootNext = "LootNext";
+    public const string LootPrev = "LootPrev";
+
+    public const string Ability1 = "Ability1";
+    public const string Ability2 = "Ability2";
+    public const string Ability3 = "Ability3";
+    public const string Ability4 = "Ability4";
+    public const string Ability5 = "Ability5";
+
+    private static readonly string[] AbilityIds =
+    {
+        Ability1, Ability2, Ability3, Ability4, Ability5
+    };
+
+    public static string Ability(int index)
+    {
+        if (index < 0) return Ability1;
+        return index < AbilityIds.Length ? AbilityIds[index] : AbilityIds[AbilityIds.Length - 1];
+    }
+}
+
 /// <summary>
 /// Список действий. Можно создать ассет через
 /// Assets → Create → Input → Input Action Registry
@@ -120,7 +164,8 @@ public sealed class InputActionRegistry : ScriptableObject
 
     /// <summary>
     /// Набор по умолчанию для этого проекта. Совпадает с клавишами,
-    /// которые уже используются в PlayerControls / PlayerController.
+    /// которые реально используются в геймплее: движение, бой, способности,
+    /// инвентарь, карта и панели культивации.
     /// </summary>
     public static InputActionRegistry CreateDefault()
     {
@@ -128,21 +173,35 @@ public sealed class InputActionRegistry : ScriptableObject
 
         registry.actions = new List<InputActionDefinition>
         {
-            // Бой
-            new InputActionDefinition("Attack", "Атака", "Бой", "<Mouse>/leftButton", "<Keyboard>/enter"),
-            new InputActionDefinition("Interact", "Взаимодействие", "Бой", "<Keyboard>/e"),
-            new InputActionDefinition("NextTarget", "Следующая цель", "Бой", "<Keyboard>/2"),
-            new InputActionDefinition("PrevTarget", "Предыдущая цель", "Бой", "<Keyboard>/1"),
-
             // Движение
-            new InputActionDefinition("Jump", "Прыжок", "Движение", "<Keyboard>/space"),
-            new InputActionDefinition("Sprint", "Бег", "Движение", "<Keyboard>/leftShift"),
-            new InputActionDefinition("Crouch", "Присесть", "Движение", "<Keyboard>/c"),
-            new InputActionDefinition("Dodge", "Уклонение", "Движение", "<Keyboard>/leftCtrl"),
-            new InputActionDefinition("ClickToMove", "Идти к курсору", "Движение", "<Mouse>/rightButton"),
+            new InputActionDefinition(InputActionIds.MoveForward, "Вперёд", "Движение", "<Keyboard>/w", "<Keyboard>/upArrow"),
+            new InputActionDefinition(InputActionIds.MoveBack, "Назад", "Движение", "<Keyboard>/s", "<Keyboard>/downArrow"),
+            new InputActionDefinition(InputActionIds.MoveLeft, "Влево", "Движение", "<Keyboard>/a", "<Keyboard>/leftArrow"),
+            new InputActionDefinition(InputActionIds.MoveRight, "Вправо", "Движение", "<Keyboard>/d", "<Keyboard>/rightArrow"),
+            new InputActionDefinition(InputActionIds.Jump, "Прыжок", "Движение", "<Keyboard>/space"),
+            new InputActionDefinition(InputActionIds.Sprint, "Бег", "Движение", "<Keyboard>/leftShift"),
+            new InputActionDefinition(InputActionIds.Dodge, "Уклонение", "Движение", "<Keyboard>/leftCtrl"),
 
-            // Интерфейс
-            new InputActionDefinition("Inventory", "Инвентарь", "Интерфейс", "<Keyboard>/i"),
+            // Бой и способности
+            new InputActionDefinition(InputActionIds.Attack, "Атака / каст", "Бой", "<Mouse>/leftButton", "<Keyboard>/enter"),
+            new InputActionDefinition(InputActionIds.Block, "Блок", "Бой", "<Mouse>/rightButton", allowSecondary: false),
+            new InputActionDefinition(InputActionIds.Interact, "Взаимодействие", "Бой", "<Keyboard>/e"),
+            new InputActionDefinition(InputActionIds.Aim, "Магический прицел", "Бой", "<Keyboard>/q", allowSecondary: false),
+            new InputActionDefinition(InputActionIds.Ability1, "Способность 1", "Способности", "<Keyboard>/1", "<Keyboard>/numpad1"),
+            new InputActionDefinition(InputActionIds.Ability2, "Способность 2", "Способности", "<Keyboard>/2", "<Keyboard>/numpad2"),
+            new InputActionDefinition(InputActionIds.Ability3, "Способность 3", "Способности", "<Keyboard>/3", "<Keyboard>/numpad3"),
+            new InputActionDefinition(InputActionIds.Ability4, "Способность 4", "Способности", "<Keyboard>/4", "<Keyboard>/numpad4"),
+            new InputActionDefinition(InputActionIds.Ability5, "Способность 5", "Способности", "<Keyboard>/5", "<Keyboard>/numpad5"),
+
+            // Интерфейс и мир
+            new InputActionDefinition(InputActionIds.Inventory, "Инвентарь", "Интерфейс", "<Keyboard>/i", allowSecondary: false),
+            new InputActionDefinition(InputActionIds.Map, "Карта мира", "Интерфейс", "<Keyboard>/m", allowSecondary: false),
+            new InputActionDefinition(InputActionIds.TechniquePanel, "Панель техник", "Интерфейс", "<Keyboard>/tab", "<Keyboard>/c"),
+            new InputActionDefinition(InputActionIds.Meditation, "Медитация", "Интерфейс", "<Keyboard>/b", allowSecondary: false),
+            new InputActionDefinition(InputActionIds.LootTakeAll, "Забрать всё", "Лут", "<Keyboard>/r", allowSecondary: false),
+            new InputActionDefinition(InputActionIds.LootTakeOne, "Забрать предмет", "Лут", "<Keyboard>/e", allowSecondary: false),
+            new InputActionDefinition(InputActionIds.LootNext, "Следующий лут", "Лут", "<Keyboard>/downArrow", allowSecondary: false),
+            new InputActionDefinition(InputActionIds.LootPrev, "Предыдущий лут", "Лут", "<Keyboard>/upArrow", allowSecondary: false),
 
             // Аналоговые действия — только для чтения, не переназначаются из UI.
             new InputActionDefinition(

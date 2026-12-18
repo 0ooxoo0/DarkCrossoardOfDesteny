@@ -101,12 +101,29 @@ public class InventoryPanelUI : MonoBehaviour
 
     private void Update()
     {
-        if (Keyboard.current == null) return;
-
-        if (Keyboard.current[toggleKey].wasPressedThisFrame)
+        InputRemapManager remap = InputRemapManager.Instance;
+        bool pressed;
+        if (remap != null)
         {
-            Toggle();
+            pressed = remap.GetKeyDown(InputActionIds.Inventory);
         }
+        else
+        {
+            if (Keyboard.current == null) return;
+            pressed = Keyboard.current[toggleKey].wasPressedThisFrame;
+        }
+
+        if (!pressed) return;
+
+        // Из открытой паузы инвентарь открывается тем же путём, что и кнопкой:
+        // пауза закрывается, инвентарь становится отдельной панелью со своим стеком Esc.
+        if (!isOpen && GameMenuController.Instance != null && GameMenuController.Instance.IsPauseOpen)
+        {
+            GameMenuController.Instance.OpenInventory();
+            return;
+        }
+
+        Toggle();
     }
 
     private void OnDestroy()

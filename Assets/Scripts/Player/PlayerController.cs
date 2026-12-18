@@ -257,6 +257,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
     private void OnMove(InputAction.CallbackContext context)
     {
+        if (InputRemapManager.Instance != null) return;
         moveInput = context.ReadValue<Vector2>();
     }
 
@@ -266,6 +267,12 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     }
 
     private void OnAttackPressed(InputAction.CallbackContext context)
+    {
+        if (InputRemapManager.Instance != null) return;
+        HandleAttackPressed();
+    }
+
+    private void HandleAttackPressed()
     {
         if (SuppressAttackInput) return;
         if (playerInteraction != null && !playerInteraction.CanStartAttack(comboWindowOpen))
@@ -280,6 +287,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
     private void Update()
     {
+        PollActionInput();
         PollSprintInput();
         PollDodgeInput();
         UpdateAttackState();
@@ -288,6 +296,33 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         HandleMovement();
         HandleRotation();
         UpdateAnimation();
+    }
+
+    /// <summary>
+    /// Основной опрос переназначаемых действий. Старые PlayerControls-подписки
+    /// остаются только fallback'ом для сцен/тестов без InputRemapManager.
+    /// </summary>
+    private void PollActionInput()
+    {
+        InputRemapManager remap = InputRemapManager.Instance;
+        if (remap == null) return;
+
+        Vector2 move = remap.GetMovementVector();
+        if (Gamepad.current != null)
+        {
+            Vector2 stick = Gamepad.current.leftStick.ReadValue();
+            if (stick.sqrMagnitude > 0.01f)
+                move = Vector2.ClampMagnitude(move + stick, 1f);
+        }
+        moveInput = Vector2.ClampMagnitude(move, 1f);
+
+        if (remap.GetKeyDown(InputActionIds.Attack) ||
+            (Gamepad.current != null && Gamepad.current.buttonWest.wasPressedThisFrame))
+            HandleAttackPressed();
+
+        if (remap.GetKeyDown(InputActionIds.Jump) ||
+            (Gamepad.current != null && Gamepad.current.buttonSouth.wasPressedThisFrame))
+            TryJump();
     }
 
     /// <summary>Текущая скорость как доля от максимума. Тесты проверяют остановку после смерти.</summary>
@@ -681,9 +716,12 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         attackBufferedUntil = -1f;
     }
 
-    /// <summary>Ввод только с WASD: стрелки отбрасываются.</summary>
+    /// <summary>Ввод только по основным привязкам движения: дополнительные (стрелки) отбрасываются.</summary>
     private static Vector2 WasdOnly()
     {
+        InputRemapManager remap = InputRemapManager.Instance;
+        if (remap != null) return remap.GetMovementVectorPrimaryOnly();
+
         Keyboard keyboard = Keyboard.current;
         if (keyboard == null) return Vector2.zero;
 
@@ -691,8 +729,10 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
         float y = (keyboard.wKey.isPressed ? 1f : 0f) - (keyboard.sKey.isPressed ? 1f : 0f);
         return new Vector2(x, y);
     }
+
     private void OnJumpPressed(InputAction.CallbackContext context)
     {
+        if (InputRemapManager.Instance != null) return;
         TryJump();
     }
 
@@ -1133,7 +1173,10 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     /// </summary>
     private void PollDodgeInput()
     {
-        bool pressed = Keyboard.current != null && Keyboard.current[dodgeKey].wasPressedThisFrame;
+        InputRemapManager remap = InputRemapManager.Instance;
+        bool pressed = remap != null
+            ? remap.GetKeyDown(InputActionIds.Dodge)
+            : (Keyboard.current != null && Keyboard.current[dodgeKey].wasPressedThisFrame);
 
         if (!pressed && alsoGamepadDodge && Gamepad.current != null)
             pressed = Gamepad.current.buttonEast.wasPressedThisFrame;
@@ -1148,7 +1191,10 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     /// </summary>
     private void PollSprintInput()
     {
-        bool held = Keyboard.current != null && sprintKey != Key.None && Keyboard.current[sprintKey].isPressed;
+        InputRemapManager remap = InputRemapManager.Instance;
+        bool held = remap != null
+            ? remap.GetKey(InputActionIds.Sprint)
+            : (Keyboard.current != null && sprintKey != Key.None && Keyboard.current[sprintKey].isPressed);
 
         if (!held && alsoGamepadSprint && Gamepad.current != null)
             held = Gamepad.current.leftStickButton.isPressed;

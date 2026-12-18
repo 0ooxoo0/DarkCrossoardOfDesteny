@@ -50,6 +50,9 @@ public class InventoryPanelToggle : MonoBehaviour
 
     private bool Pressed()
     {
+        InputRemapManager remap = InputRemapManager.Instance;
+        if (remap != null) return remap.GetKeyDown(InputActionIds.Inventory);
+
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null) return keyboard[toggleKey].wasPressedThisFrame;
 

@@ -36,6 +36,16 @@ public class GameMenuController : MonoBehaviour
     /// <summary>Открыта ли хотя бы одна панель стека.</summary>
     public bool IsAnyPanelOpen => openPanels.Count > 0;
 
+    /// <summary>Открыта ли сейчас пауза (корневое меню UiManager).</summary>
+    public bool IsPauseOpen
+    {
+        get
+        {
+            ResolveUiManager();
+            return uiManager != null && uiManager.IsOpen;
+        }
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
     {

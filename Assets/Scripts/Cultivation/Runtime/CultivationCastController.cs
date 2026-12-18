@@ -161,8 +161,10 @@ public class CultivationCastController : MonoBehaviour
 
         for (int i = 0; i < SlotCount; i++)
         {
-            if (CultivationInput.Pressed(Key.Digit1 + i, KeyCode.Alpha1 + i) ||
-                CultivationInput.Pressed(Key.Numpad1 + i, KeyCode.Keypad1 + i))
+            bool pressed = CultivationInput.Pressed(InputActionIds.Ability(i), Key.Digit1 + i, KeyCode.Alpha1 + i);
+            if (!pressed && InputRemapManager.Instance == null)
+                pressed = CultivationInput.Pressed(Key.Numpad1 + i, KeyCode.Keypad1 + i);
+            if (pressed)
             {
                 TryCast(i);
                 return;

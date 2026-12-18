@@ -150,13 +150,15 @@ public class CultivationUIRoot : MonoBehaviour
     {
         if (CultivationPanel == null) return;
 
-        if (CultivationInput.Pressed(Key.Tab, KeyCode.Tab) || CultivationInput.Pressed(Key.C, KeyCode.C))
+        bool panelPressed = CultivationInput.Pressed(InputActionIds.TechniquePanel, Key.Tab, KeyCode.Tab) ||
+                            (InputRemapManager.Instance == null && CultivationInput.Pressed(Key.C, KeyCode.C));
+        if (panelPressed)
         {
             if (Techniques != null && Techniques.IsOpen) Techniques.Close();
             CultivationPanel.Toggle();
         }
 
-        if (CultivationInput.Pressed(Key.M, KeyCode.M) && !IsInputBlocked && meditation != null)
+        if (CultivationInput.Pressed(InputActionIds.Meditation, Key.M, KeyCode.M) && !IsInputBlocked && meditation != null)
         {
             if (meditation.IsMeditating) meditation.ExitMeditation();
             else meditation.EnterMeditation();

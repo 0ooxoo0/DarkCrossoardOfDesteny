@@ -115,7 +115,8 @@ public class AbilitySystem : MonoBehaviour
 
     private void Update()
     {
-        if (Keyboard.current == null) return;
+        InputRemapManager remap = InputRemapManager.Instance;
+        if (remap == null && Keyboard.current == null) return;
         if (Time.timeScale <= 0f) return;
         if (uiManager != null && uiManager.IsOpen) return;
         // Панель культивации/техник перекрывает ввод 1–5.
@@ -125,8 +126,10 @@ public class AbilitySystem : MonoBehaviour
 
         for (int i = 0; i < SlotCount; i++)
         {
-            if (Keyboard.current[SlotKeys[i]].wasPressedThisFrame)
-                TryActivate(i);
+            bool pressed = remap != null
+                ? remap.GetKeyDown(InputActionIds.Ability(i))
+                : Keyboard.current[SlotKeys[i]].wasPressedThisFrame;
+            if (pressed) TryActivate(i);
         }
     }
 

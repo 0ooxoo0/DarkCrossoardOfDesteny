@@ -128,20 +128,27 @@ public class LootKeyboardController : MonoBehaviour
 
     private void HandleKeys()
     {
-        if (Keyboard.current == null || selected == null) return;
+        if (selected == null) return;
 
-        // WASD закрывает панель: игрок мог просто пойти дальше, не выбирая лут.
+        InputRemapManager remap = InputRemapManager.Instance;
+        if (remap == null && Keyboard.current == null) return;
+
+        // Движение закрывает панель: игрок мог просто пойти дальше, не выбирая лут.
         if (MovePressed())
         {
             ReleaseSelection();
             return;
         }
 
-        if (Keyboard.current[nextKey].wasPressedThisFrame) MoveSelection(1);
-        if (Keyboard.current[previousKey].wasPressedThisFrame) MoveSelection(-1);
+        bool next = remap != null ? remap.GetKeyDown(InputActionIds.LootNext) : Keyboard.current[nextKey].wasPressedThisFrame;
+        bool prev = remap != null ? remap.GetKeyDown(InputActionIds.LootPrev) : Keyboard.current[previousKey].wasPressedThisFrame;
+        bool takeAll = remap != null ? remap.GetKeyDown(InputActionIds.LootTakeAll) : Keyboard.current[takeAllKey].wasPressedThisFrame;
+        bool takeOne = remap != null ? remap.GetKeyDown(InputActionIds.LootTakeOne) : Keyboard.current[takeOneKey].wasPressedThisFrame;
 
-        if (Keyboard.current[takeAllKey].wasPressedThisFrame) TakeAll();
-        if (Keyboard.current[takeOneKey].wasPressedThisFrame) TakeSelected();
+        if (next) MoveSelection(1);
+        if (prev) MoveSelection(-1);
+        if (takeAll) TakeAll();
+        if (takeOne) TakeSelected();
     }
 
     private void MoveSelection(int step)
@@ -212,7 +219,11 @@ public class LootKeyboardController : MonoBehaviour
 
     private static bool MovePressed()
     {
+        InputRemapManager remap = InputRemapManager.Instance;
+        if (remap != null) return remap.AnyMovementPressedThisFrame();
+
         Keyboard keyboard = Keyboard.current;
+        if (keyboard == null) return false;
         return keyboard.wKey.wasPressedThisFrame
             || keyboard.aKey.wasPressedThisFrame
             || keyboard.sKey.wasPressedThisFrame

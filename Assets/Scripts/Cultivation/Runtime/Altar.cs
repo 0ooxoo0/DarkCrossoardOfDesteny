@@ -69,7 +69,7 @@ public class Altar : MonoBehaviour
     {
         if (!playerInside) return;
         if (!openCultivationPanelOnUse) return;
-        if (!CultivationInput.Pressed(Key.E, useKey)) return;
+        if (!CultivationInput.Pressed(InputActionIds.Interact, Key.E, useKey)) return;
 
         CultivationUIRoot ui = CultivationUIRoot.Instance;
         if (ui == null || ui.CultivationPanel == null)
