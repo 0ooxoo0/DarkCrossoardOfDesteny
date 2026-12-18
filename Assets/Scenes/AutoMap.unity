@@ -26990,7 +26990,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3997412698111197248, guid: de7b6d32c764bca42ad4513cde0386a1, type: 3}
       propertyPath: m_Enabled
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3997412698111197248, guid: de7b6d32c764bca42ad4513cde0386a1, type: 3}
       propertyPath: fpsTransformView

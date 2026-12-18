@@ -41,8 +41,8 @@ public class InputRegistryTests
         InputActionIds.LootTakeOne,
         InputActionIds.LootNext,
         InputActionIds.LootPrev,
-        "Zoom",
-        "Look"
+        InputActionIds.Zoom,
+        InputActionIds.Look
     };
 
     private static readonly string[] GameplayActions =

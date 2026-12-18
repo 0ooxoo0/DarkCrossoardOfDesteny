@@ -132,6 +132,9 @@ public static class InputActionIds
     public const string LootNext = "LootNext";
     public const string LootPrev = "LootPrev";
 
+    public const string Zoom = "Zoom";
+    public const string Look = "Look";
+
     public const string Ability1 = "Ability1";
     public const string Ability2 = "Ability2";
     public const string Ability3 = "Ability3";
@@ -205,10 +208,10 @@ public sealed class InputActionRegistry : ScriptableObject
 
             // Аналоговые действия — только для чтения, не переназначаются из UI.
             new InputActionDefinition(
-                "Zoom", "Приближение", "Камера", "<Mouse>/scroll/y",
+                InputActionIds.Zoom, "Приближение", "Камера", "<Mouse>/scroll/y",
                 valueType: InputValueType.Axis, rebindable: false, allowSecondary: false),
             new InputActionDefinition(
-                "Look", "Обзор", "Камера", "<Mouse>/delta",
+                InputActionIds.Look, "Обзор", "Камера", "<Mouse>/delta",
                 valueType: InputValueType.Vector2, rebindable: false, allowSecondary: false)
         };
 

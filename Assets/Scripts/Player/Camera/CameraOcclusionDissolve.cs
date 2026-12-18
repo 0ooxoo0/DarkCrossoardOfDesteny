@@ -141,6 +141,7 @@ public class CameraOcclusionDissolve : MonoBehaviour
         if (manualRotation != null && !manualRotation.enabled)
         {
             groundClampActive = false;
+            manualRotation.ClearExternalDistanceLimit();
             if (active.Count > 0) RestoreAll();
             return;
         }
@@ -154,9 +155,20 @@ public class CameraOcclusionDissolve : MonoBehaviour
 
     private void ApplyGroundClamp(Vector3 anchor)
     {
-        Vector3 toCamera = cameraTransform.position - anchor;
+        // Если камерой управляет Baze, проверяем полную (не ужатую прошлым клэмпом)
+        // орбитальную позицию: иначе на следующем кадре луч шёл бы до уже подтянутой
+        // камеры, не видел препятствия и клэмп отпускался бы рывком.
+        Vector3 referenceCamera = manualRotation != null
+            ? manualRotation.UnclampedCameraPosition
+            : cameraTransform.position;
+
+        Vector3 toCamera = referenceCamera - anchor;
         float distance = toCamera.magnitude;
-        if (distance < 0.01f) return;
+        if (distance < 0.01f)
+        {
+            if (manualRotation != null) manualRotation.ClearExternalDistanceLimit();
+            return;
+        }
 
         int mask = groundMask.value == 0 ? _fallbackGroundMask : groundMask.value;
         LayerMask effectiveGroundMask = groundMask.value == 0 ? _fallbackGroundMask : groundMask.value;
@@ -204,6 +216,7 @@ public class CameraOcclusionDissolve : MonoBehaviour
         if (nearest >= distance - 0.001f)
         {
             groundClampActive = false;
+            if (manualRotation != null) manualRotation.ClearExternalDistanceLimit();
             return;
         }
 
@@ -233,7 +246,10 @@ public class CameraOcclusionDissolve : MonoBehaviour
 
         if (manualRotation != null)
         {
-            manualRotation.ApplyClampedCameraPosition(clampedPosition);
+            manualRotation.ApplyExternalDistanceLimit(anchor, smoothedGroundDistance);
+            // Позицию подтягиваем в этом же кадре, но поворот не переписываем:
+            // LookRotation пересчитает Baze на следующем кадре уже с учётом лимита.
+            manualRotation.ApplyClampedCameraPosition(clampedPosition, true);
         }
         else
         {
@@ -513,6 +529,12 @@ public class CameraOcclusionDissolve : MonoBehaviour
         else Object.DestroyImmediate(material);
     }
 
-    private void OnDisable() => RestoreAll();
+    private void OnDisable()
+    {
+        if (manualRotation != null) manualRotation.ClearExternalDistanceLimit();
+        groundClampActive = false;
+        RestoreAll();
+    }
+
     private void OnDestroy() => RestoreAll();
 }

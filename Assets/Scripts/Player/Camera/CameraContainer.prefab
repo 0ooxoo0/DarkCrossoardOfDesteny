@@ -434,9 +434,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bfb843f86ccee614598e06b99364461e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: DarkCrossroad.Runtime::CharacterControllerRotation
-  sensitivity: 1.5
-  smoothTime: 10
+  sensitivity: 3
+  pivotFollowSpeed: 35
+  rotationSmoothTime: 0
   cameraDistance: 5
+  aimShoulderOffset: 0.7
+  aimBlendSpeed: 10
   minVerticalAngle: -60
   maxVerticalAngle: 80
   offset: {x: 0, y: 0, z: 0}

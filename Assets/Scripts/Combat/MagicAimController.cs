@@ -29,6 +29,13 @@ public class MagicAimController : MonoBehaviour
     private bool aiming;
 
     public bool IsAiming => aiming;
+
+    /// <summary>Для тестов камеры: переключает состояние прицела без ввода.</summary>
+    internal void SetAimingForTests(bool value)
+    {
+        aiming = value;
+        if (!value) selectedSlot = -1;
+    }
     public int SelectedSlot => selectedSlot;
 
     public AbilityData SelectedAbility =>
