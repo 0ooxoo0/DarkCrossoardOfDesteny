@@ -225,8 +225,11 @@ public class CodexIntegrationTests
         ItemData seed = catalog.FindById("seed_fire");
         Assert.That(seed, Is.Not.Null);
         string seedName = InventoryTooltipUI.FormatName(seed);
-        Assert.That(seedName, Does.Contain("<link=\"codex:" + CodexIds.Item(seed.itemId) + "\">"));
+        Assert.That(seedName, Does.Not.Contain("<link"), "Тултип не должен выглядеть ссылкой без hover/клика (C6-14).");
+        Assert.That(seedName, Does.Not.Contain("codex:"));
         Assert.That(seedName, Does.Contain("Семя Дао Огня"));
+        Assert.That(InventoryTooltipUI.FormatPriceLine(seed), Does.Contain("?"));
+        Assert.That(InventoryTooltipUI.FormatPriceLine(seed), Does.Contain("статья"));
         string seedDescription = InventoryTooltipUI.FormatDescription(seed);
         Assert.That(seedDescription.ToLowerInvariant(), Does.Contain("инвентар"));
         Assert.That(seedDescription, Does.Contain("навсегда"));

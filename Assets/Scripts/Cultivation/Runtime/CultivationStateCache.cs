@@ -128,26 +128,13 @@ public static class CultivationStateCache
         if (bridge != null)
         {
             string[] ids = bridge.GetAssignedTechniqueIds();
-            if (ids != null && ids.Length > 0)
-            {
-                snapshot.techniqueSlotIds = ids;
+            if (ids != null && ids.Length > 0) snapshot.techniqueSlotIds = ids;
 
-                // Пустой мост не считается «явно сохранёнными слотами»: иначе
-                // автоназначение стартовой техники больше никогда не сработает.
-                if (!snapshot.hasTechniqueSlots && HasAnyTechniqueId(ids))
-                    snapshot.hasTechniqueSlots = true;
-            }
+            // При наличии моста слоты фиксируются как явные даже пустыми: игрок мог
+            // снять все техники, и автоназначение после загрузки не должно это затирать.
+            // Старые сейвы без поля hasTechniqueSlots (false) мигрируют как раньше.
+            snapshot.hasTechniqueSlots = true;
         }
-    }
-
-    private static bool HasAnyTechniqueId(string[] ids)
-    {
-        if (ids == null) return false;
-        for (int i = 0; i < ids.Length; i++)
-        {
-            if (!string.IsNullOrEmpty(ids[i])) return true;
-        }
-        return false;
     }
 
     public static bool TryRestore(CultivationSystem cultivation, DaoSystem dao, QiComponent qi,

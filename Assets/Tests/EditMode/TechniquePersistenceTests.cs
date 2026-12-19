@@ -116,33 +116,54 @@ public class TechniquePersistenceTests
     }
 
     [Test]
-    public void Capture_EmptyBridge_DoesNotBlockStarterAutoAssign_ButExplicitSlotsStayFlagged()
+    public void Capture_WithBridge_FlagsExplicitSlots_AndUnassignAllPersistsWithoutAutoAssign()
     {
         TechniqueData sword1 = MakeTechnique("sword_1", DaoType.Sword, TechniqueKind.Active, 1, 0);
-        DaoSystem dao = MakeDao(out CultivationSystem cultivation, sword1);
+        TechniqueData sword2 = MakeTechnique("sword_2", DaoType.Sword, TechniqueKind.Active, 1, 0);
+        DaoSystem dao = MakeDao(out CultivationSystem cultivation, sword1, sword2);
         var host = Track(new GameObject("EmptyBridgeHost"));
         AbilitySystem system = host.AddComponent<AbilitySystem>();
         CultivationAbilityBridge bridge = host.AddComponent<CultivationAbilityBridge>();
         bridge.Initialize(dao, null, system);
         dao.AddLearnedTechnique(sword1);
+        dao.AddLearnedTechnique(sword2);
 
         Assert.That(bridge.RegisteredCount, Is.EqualTo(0));
         CultivationStateCache.Capture(cultivation, dao, null, null, null, null, bridge);
-        Assert.That(CultivationStateCache.HasSavedTechniqueSlots, Is.False,
-            "Пустой мост не должен помечаться как явно сохранённые слоты.");
+        Assert.That(CultivationStateCache.HasSavedTechniqueSlots, Is.True,
+            "При наличии моста слоты сохраняются как явные даже пустыми (C6-16).");
         Assert.That(CultivationBootstrap.ShouldAutoAssignStarter(0, true,
-            CultivationStateCache.HasSavedTechniqueSlots), Is.True,
-            "Автоназначение стартовой техники не должно блокироваться пустым мостом.");
+                CultivationStateCache.HasSavedTechniqueSlots), Is.False,
+            "Явные слоты (включая пустые) блокируют автоназначение стартовой техники.");
 
-        // Если слоты уже были явно сохранены, флаг не сбрасывается даже при пустом мосте.
+        // Игрок назначил технику и снял её (все слоты пусты) → Capture → Restore:
+        // слоты остаются пустыми, автоназначения нет.
         Assert.That(bridge.AssignTechnique(sword1, 3), Is.True);
+        Assert.That(bridge.UnassignTechnique(3), Is.True);
+        Assert.That(bridge.GetAssignedTechnique(3), Is.Null);
         CultivationStateCache.Capture(cultivation, dao, null, null, null, null, bridge);
         Assert.That(CultivationStateCache.HasSavedTechniqueSlots, Is.True);
 
-        Assert.That(bridge.UnassignTechnique(3), Is.True);
-        CultivationStateCache.Capture(cultivation, dao, null, null, null, null, bridge);
-        Assert.That(CultivationStateCache.HasSavedTechniqueSlots, Is.True,
-            "Ранее выставленный флаг сохранённых слотов сохраняется.");
+        TechniqueData sword1b = MakeTechnique("sword_1", DaoType.Sword, TechniqueKind.Active, 1, 0);
+        TechniqueData sword2b = MakeTechnique("sword_2", DaoType.Sword, TechniqueKind.Active, 1, 0);
+        DaoSystem dao2 = MakeDao(out CultivationSystem cultivation2, sword1b, sword2b);
+        var host2 = Track(new GameObject("EmptyBridgeHost2"));
+        AbilitySystem system2 = host2.AddComponent<AbilitySystem>();
+        CultivationAbilityBridge bridge2 = host2.AddComponent<CultivationAbilityBridge>();
+        bridge2.Initialize(dao2, null, system2);
+
+        Assert.That(CultivationStateCache.TryRestore(cultivation2, dao2, null, null, null, null, bridge2),
+            Is.True);
+        Assert.That(bridge2.GetAssignedTechnique(3), Is.Null, "Снятая техника не возвращается.");
+        Assert.That(bridge2.GetAssignedTechnique(4), Is.Null);
+        Assert.That(bridge2.RegisteredCount, Is.EqualTo(0),
+            "После загрузки явно пустых слотов автоназначение не срабатывает.");
+        Assert.That(CultivationBootstrap.ShouldAutoAssignStarter(bridge2.RegisteredCount, true,
+            CultivationStateCache.HasSavedTechniqueSlots), Is.False);
+
+        // Старый сейв без поля hasTechniqueSlots (false) мигрирует как раньше.
+        Assert.That(CultivationBootstrap.ShouldAutoAssignStarter(0, true, false), Is.True,
+            "Старый сейв без явных слотов получает стартовую технику.");
     }
 
     [Test]

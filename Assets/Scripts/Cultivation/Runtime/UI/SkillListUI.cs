@@ -12,7 +12,21 @@ public class SkillListUI : MonoBehaviour
 {
     [Header("Размеры")]
     [SerializeField] private Vector2 windowSize = new Vector2(1040f, 640f);
-    [SerializeField, Min(80f)] private float rowHeight = 96f;
+    [SerializeField, Min(80f)] private float rowHeight = DefaultRowHeight;
+
+    internal const float DefaultRowHeight = 124f;
+    internal const float LeftColumnX = 88f;
+    internal const float RightColumnWidth = 344f;
+    internal const float ColumnGap = 8f;
+    internal const float RightColumnMargin = 12f;
+    internal const float DescriptionRightInset = RightColumnWidth + RightColumnMargin + ColumnGap;
+    internal const float SlotButtonWidth = 160f;
+
+    /// <summary>Ширина левой текстовой колонки при заданной ширине строки (без наезда на правую).</summary>
+    internal static float ComputeDescriptionWidth(float rowWidth)
+    {
+        return Mathf.Max(180f, rowWidth - LeftColumnX - DescriptionRightInset);
+    }
 
     private DaoSystem dao;
     private CultivationSystem cultivation;
@@ -480,18 +494,18 @@ public class SkillListUI : MonoBehaviour
             new Vector2(12f, 0f), new Vector2(64f, 64f));
 
         string techniqueLink = CodexRichText.Link(CodexIds.Technique(technique.TechniqueId), technique.DisplayName);
-        var name = CultivationUIFactory.CreateText("Name", rowRect, techniqueLink, 19f,
-            CultivationUIFactory.TextMain);
-        CultivationUIFactory.Place(name.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(88f, -10f), new Vector2(380f, 26f));
+        var name = CultivationUIFactory.CreateText("Name", rowRect, techniqueLink, 18f,
+            CultivationUIFactory.TextMain, TextAlignmentOptions.MidlineLeft);
+        PlaceLeftColumn(name.rectTransform, 8f, 24f);
+        name.overflowMode = TextOverflowModes.Ellipsis;
         CodexLinkBinder.Attach(name);
 
         string school = DaoTypeInfo.GetDisplayName(technique.DaoType) + " · " + technique.GetKindName();
         var sub = CultivationUIFactory.CreateText("School", rowRect,
             CodexRichText.Link(CodexIds.Dao(technique.DaoType), school), 13f,
-            CultivationUIFactory.TextMuted);
-        CultivationUIFactory.Place(sub.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(88f, -34f), new Vector2(380f, 20f));
+            CultivationUIFactory.TextMuted, TextAlignmentOptions.MidlineLeft);
+        PlaceLeftColumn(sub.rectTransform, 33f, 18f);
+        sub.overflowMode = TextOverflowModes.Ellipsis;
         CodexLinkBinder.Attach(sub);
 
         string foreignDao = BuildForeignDaoWarning(technique);
@@ -499,31 +513,49 @@ public class SkillListUI : MonoBehaviour
             ? technique.Description ?? string.Empty
             : foreignDao + (string.IsNullOrEmpty(technique.Description) ? string.Empty : "\n" + technique.Description);
 
+        float descriptionTop = 54f;
+        float descriptionHeight = Mathf.Max(40f, rowHeight - descriptionTop - 8f);
         var description = CultivationUIFactory.CreateText("Description", rowRect, descriptionText,
-            13f, string.IsNullOrEmpty(foreignDao) ? CultivationUIFactory.TextMuted : CultivationUIFactory.GoldDim,
+            12.5f, string.IsNullOrEmpty(foreignDao) ? CultivationUIFactory.TextMuted : CultivationUIFactory.GoldDim,
             TextAlignmentOptions.TopLeft);
-        CultivationUIFactory.Place(description.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(88f, -54f), new Vector2(500f, 36f));
+        PlaceLeftColumn(description.rectTransform, descriptionTop, descriptionHeight);
+        description.textWrappingMode = TextWrappingModes.Normal;
+        description.overflowMode = TextOverflowModes.Ellipsis;
+        description.maxVisibleLines = 3;
+        description.lineSpacing = 0f;
 
         string statusText = passive ? BuildPassiveStatus(technique, passiveActive) : techStatus.Text;
         Color statusColor = passive
             ? (passiveActive ? CultivationUIFactory.Success : CultivationUIFactory.Danger)
             : ToneToColor(techStatus.Tone);
-        var status = CultivationUIFactory.CreateText("Status", rowRect, statusText, 14f, statusColor,
-            TextAlignmentOptions.MidlineRight);
+        var status = CultivationUIFactory.CreateText("Status", rowRect, statusText, 13f, statusColor,
+            TextAlignmentOptions.TopRight);
         CultivationUIFactory.Place(status.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
-            new Vector2(-24f, -12f), new Vector2(320f, 24f));
+            new Vector2(-RightColumnMargin, -6f), new Vector2(RightColumnWidth, 20f));
         status.overflowMode = TextOverflowModes.Ellipsis;
 
-        var info = CultivationUIFactory.CreateText("Info", rowRect, BuildEffect(technique), 14f,
-            accent, TextAlignmentOptions.MidlineRight);
-        CultivationUIFactory.Place(info.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(-24f, -8f), new Vector2(320f, 44f));
+        var info = CultivationUIFactory.CreateText("Info", rowRect, BuildEffect(technique), 12.5f,
+            accent, TextAlignmentOptions.TopRight);
+        CultivationUIFactory.Place(info.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+            new Vector2(-RightColumnMargin, -27f), new Vector2(RightColumnWidth, 30f));
+        info.textWrappingMode = TextWrappingModes.Normal;
+        info.overflowMode = TextOverflowModes.Ellipsis;
+        info.maxVisibleLines = 2;
 
         if (technique.Kind == TechniqueKind.Passive) return;
 
         BuildLearnControl(technique, rowRect, techStatus);
         BuildAssignControls(technique, rowRect, learned);
+    }
+
+    /// <summary>Левая текстовая колонка: растягивается по ширине, не заходя в правую колонку кнопок/статуса.</summary>
+    private static void PlaceLeftColumn(RectTransform rect, float top, float height)
+    {
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(1f, 1f);
+        rect.pivot = new Vector2(0f, 1f);
+        rect.offsetMin = new Vector2(LeftColumnX, -top - height);
+        rect.offsetMax = new Vector2(-DescriptionRightInset, -top);
     }
 
     private static Color ToneToColor(DaoTechniqueTone tone)
@@ -543,9 +575,9 @@ public class SkillListUI : MonoBehaviour
         if (technique.Kind == TechniqueKind.Passive) return;
 
         var learn = CultivationUIFactory.CreateButton("Learn", rowRect, "Изучить",
-            new Vector2(110f, 30f), () => Learn(technique), CultivationUIFactory.Success, 13f);
+            new Vector2(84f, 26f), () => Learn(technique), CultivationUIFactory.Success, 12f);
         CultivationUIFactory.Place((RectTransform)learn.transform, new Vector2(1f, 0f), new Vector2(1f, 0f),
-            new Vector2(-390f, 46f), new Vector2(110f, 30f));
+            new Vector2(-RightColumnMargin, 6f), new Vector2(84f, 26f));
         learn.interactable = status.CanLearn;
     }
 
@@ -586,12 +618,13 @@ public class SkillListUI : MonoBehaviour
                 ? "Пассивная техника"
                 : "Щит не настроен (power = 0)";
             var note = CultivationUIFactory.CreateText("AssignNote", rowRect, noteText,
-                14f, CultivationUIFactory.Danger, TextAlignmentOptions.MidlineRight);
+                13f, CultivationUIFactory.Danger, TextAlignmentOptions.BottomRight);
             CultivationUIFactory.Place(note.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-24f, 18f), new Vector2(300f, 28f));
+                new Vector2(-RightColumnMargin, 8f), new Vector2(RightColumnWidth, 26f));
             return;
         }
 
+        // Слоты 4–5 в правой колонке: две кнопки в один ряд, под ними «Изучить»/«Снять».
         for (int slot = 3; slot < AbilitySystem.SlotCount; slot++)
         {
             int captured = slot;
@@ -599,19 +632,24 @@ public class SkillListUI : MonoBehaviour
             bool mine = occupant == technique;
             string label = mine
                 ? "В слоте " + (slot + 1)
-                : "В слот " + (slot + 1) + (occupant != null ? " (занято: " + Shorten(occupant.DisplayName) + ")" : string.Empty);
+                : "В слот " + (slot + 1) + (occupant != null ? " (занято)" : string.Empty);
 
             var button = CultivationUIFactory.CreateButton("AssignSlot" + (slot + 1), rowRect, label,
-                new Vector2(240f, 30f), () => Assign(technique, captured), CultivationUIFactory.Gold, 13f);
+                new Vector2(SlotButtonWidth, 26f), () => Assign(technique, captured), CultivationUIFactory.Gold, 12f);
+            float x = slot == 3
+                ? -(RightColumnMargin + SlotButtonWidth + 6f)
+                : -RightColumnMargin;
             CultivationUIFactory.Place((RectTransform)button.transform, new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-24f, 12f + (AbilitySystem.SlotCount - 1 - slot) * 34f), new Vector2(240f, 30f));
+                new Vector2(x, 36f), new Vector2(SlotButtonWidth, 26f));
             button.interactable = bridge != null && learned && !mine;
+            TextMeshProUGUI labelText = button.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (labelText != null) labelText.overflowMode = TextOverflowModes.Ellipsis;
         }
 
         var unassign = CultivationUIFactory.CreateButton("Unassign", rowRect, "Снять",
-            new Vector2(90f, 30f), () => Unassign(technique), CultivationUIFactory.Danger, 13f);
+            new Vector2(84f, 26f), () => Unassign(technique), CultivationUIFactory.Danger, 12f);
         CultivationUIFactory.Place((RectTransform)unassign.transform, new Vector2(1f, 0f), new Vector2(1f, 0f),
-            new Vector2(-274f, 12f), new Vector2(90f, 30f));
+            new Vector2(-102f, 6f), new Vector2(84f, 26f));
         unassign.interactable = bridge != null && learned && IsAssigned(technique);
     }
 
@@ -625,7 +663,7 @@ public class SkillListUI : MonoBehaviour
         if (dao.ActiveDao.Value == technique.DaoType) return string.Empty;
 
         return "Школа " + DaoTypeInfo.GetDisplayName(technique.DaoType) + " · активный Дао: " +
-               DaoTypeInfo.GetDisplayName(dao.ActiveDao.Value) + " (медитация копит очки ему; сменить — у Алтаря)";
+               DaoTypeInfo.GetDisplayName(dao.ActiveDao.Value) + " (сменить — у Алтаря, E)";
     }
 
     private bool IsAssigned(TechniqueData technique)

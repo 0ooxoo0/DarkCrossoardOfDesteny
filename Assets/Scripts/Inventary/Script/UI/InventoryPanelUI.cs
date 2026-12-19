@@ -465,14 +465,14 @@ public class InventoryPanelUI : MonoBehaviour
 
         if (inventory == null || selectedIndex < 0)
         {
-            SetFooter("ЛКМ — выбрать · двойной клик — использовать · I — закрыть");
+            SetFooter("ЛКМ — выбрать · двойной клик — использовать · ? — открыть статью · I — закрыть");
             return;
         }
 
         InventorySlot slot = inventory.GetSlot(selectedIndex);
         if (slot == null || slot.IsEmpty)
         {
-            SetFooter("ЛКМ — выбрать · двойной клик — использовать · I — закрыть");
+            SetFooter("ЛКМ — выбрать · двойной клик — использовать · ? — открыть статью · I — закрыть");
             return;
         }
 

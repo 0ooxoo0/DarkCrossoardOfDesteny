@@ -58,7 +58,7 @@ public class InventoryTooltipUI : MonoBehaviour
         if (nameText != null) nameText.text = FormatName(item);
         if (typeText != null) typeText.text = FormatType(item);
         if (descriptionText != null) descriptionText.text = FormatDescription(item);
-        if (priceText != null) priceText.text = FormatPrice(item);
+        if (priceText != null) priceText.text = FormatPriceLine(item);
 
         gameObject.SetActive(true);
         canvasGroup.alpha = 1f;
@@ -128,13 +128,23 @@ public class InventoryTooltipUI : MonoBehaviour
         if (priceText != null) priceText.font = font;
     }
 
-    /// <summary>Имя предмета в тултипе со ссылкой-стилем Codex (item.*).</summary>
+    /// <summary>Подсказка о кнопке «?» — честная альтернатива неинтерактивной ссылке в тултипе.</summary>
+    public const string CodexHint = "? — статья";
+
+    /// <summary>Имя предмета в тултипе: обычный текст без link-стиля (тултип не кликабелен).</summary>
     public static string FormatName(ItemData item)
     {
         if (item == null) return string.Empty;
-        string displayName = CodexDatabaseBuilder.GetItemDisplayName(item);
-        if (string.IsNullOrWhiteSpace(item.itemId)) return displayName;
-        return CodexRichText.Link(CodexIds.Item(item.itemId), displayName);
+        return CodexDatabaseBuilder.GetItemDisplayName(item);
+    }
+
+    /// <summary>Строка цены с явной подсказкой, что статья открывается кнопкой «?».</summary>
+    public static string FormatPriceLine(ItemData item)
+    {
+        if (item == null) return string.Empty;
+        string price = FormatPrice(item);
+        if (string.IsNullOrWhiteSpace(item.itemId)) return price;
+        return price + " · " + CodexHint;
     }
 
     /// <summary>Описание предмета с понятным эффектом для семян/свитков/пилюль.</summary>

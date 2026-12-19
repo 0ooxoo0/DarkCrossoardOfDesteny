@@ -79,39 +79,40 @@ public class MeditationUI : MonoBehaviour
         experienceLabel = CultivationUIFactory.CreateText("Experience", root, string.Empty, 20f,
             CultivationUIFactory.TextMain, TextAlignmentOptions.Center);
         CultivationUIFactory.Place(experienceLabel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0f, 150f), new Vector2(940f, 30f));
+            new Vector2(0f, 172f), new Vector2(940f, 30f));
 
         xpBar = CultivationUIFactory.CreateBar("XpBar", root, CultivationUIFactory.Gold,
             out Image xpBackground, out Image xpFill);
         CultivationUIFactory.Place((RectTransform)xpBar.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0f, 120f), new Vector2(680f, 18f));
+            new Vector2(0f, 138f), new Vector2(680f, 18f));
         ConfigurePassiveBar(xpBar, xpBackground, xpFill);
 
         daoLabel = CultivationUIFactory.CreateText("Dao", root, string.Empty, 17f, CultivationUIFactory.TextMain,
             TextAlignmentOptions.Center);
         CultivationUIFactory.Place(daoLabel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0f, 78f), new Vector2(1040f, 28f));
+            new Vector2(0f, 98f), new Vector2(1040f, 28f));
 
         daoBar = CultivationUIFactory.CreateBar("DaoBar", root, CultivationUIFactory.Gold,
             out Image daoBackground, out daoBarFill);
         CultivationUIFactory.Place((RectTransform)daoBar.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0f, 50f), new Vector2(680f, 16f));
+            new Vector2(0f, 66f), new Vector2(680f, 16f));
         ConfigurePassiveBar(daoBar, daoBackground, daoBarFill);
 
+        Color readable = new Color(0.88f, 0.86f, 0.8f, 1f);
         comprehensionLabel = CultivationUIFactory.CreateText("Comprehension", root, string.Empty, 17f,
-            CultivationUIFactory.TextMuted, TextAlignmentOptions.Center);
+            CultivationUIFactory.TextMain, TextAlignmentOptions.Center);
         CultivationUIFactory.Place(comprehensionLabel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0f, 14f), new Vector2(1000f, 26f));
+            new Vector2(0f, 26f), new Vector2(1000f, 26f));
 
         rateLabel = CultivationUIFactory.CreateText("Rates", root, string.Empty, 15f,
-            CultivationUIFactory.TextMuted, TextAlignmentOptions.Center);
+            readable, TextAlignmentOptions.Center);
         CultivationUIFactory.Place(rateLabel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0f, -20f), new Vector2(1100f, 24f));
+            new Vector2(0f, -12f), new Vector2(1100f, 24f));
 
         sessionLabel = CultivationUIFactory.CreateText("Session", root, string.Empty, 15f,
-            CultivationUIFactory.TextMuted, TextAlignmentOptions.Center);
+            readable, TextAlignmentOptions.Center);
         CultivationUIFactory.Place(sessionLabel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0f, -52f), new Vector2(1100f, 24f));
+            new Vector2(0f, -48f), new Vector2(1100f, 24f));
 
         pointsHintLabel = CultivationUIFactory.CreateText("PointsHint", root, string.Empty, 15f,
             CultivationUIFactory.Gold, TextAlignmentOptions.Center);
@@ -121,7 +122,7 @@ public class MeditationUI : MonoBehaviour
         nextStepLabel = CultivationUIFactory.CreateText("NextStep", root, string.Empty, 19f,
             CultivationUIFactory.Gold, TextAlignmentOptions.Center);
         CultivationUIFactory.Place(nextStepLabel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0f, -132f), new Vector2(1100f, 34f));
+            new Vector2(0f, -136f), new Vector2(1100f, 34f));
 
         var stopButton = CultivationUIFactory.CreateButton("Stop", root, "ПРЕРВАТЬ", new Vector2(260f, 58f),
             StopMeditation, CultivationUIFactory.Danger, 20f);

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -493,6 +494,71 @@ public class DaoProgressionTests
         Assert.That(debuffs.Active.Count, Is.GreaterThan(0));
         Assert.That(debuffs.IsMeditationBlocked, Is.True);
         Assert.That(cultivation.ExperienceQi, Is.LessThan(beforeUnsafe));
+    }
+
+    [Test]
+    public void SkillListLayout_ReservesRightColumn_AndMeditationOverlayHasVerticalGaps()
+    {
+        var listHost = new GameObject("SkillListLayoutProbe");
+        try
+        {
+            SkillListUI list = listHost.AddComponent<SkillListUI>();
+            FieldInfo rowHeightField = typeof(SkillListUI).GetField("rowHeight",
+                BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.That(rowHeightField, Is.Not.Null);
+            float rowHeight = (float)rowHeightField.GetValue(list);
+            Assert.That(rowHeight, Is.InRange(112f, 124f), "Высота строки техники не даёт тексту наезжать на кнопки.");
+
+            float wideWidth = SkillListUI.ComputeDescriptionWidth(1160f);
+            float guestWidth = SkillListUI.ComputeDescriptionWidth(960f);
+            Assert.That(wideWidth, Is.GreaterThan(600f));
+            Assert.That(guestWidth, Is.GreaterThan(400f));
+            Assert.That(SkillListUI.LeftColumnX + wideWidth + SkillListUI.DescriptionRightInset,
+                Is.LessThanOrEqualTo(1160.01f), "Левая колонка описания не заходит в правую колонку.");
+            Assert.That(SkillListUI.RightColumnMargin + SkillListUI.RightColumnWidth,
+                Is.LessThanOrEqualTo(SkillListUI.DescriptionRightInset),
+                "Правая колонка статуса/кнопок отделена от описания зазором.");
+        }
+        finally
+        {
+            Object.DestroyImmediate(listHost);
+        }
+
+        var overlayHost = new GameObject("MeditationOverlayLayoutProbe", typeof(RectTransform));
+        try
+        {
+            MeditationUI overlay = overlayHost.AddComponent<MeditationUI>();
+            overlay.Build(null, null, null);
+            string[] order =
+            {
+                "Experience", "XpBar", "Dao", "DaoBar", "Comprehension",
+                "Rates", "Session", "PointsHint", "NextStep"
+            };
+            RectTransform[] rects = new RectTransform[order.Length];
+            for (int i = 0; i < order.Length; i++)
+            {
+                Transform found = overlay.transform.Find(order[i]);
+                Assert.That(found, Is.Not.Null, "Нет элемента оверлея медитации: " + order[i]);
+                rects[i] = (RectTransform)found;
+            }
+
+            for (int i = 0; i < rects.Length - 1; i++)
+            {
+                float topOfLower = rects[i + 1].anchoredPosition.y + rects[i + 1].sizeDelta.y * 0.5f;
+                float bottomOfUpper = rects[i].anchoredPosition.y - rects[i].sizeDelta.y * 0.5f;
+                Assert.That(bottomOfUpper - topOfLower, Is.GreaterThanOrEqualTo(6f),
+                    "Строки/шкалы оверлея медитации не должны слипаться: " + order[i] + " → " + order[i + 1]);
+            }
+
+            var rateText = rects[5].GetComponent<TMPro.TextMeshProUGUI>();
+            Assert.That(rateText, Is.Not.Null);
+            Assert.That(rateText.color, Is.Not.EqualTo(CultivationUIFactory.TextMuted),
+                "Контраст строк скоростей/сессии повышен (Playtest п. 7).");
+        }
+        finally
+        {
+            Object.DestroyImmediate(overlayHost);
+        }
     }
 
     [Test]
