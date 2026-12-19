@@ -29,6 +29,7 @@ public class BookRuntimeBootstrap : MonoBehaviour
     private PlayerController player;
     private PlayerHealth playerHealth;
     private MeditationController meditation;
+    private float nextMeditationScan;
     private Inventory subscribedInventory;
     private BookWorldHintUI worldHint;
     private BookPickup highlightedBook;
@@ -223,8 +224,11 @@ public class BookRuntimeBootstrap : MonoBehaviour
         }
 
         // Во время медитации подсказка книги не должна висеть поверх оверлея/кнопки «ПРЕРВАТЬ».
-        if (meditation == null)
+        if (meditation == null && Time.unscaledTime >= nextMeditationScan)
+        {
+            nextMeditationScan = Time.unscaledTime + 1f;
             meditation = FindFirstObjectByType<MeditationController>(FindObjectsInactive.Include);
+        }
         if (meditation != null && meditation.IsMeditating) return true;
         if (MeditationScreenUI.AnyOpen) return true;
 

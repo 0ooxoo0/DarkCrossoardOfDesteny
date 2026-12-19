@@ -52,7 +52,7 @@ public static class MeditationPoseMath
     public static Vector3 KneePole(bool left)
     {
         float sign = left ? -1f : 1f;
-        return new Vector3(sign, 0.35f, 0.1f).normalized;
+        return new Vector3(sign, 0.45f, 0.1f).normalized;
     }
 
     /// <summary>Полюс локтя: локти чуть согнуты и разведены наружу/назад.</summary>

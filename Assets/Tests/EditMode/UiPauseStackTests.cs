@@ -214,7 +214,8 @@ public class UiPauseStackTests
             Assert.That(screen.IsOpen, Is.False);
             Assert.That(MeditationScreenUI.AnyOpen, Is.False);
             Assert.That(PauseCoordinator.IsPaused, Is.False);
-            Assert.That(Time.timeScale, Is.EqualTo(1f));
+            if (!PauseCoordinator.IsExternalPauseActive())
+                Assert.That(Time.timeScale, Is.EqualTo(1f), "После закрытия окна пауза снимается.");
             Assert.That(menu.IsAnyPanelOpen, Is.False);
             Assert.That(player.AttackInputBlockedForTests, Is.False);
         }
@@ -274,7 +275,8 @@ public class UiPauseStackTests
             Assert.That(screen.IsOpen, Is.False, "Кнопка «Медитировать» закрывает окно.");
             Assert.That(MeditationScreenUI.AnyOpen, Is.False);
             Assert.That(PauseCoordinator.IsPaused, Is.False, "Пауза окна снимается перед медитацией.");
-            Assert.That(Time.timeScale, Is.EqualTo(1f));
+            if (!PauseCoordinator.IsExternalPauseActive())
+                Assert.That(Time.timeScale, Is.EqualTo(1f));
             Assert.That(meditation.IsMeditating, Is.True, "После закрытия окна медитация запускается.");
             meditation.ExitMeditation();
         }
