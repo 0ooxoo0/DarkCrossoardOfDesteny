@@ -503,6 +503,99 @@ public class DaoProgressionTests
     }
 
     [Test]
+    public void MeditationStageAdvance_EndsMeditationSoftly_WithoutPenaltyOrQiSurge()
+    {
+        CultivationConfig config = CultivationConfig.Load();
+        MeditationRiskConfig risk = config.MeditationRisk;
+        Assert.That(risk, Is.Not.Null);
+
+        var host = Track(new GameObject("MeditationStageAdvanceProbe"));
+        CultivationSystem cultivation = host.AddComponent<CultivationSystem>();
+        var realm = Track(ScriptableObject.CreateInstance<CultivationRealm>());
+        realm.Setup("Смертное тело", string.Empty, string.Empty, 0, 3, 0f, 0f, 0f, 0, 0.35f,
+            new List<string>());
+        cultivation.Initialize(new List<CultivationRealm> { realm }, 0, 1, 100, 1.45f, 0.35f);
+
+        QiComponent qi = host.AddComponent<QiComponent>();
+        qi.Configure(100f, 1f, true);
+        DaoSystem dao = host.AddComponent<DaoSystem>();
+        var path = Track(ScriptableObject.CreateInstance<DaoPath>());
+        path.Setup(DaoType.Sword, "Путь Меча", string.Empty, string.Empty, Color.white, 4, null,
+            new List<TechniqueData>());
+        dao.Initialize(new List<DaoPath> { path }, cultivation, true,
+            new List<DaoType> { DaoType.Sword, DaoType.Fist }, 10, 1);
+
+        CultivationDebuffController debuffs = host.AddComponent<CultivationDebuffController>();
+        debuffs.Initialize(risk, cultivation, qi);
+        MeditationConsequenceService consequences = host.AddComponent<MeditationConsequenceService>();
+        consequences.Initialize(risk, debuffs, cultivation);
+
+        MeditationController meditation = host.AddComponent<MeditationController>();
+        meditation.Initialize(cultivation, dao, qi, 1f, 15, 2, 6f, 3f);
+        meditation.InitializeRisk(risk, debuffs, consequences, null);
+
+        // Медитация вне безопасной зоны: заполняем ступень и переходим на следующую.
+        Assert.That(meditation.EnterMeditation(out string reason), Is.True, reason);
+        for (int i = 0; i < 8; i++) meditation.ApplyTickForTests();
+        Assert.That(cultivation.ExperienceQi, Is.EqualTo(100));
+        Assert.That(cultivation.CanAttemptBreakthrough(out string block), Is.True, block);
+
+        int stageBefore = cultivation.CurrentStage;
+        BreakthroughResult result = cultivation.TryBreakthrough(0f);
+        Assert.That(result, Is.EqualTo(BreakthroughResult.Success));
+        Assert.That(cultivation.CurrentStage, Is.EqualTo(stageBefore + 1), "Ступень повысилась.");
+
+        Assert.That(meditation.IsMeditating, Is.False,
+            "Переход на следующую ступень мягко завершает медитацию.");
+        Assert.That(meditation.LastInterruption, Is.Not.Null);
+        Assert.That(meditation.LastInterruption.Applied, Is.False,
+            "При переходе ступени штраф за срыв медитации не применяется.");
+        Assert.That(meditation.LastInterruption.Severity, Is.EqualTo(0));
+        Assert.That(meditation.LastInterruption.LostExperience, Is.EqualTo(0));
+        Assert.That(meditation.LastInterruptionMessage, Does.Contain("без штрафа"));
+        Assert.That(CultivationVfxBridge.ShouldPlayQiSurge(meditation), Is.False,
+            "Безопасное завершение по переходу ступени не проигрывает QiSurge.");
+        Assert.That(debuffs.Active.Count, Is.EqualTo(0), "Дебаф «Срыв Ци» не накладывается.");
+        Assert.That(debuffs.IsMeditationBlocked, Is.False);
+        Assert.That(meditation.Session.IsActive, Is.False);
+    }
+
+    [Test]
+    public void AltarMeditationSafeZone_CoversSpawn_AndRegistersStayInsideZone()
+    {
+        var altarGo = Track(new GameObject("AltarSafeZoneProbe", typeof(BoxCollider)));
+        altarGo.transform.position = new Vector3(3.3f, 36.9f, -1.3f);
+        Altar altar = altarGo.AddComponent<Altar>();
+
+        MethodInfo awake = typeof(Altar).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(awake, Is.Not.Null);
+        awake.Invoke(altar, null);
+
+        MeditationZone zone = altarGo.GetComponentInChildren<MeditationZone>(true);
+        Assert.That(zone, Is.Not.Null, "Алтарь создаёт зону медитации.");
+        Assert.That(zone.transform, Is.Not.EqualTo(altarGo.transform),
+            "Зона медитации вынесена в отдельный дочерний объект и не раздувает триггер E.");
+
+        SphereCollider sphere = zone.GetComponent<SphereCollider>();
+        Assert.That(sphere, Is.Not.Null, "Безопасная зона медитации — сферический триггер вокруг алтаря.");
+        Assert.That(sphere.isTrigger, Is.True);
+
+        Vector3 spawn = new Vector3(0f, 37f, 0f);
+        Vector3 zoneCenter = sphere.transform.TransformPoint(sphere.center);
+        Assert.That(Vector3.Distance(spawn, zoneCenter), Is.LessThanOrEqualTo(sphere.radius),
+            "Безопасная зона Алтаря покрывает стартовую площадку (радиус " + sphere.radius + ").");
+
+        var playerGo = Track(new GameObject("AltarSafeZonePlayerProbe", typeof(CapsuleCollider)));
+        playerGo.transform.position = spawn;
+        MeditationController controller = playerGo.AddComponent<MeditationController>();
+        MethodInfo stay = typeof(MeditationZone).GetMethod("OnTriggerStay", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(stay, Is.Not.Null);
+        stay.Invoke(zone, new object[] { playerGo.GetComponent<Collider>() });
+        Assert.That(controller.IsInSafeZone, Is.True,
+            "OnTriggerStay регистрирует игрока, появившегося внутри зоны до создания MeditationController.");
+    }
+
+    [Test]
     public void SkillListLayout_ReservesRightColumn_AndMeditationOverlayHasVerticalGaps()
     {
         var listHost = new GameObject("SkillListLayoutProbe");

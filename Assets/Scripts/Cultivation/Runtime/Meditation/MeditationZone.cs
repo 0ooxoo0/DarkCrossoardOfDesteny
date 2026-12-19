@@ -39,6 +39,15 @@ public class MeditationZone : MonoBehaviour
             controller.RegisterZone(this);
     }
 
+    private void OnTriggerStay(Collider other)
+    {
+        // Повторная регистрация идемпотентна и страхует случай, когда игрок появился
+        // внутри зоны до создания MeditationController или OnTriggerEnter был пропущен.
+        var controller = FindController(other);
+        if (controller != null)
+            controller.RegisterZone(this);
+    }
+
     private void OnTriggerExit(Collider other)
     {
         var controller = FindController(other);

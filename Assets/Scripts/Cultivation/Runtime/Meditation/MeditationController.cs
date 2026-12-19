@@ -83,6 +83,7 @@ public class MeditationController : MonoBehaviour
     private float restoreAccumulator;
     private float comprehensionAccumulator;
     private float threatTimer;
+    private bool cultivationSubscribed;
 
     private PlayerController playerController;
     private Animator poseAnimator;
@@ -181,6 +182,7 @@ public class MeditationController : MonoBehaviour
     {
         CollectInterrupters();
         SubscribeInterrupters(true);
+        SubscribeCultivation(true);
 
         if (playerHealth != null)
         {
@@ -198,6 +200,7 @@ public class MeditationController : MonoBehaviour
 
         SubscribeInterrupters(false);
         interrupters.Clear();
+        SubscribeCultivation(false);
 
         if (playerHealth != null)
         {
@@ -206,10 +209,21 @@ public class MeditationController : MonoBehaviour
         }
     }
 
+    private void OnDestroy()
+    {
+        SubscribeCultivation(false);
+    }
+
     public void Initialize(CultivationSystem cultivationSystem, DaoSystem daoSystem, QiComponent qiComponent,
         float tick, int experiencePerTick, int daoPoints, float qiRestore, float comprehension)
     {
+        if (cultivationSubscribed && cultivation != cultivationSystem)
+        {
+            cultivation.OnStageChanged -= HandleStageAdvanced;
+            cultivationSubscribed = false;
+        }
         cultivation = cultivationSystem;
+        SubscribeCultivation(true);
         dao = daoSystem;
         qi = qiComponent;
         tickInterval = Mathf.Max(0.1f, tick);
@@ -424,6 +438,44 @@ public class MeditationController : MonoBehaviour
     }
 
     internal const string SafeZoneManualStopMessage = "Медитация завершена — безопасная зона Алтаря, без штрафа";
+    internal const string StageAdvanceStopMessage = "Ступень пройдена — медитация завершена без штрафа";
+
+    private void SubscribeCultivation(bool subscribe)
+    {
+        if (cultivation == null) return;
+
+        if (subscribe)
+        {
+            if (cultivationSubscribed) return;
+            cultivation.OnStageChanged += HandleStageAdvanced;
+            cultivationSubscribed = true;
+        }
+        else if (cultivationSubscribed)
+        {
+            cultivation.OnStageChanged -= HandleStageAdvanced;
+            cultivationSubscribed = false;
+        }
+    }
+
+    /// <summary>
+    /// Переход на следующую ступень/реалм (прорыв или внешний хук) всегда завершает
+    /// медитацию мягко: без потери опыта, дебафа и блока. Иначе запоздалый укус паука
+    /// после перехода мог бы начислить «Срыв Ци» за уже завершённую медитацию.
+    /// </summary>
+    private void HandleStageAdvanced(CultivationRealm realm, int stage)
+    {
+        if (!IsMeditating) return;
+
+        ExitMeditation();
+        LastInterruption = new MeditationInterruptionResult
+        {
+            Applied = false,
+            Severity = 0,
+            Message = StageAdvanceStopMessage
+        };
+        Session.Reset();
+        OnMeditationInterrupted?.Invoke();
+    }
 
     /// <summary>Прервать медитацию по урону (совместимость со старым API).</summary>
     public void Interrupt()

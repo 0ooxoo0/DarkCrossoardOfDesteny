@@ -155,6 +155,8 @@ public static class CultivationVfxFactory
         go.transform.position = position;
 
         var particles = go.AddComponent<ParticleSystem>();
+        // AddComponent создаёт уже играющую систему — останавливаем перед правкой duration.
+        particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         ParticleSystem.MainModule main = particles.main;
         main.loop = false;
         main.duration = 0.6f;

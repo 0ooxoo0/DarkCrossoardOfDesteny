@@ -20,8 +20,10 @@ public class Altar : MonoBehaviour
     [SerializeField] private KeyCode useKey = KeyCode.E;
 
     [Header("Медитация")]
-    [Tooltip("Добавить MeditationZone на этот же объект (×2 к скорости медитации).")]
+    [Tooltip("Добавить дочернюю зону медитации вокруг алтаря (×2 к скорости и безопасность).")]
     [SerializeField] private bool addMeditationZone = true;
+    [Tooltip("Радиус безопасной зоны медитации вокруг алтаря. Должен покрывать стартовую площадку рядом с алтарём.")]
+    [SerializeField, Min(1f)] private float meditationSafeZoneRadius = 5.5f;
     [SerializeField, Min(1f)] private float meditationMultiplier = 2f;
 
     [Header("Индикация (опционально)")]
@@ -43,12 +45,33 @@ public class Altar : MonoBehaviour
     private void Awake()
     {
         EnsureTrigger();
+        EnsureMeditationZone();
+    }
 
-        if (addMeditationZone && GetComponent<MeditationZone>() == null)
+    /// <summary>
+    /// Безопасная зона медитации — отдельный дочерний триггер-шар вокруг алтаря,
+    /// чтобы покрывать стартовую площадку (игрок появляется в ~4 м от алтаря),
+    /// не расширяя при этом радиус взаимодействия E с самим алтарём.
+    /// </summary>
+    private void EnsureMeditationZone()
+    {
+        if (!addMeditationZone) return;
+
+        MeditationZone zone = GetComponentInChildren<MeditationZone>(true);
+        if (zone == null)
         {
-            MeditationZone zone = gameObject.AddComponent<MeditationZone>();
-            zone.SetMultiplier(meditationMultiplier);
+            var zoneGo = new GameObject("Meditation Safe Zone");
+            zoneGo.transform.SetParent(transform, false);
+            zoneGo.transform.localPosition = new Vector3(0f, 1f, 0f);
+
+            SphereCollider sphere = zoneGo.AddComponent<SphereCollider>();
+            sphere.isTrigger = true;
+            sphere.radius = Mathf.Max(1f, meditationSafeZoneRadius);
+
+            zone = zoneGo.AddComponent<MeditationZone>();
         }
+
+        zone.SetMultiplier(meditationMultiplier);
     }
 
     /// <summary>

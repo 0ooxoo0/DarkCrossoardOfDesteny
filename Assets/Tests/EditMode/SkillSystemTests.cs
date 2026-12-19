@@ -110,6 +110,34 @@ public class SkillSystemTests
     }
 
     [Test]
+    public void DaoSystem_RestoreState_EmptyUnlockedMask_MigratesToStarterPathsAndActiveDao()
+    {
+        DaoSystem dao = MakeDao();
+        dao.RestoreState(new[] { 0, 0, 0, 0, 0 }, new[] { 0, 0, 0, 0, 0 }, 0, 0);
+
+        Assert.That(dao.IsDaoUnlocked(DaoType.Sword), Is.True,
+            "Старый сейв с unlockedMask=0 мигрирует к стартовым путям.");
+        Assert.That(dao.IsDaoUnlocked(DaoType.Fire), Is.True);
+        Assert.That(dao.ActiveDao, Is.EqualTo(DaoType.Sword),
+            "Активный путь после миграции открыт.");
+        dao.AddPoints(DaoType.Sword, 3);
+        Assert.That(dao.GetPoints(DaoType.Sword), Is.EqualTo(3),
+            "Медитация снова начисляет очки Дао в мигрированном сейве.");
+    }
+
+    [Test]
+    public void DaoSystem_RestoreState_ActiveIndexLocked_FallsBackToUnlockedPath()
+    {
+        DaoSystem dao = MakeDao();
+        // Маска 2 = открыт только второй путь; activeIndex=0 (Sword) закрыт.
+        dao.RestoreState(new[] { 2, 0 }, new[] { 20, 0 }, 2, 0, new string[0]);
+
+        Assert.That(dao.ActiveDao.HasValue, Is.True);
+        Assert.That(dao.IsDaoUnlocked(dao.ActiveDao.Value), Is.True,
+            "Активным не остаётся закрытый путь.");
+    }
+
+    [Test]
     public void PassiveSkillService_ActivatesByProgress_WithoutScroll()
     {
         TechniqueData passive = MakeTechnique("sword_passive", DaoType.Sword, TechniqueKind.Passive, 2, 0,

@@ -32,6 +32,7 @@ public class DaoSystem : MonoBehaviour
     /// <summary>Очки, потраченные на узлы дерева: уровень считается от остатка.</summary>
     private readonly Dictionary<DaoType, int> spentPoints = new Dictionary<DaoType, int>();
     private readonly HashSet<DaoType> unlocked = new HashSet<DaoType>();
+    private readonly List<DaoType> starterPaths = new List<DaoType>();
     private readonly Dictionary<string, TechniqueData> learnedTechniques = new Dictionary<string, TechniqueData>();
     private bool nearAltar;
 
@@ -80,6 +81,23 @@ public class DaoSystem : MonoBehaviour
         unlocked.Clear();
         learnedTechniques.Clear();
         EnsureDictionaries();
+
+        starterPaths.Clear();
+        if (unlockedAtStart != null && unlockedAtStart.Count > 0)
+        {
+            foreach (var type in unlockedAtStart)
+                if (!starterPaths.Contains(type)) starterPaths.Add(type);
+        }
+        else if (startingUnlocked != null)
+        {
+            foreach (var type in startingUnlocked)
+                if (!starterPaths.Contains(type)) starterPaths.Add(type);
+        }
+        if (starterPaths.Count == 0)
+        {
+            starterPaths.Add(DaoType.Sword);
+            starterPaths.Add(DaoType.Fist);
+        }
 
         if (unlockedAtStart != null)
         {
@@ -510,6 +528,32 @@ public class DaoSystem : MonoBehaviour
             }
         }
 
+        // Очень старый сейв без unlockedMask (0): все пути оказывались закрыты,
+        // а активный путь оставался «висящим» и медитация не начисляла очки Дао.
+        // Мигрируем такой сейв к стартовым путям, сохранив накопленные значения из массивов.
+        if (unlockedMask == 0)
+        {
+            for (int i = 0; i < starterPaths.Count; i++)
+            {
+                DaoType starter = starterPaths[i];
+                int index = (int)starter;
+                int restoredPoints = pointsIn != null && index < pointsIn.Length
+                    ? Mathf.Max(0, pointsIn[index])
+                    : 0;
+                int restoredLevel = levelsIn != null && index < levelsIn.Length && levelsIn[index] > 0
+                    ? levelsIn[index]
+                    : startingLevel;
+                int restoredSpent = spentIn != null && index < spentIn.Length
+                    ? Mathf.Clamp(spentIn[index], 0, restoredPoints)
+                    : 0;
+
+                unlocked.Add(starter);
+                levels[starter] = Mathf.Clamp(restoredLevel, 0, GetMaxLevel(starter));
+                points[starter] = restoredPoints;
+                spentPoints[starter] = restoredSpent;
+            }
+        }
+
         learnedTechniques.Clear();
         if (learnedIds != null)
         {
@@ -531,7 +575,23 @@ public class DaoSystem : MonoBehaviour
                 activeDaoType = active;
                 hasActiveDao = true;
                 OnActiveDaoChanged?.Invoke(active);
+                return;
             }
+        }
+
+        // Сейв мог указывать активный путь, который теперь закрыт (или не иметь валидного
+        // activeIndex): не оставляем активным закрытый путь, иначе медитация не даёт очки Дао.
+        if (hasActiveDao && unlocked.Contains(activeDaoType)) return;
+
+        hasActiveDao = false;
+        for (int i = 0; i < DaoTypeInfo.All.Length; i++)
+        {
+            DaoType candidate = DaoTypeInfo.All[i];
+            if (!unlocked.Contains(candidate)) continue;
+            activeDaoType = candidate;
+            hasActiveDao = true;
+            OnActiveDaoChanged?.Invoke(candidate);
+            return;
         }
     }
 
