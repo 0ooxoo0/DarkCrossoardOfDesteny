@@ -15,6 +15,7 @@ MonoBehaviour:
   defaultSeed: 20261218
   rerollCost: 20
   daySealReward: 12
+  totalDailyStones: 50
   streakShieldMax: 2
   streakShieldEveryDays: 7
   tasks:
@@ -30,6 +31,12 @@ MonoBehaviour:
   - id: brew_1
     target: 1
     reward: 12
+  - id: gather_3
+    target: 3
+    reward: 10
+  - id: hunt_2
+    target: 2
+    reward: 10
   shopEntries:
   - id: qi_return
     item: {fileID: 11400000, guid: dd65aa1242f1f04408d607a7695e9f0a, type: 2}

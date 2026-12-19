@@ -148,12 +148,17 @@ public class RetentionUiTests
             Assert.That(RetentionPanelModel.FormatHudTasksLine(state), Is.EqualTo("Испытания: 1 / 4"));
             Assert.That(RetentionPanelModel.HasClaimableRewards(state), Is.False);
 
-            for (int i = 0; i < 8; i++) state.RegisterAbilityCast();
-            state.RegisterXpDelta(120);
-            state.RegisterCraft();
-            Assert.That(RetentionPanelModel.FormatHudTasksLine(state), Is.EqualTo("Забрать награды: +42 камней"),
-                "Готовые задания (30) + печать дня (12) = 42 камня.");
-            Assert.That(state.TryClaimAllReady(), Is.EqualTo(42));
+            CompleteAllActiveTasksForUi(state);
+            int pending = 0;
+            for (int i = 0; i < state.TaskCount; i++)
+            {
+                if (!state.IsTaskClaimed(i)) pending += state.GetTaskReward(i);
+            }
+            pending += state.DaySealRewardNow;
+            Assert.That(RetentionPanelModel.FormatHudTasksLine(state),
+                Is.EqualTo("Забрать награды: +" + pending + " камней"),
+                "Готовые задания + печать дня = добор до 50 камней в день.");
+            Assert.That(state.TryClaimAllReady(), Is.EqualTo(pending));
             Assert.That(RetentionPanelModel.FormatHudTasksLine(state), Is.EqualTo("Испытания: 4 / 4 · Печать забрана"));
         }
         finally
@@ -204,8 +209,10 @@ public class RetentionUiTests
             RetentionState state = RetentionState.CreateNew(config, 4242, "2026-01-10");
             RetentionTaskRowModel[] rows = RetentionPanelModel.BuildTaskRows(state);
             Assert.That(rows, Has.Length.EqualTo(4));
+            Assert.That(rows[0].Id, Is.EqualTo(RetentionDailyTasks.Meditate));
+            Assert.That(FindTaskRow(rows, RetentionDailyTasks.Meditate), Is.Not.Null);
 
-            RetentionTaskRowModel meditate = rows[0];
+            RetentionTaskRowModel meditate = FindTaskRow(rows, RetentionDailyTasks.Meditate);
             Assert.That(meditate.Title, Is.EqualTo("Дыхание Небес"));
             Assert.That(meditate.ProgressText, Is.EqualTo("0 / 60"));
             Assert.That(meditate.State, Is.EqualTo(RetentionTaskRowState.InProgress));
@@ -213,22 +220,29 @@ public class RetentionUiTests
             Assert.That(meditate.CanClaim, Is.False);
             Assert.That(meditate.Progress01, Is.EqualTo(0f).Within(0.001f));
 
-            for (int i = 0; i < 8; i++) state.RegisterAbilityCast();
+            state.RegisterMeditationSeconds(30f);
             rows = RetentionPanelModel.BuildTaskRows(state);
-            RetentionTaskRowModel cast = rows[1];
-            Assert.That(cast.Title, Is.EqualTo("Искусство Дао"));
-            Assert.That(cast.ProgressText, Is.EqualTo("8 / 8"));
-            Assert.That(cast.RewardText, Is.EqualTo("+8 камней"));
-            Assert.That(cast.Progress01, Is.EqualTo(1f).Within(0.001f));
-            Assert.That(cast.State, Is.EqualTo(RetentionTaskRowState.Ready));
-            Assert.That(cast.ButtonLabel, Is.EqualTo("Забрать"));
-            Assert.That(cast.CanClaim, Is.True);
+            meditate = FindTaskRow(rows, RetentionDailyTasks.Meditate);
+            Assert.That(meditate.ProgressText, Is.EqualTo("30 / 60"));
+            Assert.That(meditate.Progress01, Is.EqualTo(0.5f).Within(0.001f));
+            Assert.That(meditate.State, Is.EqualTo(RetentionTaskRowState.InProgress));
 
-            Assert.That(state.TryClaimTask(1), Is.True);
+            state.RegisterMeditationSeconds(30f);
             rows = RetentionPanelModel.BuildTaskRows(state);
-            Assert.That(rows[1].State, Is.EqualTo(RetentionTaskRowState.Claimed));
-            Assert.That(rows[1].ButtonLabel, Is.EqualTo("Забрано"));
-            Assert.That(rows[1].CanClaim, Is.False);
+            meditate = FindTaskRow(rows, RetentionDailyTasks.Meditate);
+            Assert.That(meditate.ProgressText, Is.EqualTo("60 / 60"));
+            Assert.That(meditate.RewardText, Is.EqualTo("+8 камней"));
+            Assert.That(meditate.Progress01, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(meditate.State, Is.EqualTo(RetentionTaskRowState.Ready));
+            Assert.That(meditate.ButtonLabel, Is.EqualTo("Забрать"));
+            Assert.That(meditate.CanClaim, Is.True);
+
+            Assert.That(state.TryClaimTask(RetentionDailyTasks.Meditate), Is.True);
+            rows = RetentionPanelModel.BuildTaskRows(state);
+            meditate = FindTaskRow(rows, RetentionDailyTasks.Meditate);
+            Assert.That(meditate.State, Is.EqualTo(RetentionTaskRowState.Claimed));
+            Assert.That(meditate.ButtonLabel, Is.EqualTo("Забрано"));
+            Assert.That(meditate.CanClaim, Is.False);
         }
         finally
         {
@@ -248,14 +262,14 @@ public class RetentionUiTests
             Assert.That(RetentionPanelModel.FormatSealReason(state), Does.Contain("Выполните все 4"));
             Assert.That(RetentionPanelModel.IsClaimAllEnabled(state), Is.False);
 
-            state.RegisterMeditationSeconds(60f);
-            state.RegisterAbilityCast();
-            for (int i = 0; i < 7; i++) state.RegisterAbilityCast();
-            state.RegisterXpDelta(120);
-            state.RegisterCraft();
+            CompleteAllActiveTasksForUi(state);
 
             Assert.That(RetentionPanelModel.FormatSealProgress(state), Is.EqualTo("Выполнено заданий: 4 / 4"));
-            Assert.That(RetentionPanelModel.FormatSealButtonLabel(state), Does.Contain("Забрать печать"));
+            int sealReward = state.DaySealRewardNow;
+            int taskRewards = SumActiveTaskRewardsForUi(state);
+            Assert.That(sealReward + taskRewards, Is.EqualTo(50));
+            Assert.That(RetentionPanelModel.FormatSealButtonLabel(state),
+                Is.EqualTo("Забрать печать (+" + sealReward + ")"));
             Assert.That(RetentionPanelModel.FormatSealReason(state), Does.Contain("Все испытания выполнены"));
             Assert.That(RetentionPanelModel.IsClaimAllEnabled(state), Is.True);
 
@@ -264,7 +278,7 @@ public class RetentionUiTests
             Assert.That(RetentionPanelModel.FormatSealReason(state), Does.Contain("уже получена"));
             Assert.That(RetentionPanelModel.IsClaimAllEnabled(state), Is.True, "Задания ещё можно забрать.");
 
-            Assert.That(state.TryClaimAllReady(), Is.EqualTo(38));
+            Assert.That(state.TryClaimAllReady(), Is.EqualTo(taskRewards));
             Assert.That(RetentionPanelModel.IsClaimAllEnabled(state), Is.False);
         }
         finally
@@ -523,5 +537,54 @@ public class RetentionUiTests
             if (rows[i] != null && rows[i].Id == id) return rows[i];
         }
         return null;
+    }
+
+    private static RetentionTaskRowModel FindTaskRow(RetentionTaskRowModel[] rows, string id)
+    {
+        for (int i = 0; i < rows.Length; i++)
+        {
+            if (rows[i] != null && rows[i].Id == id) return rows[i];
+        }
+        return null;
+    }
+
+    private static void CompleteAllActiveTasksForUi(RetentionState state)
+    {
+        for (int i = 0; i < state.TaskCount; i++)
+        {
+            string id = state.GetTaskId(i);
+            int target = state.GetTaskTarget(i);
+            switch (id)
+            {
+                case RetentionDailyTasks.Meditate:
+                    state.RegisterMeditationSeconds(target);
+                    break;
+                case RetentionDailyTasks.Cast:
+                    for (int n = 0; n < target; n++) state.RegisterAbilityCast();
+                    break;
+                case RetentionDailyTasks.Xp:
+                    state.RegisterXpDelta(target);
+                    break;
+                case RetentionDailyTasks.Brew:
+                    for (int n = 0; n < target; n++) state.RegisterCraft();
+                    break;
+                case RetentionDailyTasks.Gather:
+                    state.AddGather(target);
+                    break;
+                case RetentionDailyTasks.Hunt:
+                    state.AddHunt(target);
+                    break;
+                default:
+                    state.AddTaskProgress(id, target);
+                    break;
+            }
+        }
+    }
+
+    private static int SumActiveTaskRewardsForUi(RetentionState state)
+    {
+        int sum = 0;
+        for (int i = 0; i < state.TaskCount; i++) sum += state.GetTaskReward(i);
+        return sum;
     }
 }

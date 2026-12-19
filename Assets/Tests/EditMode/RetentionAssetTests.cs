@@ -33,9 +33,9 @@ public class RetentionAssetTests
         Assert.That(config.StreakShieldMax, Is.EqualTo(2));
         Assert.That(config.StreakShieldEveryDays, Is.EqualTo(7));
 
-        Assert.That(config.Tasks, Is.Not.Null.And.Count.EqualTo(4));
+        Assert.That(config.TotalDailyStones, Is.EqualTo(50));
+        Assert.That(config.Tasks, Is.Not.Null.And.Count.EqualTo(6));
         var taskIds = new HashSet<string>();
-        int totalReward = 0;
         for (int i = 0; i < config.Tasks.Count; i++)
         {
             RetentionTaskConfig task = config.Tasks[i];
@@ -44,7 +44,6 @@ public class RetentionAssetTests
             Assert.That(taskIds.Add(task.id), Is.True, "ID заданий должны быть уникальны: " + task.id);
             Assert.That(task.target, Is.GreaterThan(0), "Цель задания должна быть > 0.");
             Assert.That(task.reward, Is.GreaterThan(0), "Награда задания должна быть > 0.");
-            totalReward += task.reward;
         }
 
         Assert.That(taskIds.SetEquals(new[]
@@ -52,9 +51,19 @@ public class RetentionAssetTests
             RetentionDailyTasks.Meditate,
             RetentionDailyTasks.Cast,
             RetentionDailyTasks.Xp,
-            RetentionDailyTasks.Brew
+            RetentionDailyTasks.Brew,
+            RetentionDailyTasks.Gather,
+            RetentionDailyTasks.Hunt
         }), Is.True);
-        Assert.That(totalReward + config.DaySealReward, Is.EqualTo(50), "Всего 50 камней в день.");
+        Assert.That(config.Tasks[0].id, Is.EqualTo(RetentionDailyTasks.Meditate));
+        Assert.That(config.Tasks[0].target, Is.EqualTo(60));
+        Assert.That(config.Tasks[0].reward, Is.EqualTo(8));
+        Assert.That(config.Tasks[4].id, Is.EqualTo(RetentionDailyTasks.Gather));
+        Assert.That(config.Tasks[4].target, Is.EqualTo(3));
+        Assert.That(config.Tasks[4].reward, Is.EqualTo(10));
+        Assert.That(config.Tasks[5].id, Is.EqualTo(RetentionDailyTasks.Hunt));
+        Assert.That(config.Tasks[5].target, Is.EqualTo(2));
+        Assert.That(config.Tasks[5].reward, Is.EqualTo(10));
 
         Assert.That(config.StreakRewards, Is.EqualTo(new[] { 5, 5, 8, 8, 12, 12, 25 }));
 
@@ -128,7 +137,20 @@ public class RetentionAssetTests
         RetentionConfig config = RetentionConfig.CreateDefault();
         try
         {
-            Assert.That(config.Tasks, Has.Count.EqualTo(4));
+            Assert.That(config.Tasks, Has.Count.EqualTo(6));
+            Assert.That(config.TotalDailyStones, Is.EqualTo(50));
+            Assert.That(config.StreakShieldMax, Is.EqualTo(2));
+            Assert.That(config.StreakShieldEveryDays, Is.EqualTo(7));
+            RetentionConfig asset = Resources.Load<RetentionConfig>(RetentionConfig.ResourcesPath);
+            Assert.That(asset, Is.Not.Null);
+            Assert.That(asset.TotalDailyStones, Is.EqualTo(config.TotalDailyStones));
+            Assert.That(asset.Tasks, Has.Count.EqualTo(config.Tasks.Count));
+            for (int i = 0; i < config.Tasks.Count; i++)
+            {
+                Assert.That(asset.Tasks[i].id, Is.EqualTo(config.Tasks[i].id), "Пул заданий CreateDefault совпадает с ассетом.");
+                Assert.That(asset.Tasks[i].target, Is.EqualTo(config.Tasks[i].target));
+                Assert.That(asset.Tasks[i].reward, Is.EqualTo(config.Tasks[i].reward));
+            }
             Assert.That(config.ShopEntries, Has.Count.EqualTo(12));
             Assert.That(config.GetStreakReward(1), Is.EqualTo(5));
             Assert.That(config.GetStreakReward(7), Is.EqualTo(25));

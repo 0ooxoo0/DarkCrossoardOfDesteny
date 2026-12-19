@@ -53,10 +53,84 @@ public class RetentionTests
         return RetentionState.CreateNew(MakeConfig(), seed, dayKey);
     }
 
+    private static void ForceActiveTasks(RetentionState state, params string[] ids)
+    {
+        state.Data.activeTaskIds = ids;
+        state.Data.activeTasksDayKey = state.DayKey;
+    }
+
+    private static List<string> PoolIds(RetentionConfig config)
+    {
+        var ids = new List<string>();
+        for (int i = 0; i < config.Tasks.Count; i++) ids.Add(config.Tasks[i].id);
+        return ids;
+    }
+
+    private static void CompleteActiveTask(RetentionState state, string id)
+    {
+        int index = state.FindTaskIndex(id);
+        if (index < 0) return;
+        int target = state.GetTaskTarget(index);
+        switch (id)
+        {
+            case RetentionDailyTasks.Meditate:
+                state.RegisterMeditationSeconds(target);
+                break;
+            case RetentionDailyTasks.Cast:
+                for (int i = 0; i < target; i++) state.RegisterAbilityCast();
+                break;
+            case RetentionDailyTasks.Xp:
+                state.RegisterXpDelta(target);
+                break;
+            case RetentionDailyTasks.Brew:
+                for (int i = 0; i < target; i++) state.RegisterCraft();
+                break;
+            case RetentionDailyTasks.Gather:
+                state.AddGather(target);
+                break;
+            case RetentionDailyTasks.Hunt:
+                state.AddHunt(target);
+                break;
+            default:
+                state.AddTaskProgress(id, target);
+                break;
+        }
+    }
+
+    private static void CompleteAllActiveTasks(RetentionState state)
+    {
+        for (int i = 0; i < state.TaskCount; i++)
+            CompleteActiveTask(state, state.GetTaskId(i));
+    }
+
+    private static int SumActiveTaskRewards(RetentionState state)
+    {
+        int sum = 0;
+        for (int i = 0; i < state.TaskCount; i++) sum += state.GetTaskReward(i);
+        return sum;
+    }
+
+    private static bool SameSetForTest(string[] a, string[] b)
+    {
+        if (a == null || b == null || a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++)
+        {
+            bool found = false;
+            for (int j = 0; j < b.Length; j++)
+            {
+                if (a[i] == b[j]) { found = true; break; }
+            }
+            if (!found) return false;
+        }
+        return true;
+    }
+
     [Test]
     public void SameDay_DoesNotResetTasksOrGrantStreakTwice()
     {
         var state = MakeState("2026-01-10");
+        ForceActiveTasks(state, RetentionDailyTasks.Meditate, RetentionDailyTasks.Cast,
+            RetentionDailyTasks.Xp, RetentionDailyTasks.Brew);
         Assert.That(state.Streak, Is.EqualTo(1));
         Assert.That(state.Stones, Is.EqualTo(5), "Первый день серии даёт +5 камней один раз.");
         Assert.That(state.Data.streakClaimedToday, Is.True);
@@ -69,9 +143,9 @@ public class RetentionTests
         Assert.That(state.Refresh("2026-01-10"), Is.False);
         Assert.That(state.Streak, Is.EqualTo(1));
         Assert.That(state.Stones, Is.EqualTo(stonesBefore), "Повторный вход в тот же день не даёт награду серии.");
-        Assert.That(state.GetTaskProgress(0), Is.EqualTo(30));
-        Assert.That(state.GetTaskProgress(1), Is.EqualTo(1));
-        Assert.That(state.GetTaskProgress(2), Is.EqualTo(50));
+        Assert.That(state.GetTaskProgress(state.FindTaskIndex(RetentionDailyTasks.Meditate)), Is.EqualTo(30));
+        Assert.That(state.GetTaskProgress(state.FindTaskIndex(RetentionDailyTasks.Cast)), Is.EqualTo(1));
+        Assert.That(state.GetTaskProgress(state.FindTaskIndex(RetentionDailyTasks.Xp)), Is.EqualTo(50));
     }
 
     [Test]
@@ -82,7 +156,7 @@ public class RetentionTests
         state.RegisterAbilityCast();
         state.RegisterXpDelta(120);
         state.RegisterCraft();
-        Assert.That(state.TryClaimTask(0), Is.True);
+        Assert.That(state.TryClaimTask(RetentionDailyTasks.Meditate), Is.True);
         int stonesAfterClaim = state.Stones;
         Assert.That(state.DaySealClaimed, Is.False);
 
@@ -385,28 +459,34 @@ public class RetentionTests
     public void TaskProgress_CapsAtTarget_AndClaimGrantsOnce()
     {
         var state = MakeState("2026-01-10");
+        ForceActiveTasks(state, RetentionDailyTasks.Meditate, RetentionDailyTasks.Cast,
+            RetentionDailyTasks.Xp, RetentionDailyTasks.Brew);
         int stonesBefore = state.Stones;
+        int castIndex = state.FindTaskIndex(RetentionDailyTasks.Cast);
+        int xpIndex = state.FindTaskIndex(RetentionDailyTasks.Xp);
+        int meditateIndex = state.FindTaskIndex(RetentionDailyTasks.Meditate);
+        int brewIndex = state.FindTaskIndex(RetentionDailyTasks.Brew);
 
         for (int i = 0; i < 20; i++) state.RegisterAbilityCast();
-        Assert.That(state.GetTaskProgress(1), Is.EqualTo(8), "Прогресс капается целью.");
+        Assert.That(state.GetTaskProgress(castIndex), Is.EqualTo(8), "Прогресс капается целью.");
 
         state.RegisterXpDelta(-50);
-        Assert.That(state.GetTaskProgress(2), Is.EqualTo(0), "Отрицательная дельта опыта игнорируется.");
+        Assert.That(state.GetTaskProgress(xpIndex), Is.EqualTo(0), "Отрицательная дельта опыта игнорируется.");
         state.RegisterXpDelta(100);
         state.RegisterXpDelta(100);
-        Assert.That(state.GetTaskProgress(2), Is.EqualTo(120));
+        Assert.That(state.GetTaskProgress(xpIndex), Is.EqualTo(120));
 
         state.RegisterMeditationSeconds(100f);
-        Assert.That(state.GetTaskProgress(0), Is.EqualTo(60));
+        Assert.That(state.GetTaskProgress(meditateIndex), Is.EqualTo(60));
 
         state.RegisterCraft();
         state.RegisterCraft();
-        Assert.That(state.GetTaskProgress(3), Is.EqualTo(1));
+        Assert.That(state.GetTaskProgress(brewIndex), Is.EqualTo(1));
 
-        Assert.That(state.CanClaimTask(1), Is.True);
-        Assert.That(state.TryClaimTask(1), Is.True);
+        Assert.That(state.CanClaimTask(castIndex), Is.True);
+        Assert.That(state.TryClaimTask(RetentionDailyTasks.Cast), Is.True);
         Assert.That(state.Stones, Is.EqualTo(stonesBefore + 8));
-        Assert.That(state.TryClaimTask(1), Is.False, "Награда за задание выдаётся один раз.");
+        Assert.That(state.TryClaimTask(RetentionDailyTasks.Cast), Is.False, "Награда за задание выдаётся один раз.");
         Assert.That(state.Stones, Is.EqualTo(stonesBefore + 8));
         Assert.That(state.TryClaimTask("does_not_exist"), Is.False);
     }
@@ -415,30 +495,244 @@ public class RetentionTests
     public void AllFourTasks_GrantsSealBonusOnce()
     {
         var state = MakeState("2026-01-10");
-        state.RegisterMeditationSeconds(60f);
-        state.RegisterAbilityCast();
-        for (int i = 0; i < 7; i++) state.RegisterAbilityCast();
-        state.RegisterXpDelta(120);
-        state.RegisterCraft();
+        Assert.That(state.TaskCount, Is.EqualTo(4));
+        Assert.That(state.GetTaskId(0), Is.EqualTo(RetentionDailyTasks.Meditate), "«Дыхание Небес» есть каждый день.");
+        CompleteAllActiveTasks(state);
 
         Assert.That(state.AreAllTasksComplete(), Is.True);
         Assert.That(state.CanClaimSeal, Is.True);
+        Assert.That(state.DaySealRewardNow + SumActiveTaskRewards(state), Is.EqualTo(50),
+            "Награды 4 активных заданий + печать дня = ровно 50 камней.");
         int gained = state.TryClaimAllReady();
-        Assert.That(gained, Is.EqualTo(50), "38 за задания + 12 за печать дня.");
+        Assert.That(gained, Is.EqualTo(50), "4 активных задания + печать дня = 50 камней.");
         Assert.That(state.Stones, Is.EqualTo(5 + 50));
         Assert.That(state.DaySealClaimed, Is.True);
         Assert.That(state.TryClaimSeal(), Is.False, "Печать дня выдаётся один раз.");
         Assert.That(state.TryClaimAllReady(), Is.EqualTo(0));
 
         var state2 = MakeState("2026-01-10");
-        state2.RegisterMeditationSeconds(60f);
-        for (int i = 0; i < 8; i++) state2.RegisterAbilityCast();
-        state2.RegisterXpDelta(120);
-        state2.RegisterCraft();
+        CompleteAllActiveTasks(state2);
         Assert.That(state2.AreAllTasksComplete(), Is.True);
+        int sealReward = state2.DaySealRewardNow;
+        Assert.That(sealReward, Is.GreaterThan(0));
         Assert.That(state2.TryClaimSeal(), Is.True);
-        Assert.That(state2.Stones, Is.EqualTo(5 + 12));
+        Assert.That(state2.Stones, Is.EqualTo(5 + sealReward));
         Assert.That(state2.TryClaimSeal(), Is.False, "Печать дня не выдаётся повторно.");
+    }
+
+    [Test]
+    public void GatherAndHunt_Tasks_CountAndCap()
+    {
+        var state = MakeState("2026-01-10");
+        ForceActiveTasks(state, RetentionDailyTasks.Meditate, RetentionDailyTasks.Gather,
+            RetentionDailyTasks.Hunt, RetentionDailyTasks.Cast);
+        Assert.That(state.FindTaskIndex(RetentionDailyTasks.Gather), Is.EqualTo(1));
+        Assert.That(state.GetTask(1).id, Is.EqualTo(RetentionDailyTasks.Gather));
+        Assert.That(state.GetTaskTitle(1), Is.EqualTo("Дар земли"));
+        Assert.That(state.GetTaskTarget(1), Is.EqualTo(3));
+        Assert.That(state.GetTaskReward(1), Is.EqualTo(10));
+        Assert.That(state.FindTaskIndex(RetentionDailyTasks.Hunt), Is.EqualTo(2));
+        Assert.That(state.GetTaskTitle(2), Is.EqualTo("След зверя"));
+        Assert.That(state.GetTaskTarget(2), Is.EqualTo(2));
+        Assert.That(state.GetTaskReward(2), Is.EqualTo(10));
+
+        Assert.That(state.RegisterGather(2), Is.True);
+        Assert.That(state.GetTaskProgress(1), Is.EqualTo(2));
+        Assert.That(state.AddGather(5), Is.True);
+        Assert.That(state.GetTaskProgress(1), Is.EqualTo(3), "Прогресс сбора капается целью.");
+        Assert.That(state.AddGather(1), Is.False, "После капа прогресс не растёт.");
+        Assert.That(state.AddGather(0), Is.False);
+
+        Assert.That(state.RegisterHunt(1), Is.True);
+        Assert.That(state.GetTaskProgress(2), Is.EqualTo(1));
+        Assert.That(state.AddHunt(1), Is.True);
+        Assert.That(state.GetTaskProgress(2), Is.EqualTo(2), "Прогресс охоты капается целью.");
+        Assert.That(state.AddHunt(3), Is.False);
+
+        Assert.That(state.AddTaskProgress(RetentionDailyTasks.Cast, 2), Is.True);
+        Assert.That(state.GetTaskProgress(3), Is.EqualTo(2));
+        Assert.That(state.CanClaimTask(state.FindTaskIndex(RetentionDailyTasks.Gather)), Is.True);
+        Assert.That(state.CanClaimTask(state.FindTaskIndex(RetentionDailyTasks.Hunt)), Is.True);
+        int stones = state.Stones;
+        Assert.That(state.TryClaimTask(RetentionDailyTasks.Gather), Is.True);
+        Assert.That(state.TryClaimTask(RetentionDailyTasks.Hunt), Is.True);
+        Assert.That(state.Stones, Is.EqualTo(stones + 20));
+
+        var other = MakeState("2026-01-10");
+        ForceActiveTasks(other, RetentionDailyTasks.Meditate, RetentionDailyTasks.Cast,
+            RetentionDailyTasks.Xp, RetentionDailyTasks.Brew);
+        Assert.That(other.FindTaskIndex(RetentionDailyTasks.Gather), Is.EqualTo(-1));
+        Assert.That(other.RegisterGather(3), Is.False, "Неактивное задание не копит прогресс.");
+        Assert.That(other.RegisterHunt(2), Is.False);
+        Assert.That(other.TryClaimTask(RetentionDailyTasks.Gather), Is.False);
+    }
+
+    [Test]
+    public void ShopHerbs_PurchaseCountsForGather_AndIsNotProfitable()
+    {
+        RetentionConfig config = MakeConfig();
+        RetentionState state = RetentionState.CreateNew(config, 4242, "2026-01-10");
+        ForceActiveTasks(state, RetentionDailyTasks.Meditate, RetentionDailyTasks.Cast,
+            RetentionDailyTasks.Gather, RetentionDailyTasks.Hunt);
+        var host = Track(new GameObject("RetentionGatherPurchaseInventory"));
+        Inventory inventory = host.AddComponent<Inventory>();
+        state.Data.stones = 12;
+
+        Assert.That(RetentionService.IsGatherItemId("res.herb.mortal"), Is.True);
+        Assert.That(RetentionService.IsGatherItemId("res.herb.spirit"), Is.True);
+        Assert.That(RetentionService.IsGatherItemId("res.herb.blood"), Is.True);
+        Assert.That(RetentionService.IsGatherItemId("res.meat.raw"), Is.False);
+        Assert.That(RetentionService.IsHuntItemId("res.meat.raw"), Is.True);
+        Assert.That(RetentionService.IsHuntItemId("res.pelt"), Is.True);
+        Assert.That(RetentionService.IsHuntItemId("res.core.beast"), Is.True);
+        Assert.That(RetentionService.IsHuntItemId("res.herb.mortal"), Is.False);
+
+        Assert.That(state.TryBuy("herb_mortal", inventory, out string reason), Is.True, reason);
+        Assert.That(state.TryBuy("herb_mortal", inventory, out reason), Is.True, reason);
+        Assert.That(state.Stones, Is.EqualTo(0), "2 покупки herb_mortal по 6 камней = 12 камней.");
+        ItemData herb = config.FindShopEntry("herb_mortal").item;
+        Assert.That(inventory.GetItemCount(herb), Is.EqualTo(4));
+        Assert.That(state.RegisterGather(inventory.GetItemCount(herb)), Is.True,
+            "Покупка трав в лавке тоже засчитывается в «Дар земли».");
+        Assert.That(state.GetTaskProgress(state.FindTaskIndex(RetentionDailyTasks.Gather)), Is.EqualTo(3));
+        Assert.That(state.TryClaimTask(RetentionDailyTasks.Gather), Is.True);
+        Assert.That(state.Stones, Is.EqualTo(10), "Награда 10 камней: 12 потрачено → 10 получено, net −2 (невыгодно).");
+    }
+
+    [Test]
+    public void DailyRotation_AlwaysFourWithMeditate_AndTotalFifty()
+    {
+        RetentionConfig config = MakeConfig();
+        List<string> pool = PoolIds(config);
+        int[] seeds = { 1, 4242, 20261218 };
+        DateTime start = new DateTime(2026, 1, 1);
+
+        for (int s = 0; s < seeds.Length; s++)
+        {
+            for (int day = 0; day < 365; day++)
+            {
+                string dayKey = RetentionState.GetDayKey(start.AddDays(day));
+                string[] ids = RetentionDailyTasks.BuildActiveTaskIds(dayKey, seeds[s], pool);
+                Assert.That(ids, Has.Length.EqualTo(4));
+                Assert.That(ids[0], Is.EqualTo(RetentionDailyTasks.Meditate), "Медитация всегда первая.");
+                var unique = new HashSet<string>(ids);
+                Assert.That(unique.Count, Is.EqualTo(4), "Активные задания уникальны: " + dayKey);
+                int lastPoolIndex = -1;
+                int rewardSum = 0;
+                for (int i = 0; i < ids.Length; i++)
+                {
+                    int poolIndex = pool.IndexOf(ids[i]);
+                    Assert.That(poolIndex, Is.GreaterThanOrEqualTo(0), "ID из пула: " + ids[i]);
+                    Assert.That(poolIndex, Is.GreaterThan(lastPoolIndex), "Порядок строк как в пуле.");
+                    lastPoolIndex = poolIndex;
+                    rewardSum += config.Tasks[poolIndex].reward;
+                }
+                int sealReward = config.TotalDailyStones - rewardSum;
+                Assert.That(sealReward, Is.GreaterThan(0));
+                Assert.That(rewardSum + sealReward, Is.EqualTo(50), "Награды заданий + печать = 50 камней в день.");
+            }
+        }
+
+        for (int day = 0; day < 10; day++)
+        {
+            string dayKey = RetentionState.GetDayKey(start.AddDays(day));
+            RetentionState state = RetentionState.CreateNew(config, 4242, dayKey);
+            Assert.That(state.TaskCount, Is.EqualTo(4));
+            Assert.That(state.GetTaskId(0), Is.EqualTo(RetentionDailyTasks.Meditate));
+            Assert.That(state.DaySealRewardNow + SumActiveTaskRewards(state), Is.EqualTo(50));
+            Assert.That(RetentionPanelModel.FormatSealButtonLabel(state), Does.Contain(state.DaySealRewardNow.ToString()));
+        }
+    }
+
+    [Test]
+    public void DailyRotation_DoesNotRepeatPreviousDay()
+    {
+        RetentionConfig config = MakeConfig();
+        List<string> pool = PoolIds(config);
+        int[] seeds = { 1, 4242, 20261218 };
+        DateTime start = new DateTime(2026, 1, 1);
+
+        for (int s = 0; s < seeds.Length; s++)
+        {
+            for (int day = 0; day < 365; day++)
+            {
+                string dayKey = RetentionState.GetDayKey(start.AddDays(day));
+                string previousKey = RetentionState.GetDayKey(start.AddDays(day - 1));
+                string[] today = RetentionDailyTasks.BuildActiveTaskIds(dayKey, seeds[s], pool);
+                string[] previous = RetentionDailyTasks.BuildActiveTaskIds(previousKey, seeds[s], pool);
+                Assert.That(SameSetForTest(today, previous), Is.False,
+                    "Набор заданий не повторяет вчерашний: " + previousKey + " → " + dayKey);
+            }
+        }
+
+        var state = RetentionState.CreateNew(config, 4242, "2026-01-10");
+        string[] previousSet = (string[])state.Data.activeTaskIds.Clone();
+        DateTime chainStart = new DateTime(2026, 1, 10);
+        for (int day = 1; day <= 40; day++)
+        {
+            string nextKey = RetentionState.GetDayKey(chainStart.AddDays(day));
+            state.Refresh(nextKey);
+            Assert.That(SameSetForTest(state.Data.activeTaskIds, previousSet), Is.False,
+                "После смены дня набор меняется: " + nextKey);
+            previousSet = (string[])state.Data.activeTaskIds.Clone();
+        }
+    }
+
+    [Test]
+    public void DailyRotation_CoversAllRotatingTasks()
+    {
+        RetentionConfig config = MakeConfig();
+        List<string> pool = PoolIds(config);
+        var seen = new HashSet<string>();
+        DateTime start = new DateTime(2026, 1, 1);
+        for (int day = 0; day < 365; day++)
+        {
+            string dayKey = RetentionState.GetDayKey(start.AddDays(day));
+            string[] ids = RetentionDailyTasks.BuildActiveTaskIds(dayKey, 4242, pool);
+            for (int i = 0; i < ids.Length; i++) seen.Add(ids[i]);
+        }
+        Assert.That(seen.SetEquals(pool), Is.True, "За 365 дней встречаются все 6 заданий пула.");
+        Assert.That(seen, Does.Contain(RetentionDailyTasks.Gather));
+        Assert.That(seen, Does.Contain(RetentionDailyTasks.Hunt));
+    }
+
+    [Test]
+    public void Migration_V1_KeepsLegacyFourTasksForCurrentDay()
+    {
+        RetentionConfig config = MakeConfig();
+        var data = new RetentionSaveData
+        {
+            version = 1,
+            seed = 4242,
+            dayKey = "2026-01-10",
+            lastSeenDayKey = "2026-01-10",
+            stones = 10,
+            streak = 2,
+            omenDayKey = "2026-01-10",
+            omenId = 0,
+            streakClaimedToday = true
+        };
+        data.taskProgress[0] = 45;
+        data.taskProgress[1] = 3;
+        data.taskProgress[2] = 70;
+
+        var state = new RetentionState(config, data);
+        string[] legacy = { RetentionDailyTasks.Meditate, RetentionDailyTasks.Cast, RetentionDailyTasks.Xp, RetentionDailyTasks.Brew };
+        Assert.That(state.Data.activeTaskIds, Is.EqualTo(legacy));
+        Assert.That(state.TaskCount, Is.EqualTo(4));
+        for (int i = 0; i < legacy.Length; i++)
+            Assert.That(state.GetTaskId(i), Is.EqualTo(legacy[i]));
+        Assert.That(state.GetTaskProgress(state.FindTaskIndex(RetentionDailyTasks.Meditate)), Is.EqualTo(45));
+        Assert.That(state.GetTaskProgress(state.FindTaskIndex(RetentionDailyTasks.Cast)), Is.EqualTo(3));
+        Assert.That(state.GetTaskProgress(state.FindTaskIndex(RetentionDailyTasks.Xp)), Is.EqualTo(70));
+        Assert.That(state.Stones, Is.EqualTo(10), "Миграция ничего не начисляет задним числом.");
+
+        Assert.That(state.Refresh("2026-01-11"), Is.True);
+        Assert.That(state.Data.activeTasksDayKey, Is.EqualTo("2026-01-11"));
+        Assert.That(state.Data.activeTaskIds,
+            Is.EqualTo(RetentionDailyTasks.BuildActiveTaskIds("2026-01-11", 4242, PoolIds(config))),
+            "На следующий день включается обычная ротация пула.");
+        Assert.That(state.GetTaskProgress(0), Is.EqualTo(0));
     }
 
     [Test]

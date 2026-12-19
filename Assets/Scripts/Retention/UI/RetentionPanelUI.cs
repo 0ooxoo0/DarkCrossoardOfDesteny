@@ -290,7 +290,7 @@ public class RetentionPanelUI : MonoBehaviour
         CultivationUIFactory.Place(omenTimerLabel.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
             new Vector2(-14f, -58f), new Vector2(320f, 22f));
 
-        int taskCount = service != null && service.Config != null ? service.Config.Tasks.Count : 4;
+        int taskCount = RetentionState.DailyTaskCount;
         for (int i = 0; i < taskCount; i++)
         {
             int index = i;

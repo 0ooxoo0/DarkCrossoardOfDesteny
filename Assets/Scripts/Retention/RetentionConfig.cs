@@ -46,6 +46,8 @@ public static class RetentionDailyTasks
     public const string Cast = "cast_8";
     public const string Xp = "xp_120";
     public const string Brew = "brew_1";
+    public const string Gather = "gather_3";
+    public const string Hunt = "hunt_2";
 
     public static string GetTitle(string id)
     {
@@ -55,8 +57,134 @@ public static class RetentionDailyTasks
             case Cast: return "Искусство Дао";
             case Xp: return "Шлифовка Ци";
             case Brew: return "Печь и трава";
+            case Gather: return "Дар земли";
+            case Hunt: return "След зверя";
             default: return id;
         }
+    }
+
+    /// <summary>
+    /// Детерминированный набор из 4 активных испытаний на день: «Дыхание Небес» всегда первый,
+    /// из остальных 5 по FNV-1a + Fisher–Yates выбираются 3. Набор не повторяет вчерашний:
+    /// при совпадении последний выбранный заменяется следующим по кругу. Порядок — как в пуле.
+    /// </summary>
+    public static string[] BuildActiveTaskIds(string dayKey, int seed, IReadOnlyList<string> poolIds)
+    {
+        var pool = new List<string>();
+        if (poolIds != null)
+        {
+            for (int i = 0; i < poolIds.Count; i++)
+            {
+                string id = poolIds[i];
+                if (!string.IsNullOrEmpty(id) && !pool.Contains(id)) pool.Add(id);
+            }
+        }
+
+        var others = new List<string>();
+        for (int i = 0; i < pool.Count; i++)
+        {
+            if (pool[i] != Meditate) others.Add(pool[i]);
+        }
+
+        int take = Math.Min(Math.Max(0, RetentionState.DailyTaskCount - 1), others.Count);
+        string[] chosen;
+        if (take <= 0)
+            chosen = new string[0];
+        else if (take >= others.Count)
+            chosen = others.GetRange(0, take).ToArray();
+        else
+            chosen = SelectAdjustedForDay(dayKey, seed, others, take);
+
+        var result = new List<string>(1 + chosen.Length) { Meditate };
+        for (int i = 0; i < pool.Count; i++)
+        {
+            string id = pool[i];
+            if (id == Meditate) continue;
+            if (ContainsId(chosen, id)) result.Add(id);
+        }
+        for (int i = 0; i < chosen.Length; i++)
+        {
+            if (!result.Contains(chosen[i])) result.Add(chosen[i]);
+        }
+        return result.ToArray();
+    }
+
+    private static string[] SelectAdjustedForDay(string dayKey, int seed, List<string> others, int take)
+    {
+        const int lookbackDays = 64;
+        DateTime date;
+        if (!RetentionState.TryParseDayKey(dayKey, out date) || date <= DateTime.MinValue.AddDays(lookbackDays + 1))
+            return SelectRaw(dayKey, seed, others, take);
+
+        // Считаем фактическую цепочку наборов от опорного дня, чтобы «вчерашний» набор
+        // учитывал его собственную замену при совпадении; за 64 дня цепочка совпадений
+        // практически невозможна, а базовая точка детерминирована.
+        DateTime baseDate = date.AddDays(-lookbackDays);
+        string[] chosen = SelectRaw(RetentionState.GetDayKey(baseDate), seed, others, take);
+        for (int i = 1; i <= lookbackDays; i++)
+        {
+            string key = RetentionState.GetDayKey(baseDate.AddDays(i));
+            string[] raw = SelectRaw(key, seed, others, take);
+            if (SameSet(raw, chosen)) raw = ReplaceLastChosen(raw, others);
+            chosen = raw;
+        }
+        return chosen;
+    }
+
+    private static string[] SelectRaw(string dayKey, int seed, List<string> others, int take)
+    {
+        int count = others.Count;
+        var order = others.ToArray();
+        uint state = RetentionOmens.Fnv1a32((dayKey ?? string.Empty) + ":tasks:" + seed);
+        if (state == 0u) state = 2166136261u;
+        for (int i = count - 1; i > 0; i--)
+        {
+            state = unchecked(state * 1664525u + 1013904223u);
+            int j = (int)(state % (uint)(i + 1));
+            string temp = order[i];
+            order[i] = order[j];
+            order[j] = temp;
+        }
+        var chosen = new string[take];
+        for (int i = 0; i < take; i++) chosen[i] = order[i];
+        return chosen;
+    }
+
+    private static string[] ReplaceLastChosen(string[] chosen, List<string> others)
+    {
+        if (chosen == null || chosen.Length == 0) return chosen;
+        string last = chosen[chosen.Length - 1];
+        int index = others.IndexOf(last);
+        if (index < 0) return chosen;
+        for (int step = 1; step <= others.Count; step++)
+        {
+            string candidate = others[(index + step) % others.Count];
+            if (ContainsId(chosen, candidate)) continue;
+            var copy = (string[])chosen.Clone();
+            copy[copy.Length - 1] = candidate;
+            return copy;
+        }
+        return chosen;
+    }
+
+    private static bool SameSet(string[] a, string[] b)
+    {
+        if (a == null || b == null || a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++)
+        {
+            if (!ContainsId(b, a[i])) return false;
+        }
+        return true;
+    }
+
+    private static bool ContainsId(string[] items, string id)
+    {
+        if (items == null) return false;
+        for (int i = 0; i < items.Length; i++)
+        {
+            if (items[i] == id) return true;
+        }
+        return false;
     }
 }
 
@@ -73,6 +201,7 @@ public class RetentionConfig : ScriptableObject
     [SerializeField] private int defaultSeed = 20261218;
     [SerializeField] private int rerollCost = 20;
     [SerializeField] private int daySealReward = 12;
+    [SerializeField] private int totalDailyStones = 50;
     [SerializeField] private int streakShieldMax = 2;
     [SerializeField] private int streakShieldEveryDays = 7;
 
@@ -92,6 +221,7 @@ public class RetentionConfig : ScriptableObject
     public int DefaultSeed => defaultSeed > 0 ? defaultSeed : 1;
     public int RerollCost => Mathf.Max(0, rerollCost);
     public int DaySealReward => Mathf.Max(0, daySealReward);
+    public int TotalDailyStones => Mathf.Max(0, totalDailyStones);
     public int StreakShieldMax => Mathf.Max(0, streakShieldMax);
     public int StreakShieldEveryDays => Mathf.Max(1, streakShieldEveryDays);
     public IReadOnlyList<RetentionTaskConfig> Tasks => tasks;
@@ -179,6 +309,7 @@ public class RetentionConfig : ScriptableObject
         config.defaultSeed = 20261218;
         config.rerollCost = 20;
         config.daySealReward = 12;
+        config.totalDailyStones = 50;
         config.streakShieldMax = 2;
         config.streakShieldEveryDays = 7;
         config.streakRewards = new[] { 5, 5, 8, 8, 12, 12, 25 };
@@ -188,7 +319,9 @@ public class RetentionConfig : ScriptableObject
             new RetentionTaskConfig { id = RetentionDailyTasks.Meditate, target = 60, reward = 8 },
             new RetentionTaskConfig { id = RetentionDailyTasks.Cast, target = 8, reward = 8 },
             new RetentionTaskConfig { id = RetentionDailyTasks.Xp, target = 120, reward = 10 },
-            new RetentionTaskConfig { id = RetentionDailyTasks.Brew, target = 1, reward = 12 }
+            new RetentionTaskConfig { id = RetentionDailyTasks.Brew, target = 1, reward = 12 },
+            new RetentionTaskConfig { id = RetentionDailyTasks.Gather, target = 3, reward = 10 },
+            new RetentionTaskConfig { id = RetentionDailyTasks.Hunt, target = 2, reward = 10 }
         };
 
         config.shopEntries = new List<RetentionShopEntryConfig>

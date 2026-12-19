@@ -172,7 +172,8 @@ public sealed class RetentionState
         {
             for (int i = 0; i < Data.activeTaskIds.Length; i++)
             {
-                if (string.IsNullOrEmpty(Data.activeTaskIds[i]))
+                string id = Data.activeTaskIds[i];
+                if (string.IsNullOrEmpty(id) || FindPoolTask(id) == null)
                 {
                     valid = false;
                     break;
@@ -181,8 +182,30 @@ public sealed class RetentionState
         }
         if (valid) return;
 
-        Data.activeTaskIds = LegacyTaskIds();
+        var poolIds = new List<string>();
+        if (Config.Tasks != null)
+        {
+            for (int i = 0; i < Config.Tasks.Count; i++)
+            {
+                RetentionTaskConfig task = Config.Tasks[i];
+                if (task != null && !string.IsNullOrEmpty(task.id)) poolIds.Add(task.id);
+            }
+        }
+        if (poolIds.Count == 0) poolIds.AddRange(LegacyTaskIds());
+
+        Data.activeTaskIds = RetentionDailyTasks.BuildActiveTaskIds(Data.dayKey, Data.seed, poolIds);
         Data.activeTasksDayKey = Data.dayKey;
+    }
+
+    private RetentionTaskConfig FindPoolTask(string taskId)
+    {
+        if (Config.Tasks == null || string.IsNullOrEmpty(taskId)) return null;
+        for (int i = 0; i < Config.Tasks.Count; i++)
+        {
+            RetentionTaskConfig task = Config.Tasks[i];
+            if (task != null && task.id == taskId) return task;
+        }
+        return null;
     }
 
     private static int[] ResizeInt(int[] source, int length)
@@ -475,21 +498,35 @@ public sealed class RetentionState
 
     // ---------------------------------------------------------------- Задания
 
-    public int TaskCount => Math.Min(DailyTaskCount, Config.Tasks != null ? Config.Tasks.Count : 0);
+    public int TaskCount => Data.activeTaskIds != null ? Math.Min(DailyTaskCount, Data.activeTaskIds.Length) : 0;
 
     public RetentionTaskConfig GetTask(int index)
     {
-        return index >= 0 && index < TaskCount ? Config.Tasks[index] : null;
+        if (index < 0 || index >= TaskCount) return null;
+        return FindPoolTask(Data.activeTaskIds[index]);
     }
 
+    public string GetTaskId(int index)
+    {
+        return index >= 0 && index < TaskCount && Data.activeTaskIds != null ? Data.activeTaskIds[index] : string.Empty;
+    }
+
+    /// <summary>Индекс задания среди 4 активных на сегодня (или -1, если оно не активно).</summary>
     public int FindTaskIndex(string taskId)
     {
-        return Config.FindTaskIndex(taskId);
+        if (string.IsNullOrEmpty(taskId) || Data.activeTaskIds == null) return -1;
+        int count = Math.Min(DailyTaskCount, Data.activeTaskIds.Length);
+        for (int i = 0; i < count; i++)
+        {
+            if (Data.activeTaskIds[i] == taskId) return i;
+        }
+        return -1;
     }
 
     public string GetTaskTitle(int index)
     {
-        return Config.GetTaskTitle(index);
+        RetentionTaskConfig task = GetTask(index);
+        return task != null ? RetentionDailyTasks.GetTitle(task.id) : string.Empty;
     }
 
     public int GetTaskTarget(int index)
@@ -538,6 +575,17 @@ public sealed class RetentionState
     public bool CanClaimSeal => !Data.daySealClaimed && AreAllTasksComplete();
     public bool DaySealClaimed => Data.daySealClaimed;
 
+    /// <summary>Добор печати дня: 50 камней в день минус награды 4 активных заданий.</summary>
+    public int DaySealRewardNow
+    {
+        get
+        {
+            int taskRewards = 0;
+            for (int i = 0; i < TaskCount; i++) taskRewards += GetTaskReward(i);
+            return Math.Max(0, Config.TotalDailyStones - taskRewards);
+        }
+    }
+
     private bool AddTaskProgress(int index, int amount)
     {
         if (amount <= 0 || index < 0 || index >= TaskCount) return false;
@@ -549,13 +597,18 @@ public sealed class RetentionState
         return true;
     }
 
+    public bool AddTaskProgress(string taskId, int amount)
+    {
+        return AddTaskProgress(FindTaskIndex(taskId), amount);
+    }
+
     /// <summary>Учитывает секунды медитации (целые секунды копятся в цель meditate_60 и недельную цель).</summary>
     public bool RegisterMeditationSeconds(float seconds, string todayKey = null)
     {
         if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
         int whole = (int)Math.Floor(seconds + 0.0001f);
         if (whole <= 0) return false;
-        bool changed = AddTaskProgress(FindTaskIndex(RetentionDailyTasks.Meditate), whole);
+        bool changed = AddTaskProgress(RetentionDailyTasks.Meditate, whole);
         if (AddWeeklyProgress(0, whole)) changed = true;
         return changed;
     }
@@ -563,7 +616,7 @@ public sealed class RetentionState
     public bool RegisterAbilityCast(string todayKey = null)
     {
         if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
-        bool changed = AddTaskProgress(FindTaskIndex(RetentionDailyTasks.Cast), 1);
+        bool changed = AddTaskProgress(RetentionDailyTasks.Cast, 1);
         if (AddWeeklyProgress(1, 1)) changed = true;
         return changed;
     }
@@ -573,15 +626,39 @@ public sealed class RetentionState
     {
         if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
         if (delta <= 0) return false;
-        return AddTaskProgress(FindTaskIndex(RetentionDailyTasks.Xp), delta);
+        return AddTaskProgress(RetentionDailyTasks.Xp, delta);
     }
 
     public bool RegisterCraft(string todayKey = null)
     {
         if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
-        bool changed = AddTaskProgress(FindTaskIndex(RetentionDailyTasks.Brew), 1);
+        bool changed = AddTaskProgress(RetentionDailyTasks.Brew, 1);
         if (AddWeeklyProgress(2, 1)) changed = true;
         return changed;
+    }
+
+    /// <summary>Сбор трав («Дар земли»): учитывает добавленные в инвентарь травы.</summary>
+    public bool AddGather(int count)
+    {
+        return AddTaskProgress(RetentionDailyTasks.Gather, count);
+    }
+
+    public bool RegisterGather(int count, string todayKey = null)
+    {
+        if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
+        return AddGather(count);
+    }
+
+    /// <summary>Добыча материалов зверя («След зверя»): учитывает мясо/шкуры/ядра.</summary>
+    public bool AddHunt(int count)
+    {
+        return AddTaskProgress(RetentionDailyTasks.Hunt, count);
+    }
+
+    public bool RegisterHunt(int count, string todayKey = null)
+    {
+        if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
+        return AddHunt(count);
     }
 
     public bool TryClaimTask(int index)
@@ -601,7 +678,7 @@ public sealed class RetentionState
     {
         if (!CanClaimSeal) return false;
         Data.daySealClaimed = true;
-        Data.stones += Config.DaySealReward;
+        Data.stones += DaySealRewardNow;
         return true;
     }
 
@@ -614,7 +691,8 @@ public sealed class RetentionState
             if (!TryClaimTask(i)) continue;
             gained += GetTaskReward(i);
         }
-        if (TryClaimSeal()) gained += Config.DaySealReward;
+        int sealReward = DaySealRewardNow;
+        if (TryClaimSeal()) gained += sealReward;
         return gained;
     }
 

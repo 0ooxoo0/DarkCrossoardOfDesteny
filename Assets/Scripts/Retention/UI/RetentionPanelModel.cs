@@ -287,7 +287,7 @@ public static class RetentionPanelModel
         {
             if (state.CanClaimTask(i)) total += state.GetTaskReward(i);
         }
-        if (state.CanClaimSeal) total += state.Config.DaySealReward;
+        if (state.CanClaimSeal) total += state.DaySealRewardNow;
         return total;
     }
 
@@ -399,8 +399,8 @@ public static class RetentionPanelModel
     {
         if (state == null) return "Печать дня";
         if (state.DaySealClaimed) return "Печать забрана";
-        if (state.CanClaimSeal) return "Забрать печать (+" + state.Config.DaySealReward + ")";
-        return "Печать дня (+" + state.Config.DaySealReward + ")";
+        if (state.CanClaimSeal) return "Забрать печать (+" + state.DaySealRewardNow + ")";
+        return "Печать дня (+" + state.DaySealRewardNow + ")";
     }
 
     public static string FormatSealReason(RetentionState state)

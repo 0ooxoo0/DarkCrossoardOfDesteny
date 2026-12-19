@@ -43,6 +43,7 @@ public class RetentionService : MonoBehaviour
     private bool subscribedCultivation;
     private bool subscribedAlchemy;
     private bool subscribedAbility;
+    private bool subscribedInventory;
     private bool initialized;
     private bool xpInitialized;
     private int lastExperienceQi;
@@ -171,6 +172,12 @@ public class RetentionService : MonoBehaviour
             abilitySystem.OnAbilityActivated += HandleAbilityActivated;
             subscribedAbility = true;
         }
+        if (Inventory != null && !subscribedInventory)
+        {
+            Inventory.OnItemAdded -= HandleInventoryItemAdded;
+            Inventory.OnItemAdded += HandleInventoryItemAdded;
+            subscribedInventory = true;
+        }
     }
 
     private void Unsubscribe()
@@ -190,13 +197,18 @@ public class RetentionService : MonoBehaviour
             abilitySystem.OnAbilityActivated -= HandleAbilityActivated;
             subscribedAbility = false;
         }
+        if (Inventory != null && subscribedInventory)
+        {
+            Inventory.OnItemAdded -= HandleInventoryItemAdded;
+            subscribedInventory = false;
+        }
     }
 
     private void Update()
     {
         if (!initialized) return;
 
-        if ((!subscribedCultivation || !subscribedAlchemy || !subscribedAbility) &&
+        if ((!subscribedCultivation || !subscribedAlchemy || !subscribedAbility || !subscribedInventory) &&
             Time.unscaledTime >= nextReferenceRetryTime)
         {
             nextReferenceRetryTime = Time.unscaledTime + ReferenceRetryInterval;
@@ -375,6 +387,35 @@ public class RetentionService : MonoBehaviour
         int before = CountCompletedTasks();
         if (State.RegisterCraft())
             AfterProgressChanged(before);
+    }
+
+    /// <summary>Травы, которые засчитываются в «Дар земли».</summary>
+    public static bool IsGatherItemId(string itemId)
+    {
+        return itemId == "res.herb.mortal" || itemId == "res.herb.spirit" || itemId == "res.herb.blood";
+    }
+
+    /// <summary>Материалы зверя, которые засчитываются в «След зверя».</summary>
+    public static bool IsHuntItemId(string itemId)
+    {
+        return itemId == "res.meat.raw" || itemId == "res.pelt" || itemId == "res.core.beast";
+    }
+
+    private void HandleInventoryItemAdded(ItemData item, int count)
+    {
+        if (State == null || item == null || count <= 0) return;
+        // Покупка трав в лавке тоже идёт через Inventory.AddItem и засчитывается в «Дар земли»:
+        // 2×herb_mortal = 12 камней → 4 травы → награда 10, net −2 (невыгодно).
+        if (IsGatherItemId(item.itemId))
+        {
+            int before = CountCompletedTasks();
+            if (State.RegisterGather(count)) AfterProgressChanged(before);
+        }
+        else if (IsHuntItemId(item.itemId))
+        {
+            int before = CountCompletedTasks();
+            if (State.RegisterHunt(count)) AfterProgressChanged(before);
+        }
     }
 
     private void AfterProgressChanged(int completedBefore)

@@ -1192,6 +1192,8 @@ public static class CodexDatabaseBuilder
             case RetentionDailyTasks.Cast: return "примените техники " + target + " раз (слоты 1–5 или клик в Alt-режиме).";
             case RetentionDailyTasks.Xp: return "получите " + target + " опыта Ци (медитация, пилюли, победы над врагами).";
             case RetentionDailyTasks.Brew: return "сварите " + target + " пилюлю у алхимической печи или в походном крафте.";
+            case RetentionDailyTasks.Gather: return "соберите " + target + " травы в мире (или купите в лавке).";
+            case RetentionDailyTasks.Hunt: return "добудьте " + target + " материалов зверя (охота, манекены, лавка).";
             default: return "выполните задание (" + target + ").";
         }
     }
@@ -1222,16 +1224,7 @@ public static class CodexDatabaseBuilder
 
     private static string DescribeDailyStoneTotal(RetentionConfig config)
     {
-        if (config == null) return "50";
-        int total = config.DaySealReward;
-        if (config.Tasks != null)
-        {
-            for (int i = 0; i < config.Tasks.Count; i++)
-            {
-                if (config.Tasks[i] != null) total += Mathf.Max(0, config.Tasks[i].reward);
-            }
-        }
-        return total.ToString();
+        return config != null ? config.TotalDailyStones.ToString() : "50";
     }
 
     private static string DescribeStreakRewards(RetentionConfig config)
