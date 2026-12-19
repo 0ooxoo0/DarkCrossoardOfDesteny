@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "DarkCrossroad.EditModeTests",
   "rootNamespace": "",
   "references": [
@@ -6,7 +6,8 @@
     "DarkCrossroad.World",
     "Unity.InputSystem",
     "Unity.Collections",
-    "Unity.Mathematics"
+    "Unity.Mathematics",
+    "Unity.TextMeshPro"
   ],
   "includePlatforms": [
     "Editor"
