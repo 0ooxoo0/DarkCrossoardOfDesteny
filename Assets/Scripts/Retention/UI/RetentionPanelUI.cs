@@ -57,6 +57,9 @@ public class RetentionPanelUI : MonoBehaviour
     private Image todayTabImage;
     private Image shopTabImage;
     private Image pathTabImage;
+    private RectTransform returnSummaryRoot;
+    private TextMeshProUGUI returnSummaryLine1;
+    private TextMeshProUGUI returnSummaryLine2;
     private TextMeshProUGUI headerStonesLabel;
 
     private TextMeshProUGUI omenNameLabel;
@@ -191,6 +194,8 @@ public class RetentionPanelUI : MonoBehaviour
             new Vector2(388f, -66f), new Vector2(170f, 38f));
         pathTabImage = pathButton.targetGraphic as Image;
 
+        BuildReturnSummaryBanner(window);
+
         headerStonesLabel = CultivationUIFactory.CreateText("HeaderStones", window, string.Empty, 18f,
             CultivationUIFactory.Gold, TextAlignmentOptions.TopRight);
         CultivationUIFactory.Place(headerStonesLabel.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
@@ -218,6 +223,44 @@ public class RetentionPanelUI : MonoBehaviour
         if (service != null) service.OnChanged += HandleServiceChanged;
         gameObject.SetActive(false);
         currentTab = 0;
+    }
+
+    private void BuildReturnSummaryBanner(RectTransform window)
+    {
+        var root = CultivationUIFactory.CreateRect("Return Summary", window);
+        CultivationUIFactory.Place(root, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(572f, -64f), new Vector2(376f, 42f));
+        returnSummaryRoot = root;
+
+        Image background = CultivationUIFactory.CreateImage("Background", root, new Color(0.1f, 0.09f, 0.06f, 0.92f));
+        CultivationUIFactory.Stretch(background.rectTransform);
+        background.raycastTarget = false;
+
+        returnSummaryLine1 = CultivationUIFactory.CreateText("Line 1", root, string.Empty, 10f,
+            CultivationUIFactory.Gold, TextAlignmentOptions.MidlineLeft);
+        CultivationUIFactory.Place(returnSummaryLine1.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(8f, -3f), new Vector2(284f, 18f));
+        returnSummaryLine1.overflowMode = TextOverflowModes.Ellipsis;
+
+        returnSummaryLine2 = CultivationUIFactory.CreateText("Line 2", root, string.Empty, 10f,
+            CultivationUIFactory.TextMain, TextAlignmentOptions.MidlineLeft);
+        CultivationUIFactory.Place(returnSummaryLine2.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(8f, -21f), new Vector2(284f, 18f));
+        returnSummaryLine2.overflowMode = TextOverflowModes.Ellipsis;
+
+        Button dismiss = CultivationUIFactory.CreateButton("Dismiss Return Summary", root, "Понятно",
+            new Vector2(76f, 28f), OnDismissReturnSummary, CultivationUIFactory.GoldDim, 12f);
+        CultivationUIFactory.Place((RectTransform)dismiss.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+            new Vector2(-4f, 0f), new Vector2(76f, 28f));
+
+        root.gameObject.SetActive(false);
+    }
+
+    private void OnDismissReturnSummary()
+    {
+        if (service == null) return;
+        service.DismissReturnSummary();
+        Refresh();
     }
 
     private void BuildTodayTab(RectTransform parent)
@@ -610,6 +653,19 @@ public class RetentionPanelUI : MonoBehaviour
 
     private void RefreshToday(RetentionState state)
     {
+        RetentionReturnSummary returnSummary = RetentionPanelModel.BuildReturnSummary(state);
+        if (returnSummaryRoot != null)
+        {
+            bool showSummary = returnSummary != null;
+            if (returnSummaryRoot.gameObject.activeSelf != showSummary)
+                returnSummaryRoot.gameObject.SetActive(showSummary);
+            if (showSummary)
+            {
+                if (returnSummaryLine1 != null) returnSummaryLine1.text = returnSummary.Line1;
+                if (returnSummaryLine2 != null) returnSummaryLine2.text = returnSummary.Line2;
+            }
+        }
+
         if (omenNameLabel != null)
             omenNameLabel.text = FormatOmenLinkTitle(state);
         if (omenDescriptionLabel != null)

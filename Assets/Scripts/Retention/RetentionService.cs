@@ -51,6 +51,7 @@ public class RetentionService : MonoBehaviour
     private float nextReferenceRetryTime;
     private float meditationAccumulator;
     private bool dirty;
+    private string lastReturnToastDayKey = string.Empty;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void InitializeOnLoad()
@@ -126,6 +127,7 @@ public class RetentionService : MonoBehaviour
                   ", серия: " + State.Streak + ".");
         BuildUi();
         InstallPauseMenuHook();
+        NotifyReturnSummaryIfNeeded();
         OnChanged?.Invoke();
     }
 
@@ -408,8 +410,32 @@ public class RetentionService : MonoBehaviour
         string previousDay = State.DayKey;
         if (!State.Refresh(today)) return false;
 
-        if (previousDay != State.DayKey) meditationAccumulator = 0f;
+        if (previousDay != State.DayKey)
+        {
+            meditationAccumulator = 0f;
+            NotifyReturnSummaryIfNeeded();
+        }
         ApplyOmenMultipliers();
+        SaveNow();
+        OnChanged?.Invoke();
+        return true;
+    }
+
+    private void NotifyReturnSummaryIfNeeded()
+    {
+        if (State == null || !State.HasReturnSummary) return;
+        if (State.DayKey == lastReturnToastDayKey) return;
+        string text = RetentionPanelModel.FormatReturnSummary(State);
+        if (string.IsNullOrEmpty(text)) return;
+        lastReturnToastDayKey = State.DayKey;
+        CultivationUIRoot uiRoot = CultivationUIRoot.Instance;
+        if (uiRoot != null) uiRoot.ShowToast(text, 10f);
+    }
+
+    /// <summary>Скрывает «Сводку странствий» до следующего дня и сразу сохраняет состояние.</summary>
+    public bool DismissReturnSummary()
+    {
+        if (State == null || !State.DismissReturnSummary()) return false;
         SaveNow();
         OnChanged?.Invoke();
         return true;

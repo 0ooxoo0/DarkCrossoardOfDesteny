@@ -30,6 +30,8 @@ public class RetentionAssetTests
         Assert.That(config.DefaultSeed, Is.GreaterThan(0));
         Assert.That(config.RerollCost, Is.EqualTo(20));
         Assert.That(config.DaySealReward, Is.EqualTo(12));
+        Assert.That(config.StreakShieldMax, Is.EqualTo(2));
+        Assert.That(config.StreakShieldEveryDays, Is.EqualTo(7));
 
         Assert.That(config.Tasks, Is.Not.Null.And.Count.EqualTo(4));
         var taskIds = new HashSet<string>();
@@ -133,6 +135,8 @@ public class RetentionAssetTests
             Assert.That(config.GetStreakReward(8), Is.EqualTo(5), "Цикл серии повторяется.");
             Assert.That(config.RerollCost, Is.EqualTo(20));
             Assert.That(config.DaySealReward, Is.EqualTo(12));
+            Assert.That(config.StreakShieldMax, Is.EqualTo(2));
+            Assert.That(config.StreakShieldEveryDays, Is.EqualTo(7));
 
             for (int i = 0; i < config.ShopEntries.Count; i++)
             {

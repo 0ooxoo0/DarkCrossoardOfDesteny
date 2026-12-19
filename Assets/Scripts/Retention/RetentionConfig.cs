@@ -73,6 +73,8 @@ public class RetentionConfig : ScriptableObject
     [SerializeField] private int defaultSeed = 20261218;
     [SerializeField] private int rerollCost = 20;
     [SerializeField] private int daySealReward = 12;
+    [SerializeField] private int streakShieldMax = 2;
+    [SerializeField] private int streakShieldEveryDays = 7;
 
     [Header("Ежедневные задания")]
     [SerializeField] private List<RetentionTaskConfig> tasks = new List<RetentionTaskConfig>();
@@ -90,6 +92,8 @@ public class RetentionConfig : ScriptableObject
     public int DefaultSeed => defaultSeed > 0 ? defaultSeed : 1;
     public int RerollCost => Mathf.Max(0, rerollCost);
     public int DaySealReward => Mathf.Max(0, daySealReward);
+    public int StreakShieldMax => Mathf.Max(0, streakShieldMax);
+    public int StreakShieldEveryDays => Mathf.Max(1, streakShieldEveryDays);
     public IReadOnlyList<RetentionTaskConfig> Tasks => tasks;
     public IReadOnlyList<RetentionShopEntryConfig> ShopEntries => shopEntries;
     public IReadOnlyList<int> StreakRewards => streakRewards;
@@ -175,6 +179,8 @@ public class RetentionConfig : ScriptableObject
         config.defaultSeed = 20261218;
         config.rerollCost = 20;
         config.daySealReward = 12;
+        config.streakShieldMax = 2;
+        config.streakShieldEveryDays = 7;
         config.streakRewards = new[] { 5, 5, 8, 8, 12, 12, 25 };
 
         config.tasks = new List<RetentionTaskConfig>

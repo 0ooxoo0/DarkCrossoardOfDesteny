@@ -3,6 +3,7 @@ using System.IO;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using DateTime = System.DateTime;
 
 /// <summary>
 /// Проверки чистой логики удержания «Знамение Небес»: дни/серия, омены, задания,
@@ -111,6 +112,206 @@ public class RetentionTests
         state.Refresh("2026-01-13");
         Assert.That(state.Streak, Is.EqualTo(1), "Пропуск дня сбрасывает серию до 1.");
         Assert.That(state.Stones, Is.EqualTo(stonesBefore + 5), "Серия 1 даёт награду 5 камней.");
+    }
+
+    [Test]
+    public void StreakShield_EarnedOnSeventhConsecutiveDay_CapsAtTwo()
+    {
+        var state = MakeState("2026-01-01");
+        DateTime start = new DateTime(2026, 1, 1);
+        Assert.That(state.Streak, Is.EqualTo(1));
+        Assert.That(state.StreakShield, Is.EqualTo(0), "В первый день заряды отсрочки не выдаются.");
+
+        for (int i = 1; i <= 5; i++)
+        {
+            Assert.That(state.Refresh(RetentionState.GetDayKey(start.AddDays(i))), Is.True);
+            Assert.That(state.Streak, Is.EqualTo(i + 1));
+            Assert.That(state.StreakShield, Is.EqualTo(0));
+        }
+
+        Assert.That(state.Refresh(RetentionState.GetDayKey(start.AddDays(6))), Is.True); // день 7
+        Assert.That(state.Streak, Is.EqualTo(7));
+        Assert.That(state.StreakShield, Is.EqualTo(1), "На каждом 7-м дне непрерывной серии +1 заряд.");
+
+        for (int i = 7; i <= 12; i++) state.Refresh(RetentionState.GetDayKey(start.AddDays(i)));
+        Assert.That(state.Streak, Is.EqualTo(13));
+        Assert.That(state.StreakShield, Is.EqualTo(1));
+
+        Assert.That(state.Refresh(RetentionState.GetDayKey(start.AddDays(13))), Is.True); // день 14
+        Assert.That(state.Streak, Is.EqualTo(14));
+        Assert.That(state.StreakShield, Is.EqualTo(2));
+
+        for (int i = 14; i <= 20; i++) state.Refresh(RetentionState.GetDayKey(start.AddDays(i))); // день 21
+        Assert.That(state.Streak, Is.EqualTo(21));
+        Assert.That(state.StreakShield, Is.EqualTo(2), "Заряды «Небесной отсрочки» не превышают 2.");
+        Assert.That(state.LongestStreak, Is.EqualTo(21));
+        Assert.That(state.TotalDaysVisited, Is.EqualTo(21));
+    }
+
+    [Test]
+    public void StreakShield_MissedOneDay_KeepsStreakAndConsumesCharge()
+    {
+        var state = MakeState("2026-01-01");
+        DateTime start = new DateTime(2026, 1, 1);
+        for (int i = 1; i <= 6; i++) state.Refresh(RetentionState.GetDayKey(start.AddDays(i))); // день 7
+        Assert.That(state.Streak, Is.EqualTo(7));
+        Assert.That(state.StreakShield, Is.EqualTo(1));
+        int stonesBefore = state.Stones;
+
+        // Пропущен 1 день (8-е число): gapDays = 2, заряда «Небесной отсрочки» хватает.
+        Assert.That(state.Refresh("2026-01-09"), Is.True);
+        Assert.That(state.Streak, Is.EqualTo(8), "Отсрочка сохраняет серию при одном пропущенном дне.");
+        Assert.That(state.StreakShield, Is.EqualTo(0), "Отсрочка тратит ровно один заряд.");
+        Assert.That(state.Data.returnShieldUsed, Is.True);
+        Assert.That(state.Data.returnGapDays, Is.EqualTo(2));
+        Assert.That(state.Data.returnOldStreak, Is.EqualTo(7));
+        Assert.That(state.Data.lastVisitDayKey, Is.EqualTo("2026-01-07"));
+        Assert.That(state.Stones, Is.EqualTo(stonesBefore + 5), "Награда 8-го дня серии = 5 камней.");
+    }
+
+    [Test]
+    public void StreakShield_MissedTwoDays_BreaksStreak()
+    {
+        var state = MakeState("2026-01-01");
+        DateTime start = new DateTime(2026, 1, 1);
+        for (int i = 1; i <= 6; i++) state.Refresh(RetentionState.GetDayKey(start.AddDays(i))); // день 7
+        Assert.That(state.StreakShield, Is.EqualTo(1));
+
+        // Пропущены 2 дня (8 и 9): gapDays = 3, отсрочка не спасает серию и не тратится.
+        Assert.That(state.Refresh("2026-01-10"), Is.True);
+        Assert.That(state.Streak, Is.EqualTo(1));
+        Assert.That(state.StreakShield, Is.EqualTo(1), "Отсрочка закрывает ровно один пропущенный день.");
+        Assert.That(state.Data.returnShieldUsed, Is.False);
+        Assert.That(state.Data.returnGapDays, Is.EqualTo(3));
+        Assert.That(state.Data.returnOldStreak, Is.EqualTo(7));
+    }
+
+    [Test]
+    public void ReturnSummary_ReportsGapStreakAndOmen()
+    {
+        var consecutive = MakeState("2026-01-10");
+        Assert.That(consecutive.HasReturnSummary, Is.False);
+        Assert.That(RetentionPanelModel.FormatReturnSummary(consecutive), Is.Empty);
+        consecutive.Refresh("2026-01-11");
+        Assert.That(consecutive.HasReturnSummary, Is.True);
+        string text = RetentionPanelModel.FormatReturnSummary(consecutive);
+        Assert.That(text, Does.Contain("Прошёл 1 день"));
+        Assert.That(text, Does.Contain("Серия: 2 дн. продолжается"));
+        Assert.That(text, Does.Contain("Новое Знамение дня: " + consecutive.Omen.Name));
+        RetentionReturnSummary summary = RetentionPanelModel.BuildReturnSummary(consecutive);
+        Assert.That(summary, Is.Not.Null);
+        Assert.That(summary.GapDays, Is.EqualTo(1));
+        Assert.That(summary.Streak, Is.EqualTo(2));
+        Assert.That(summary.ShieldUsed, Is.False);
+        Assert.That(summary.StreakBroken, Is.False);
+        Assert.That(summary.Line1, Is.Not.Empty);
+        Assert.That(summary.Line2, Does.Contain("Новое Знамение дня: " + consecutive.Omen.Name));
+        Assert.That(summary.FullText, Is.EqualTo(text));
+
+        var shield = MakeState("2026-01-01");
+        DateTime start = new DateTime(2026, 1, 1);
+        for (int i = 1; i <= 6; i++) shield.Refresh(RetentionState.GetDayKey(start.AddDays(i))); // день 7
+        shield.Refresh("2026-01-09");
+        string shieldText = RetentionPanelModel.FormatReturnSummary(shield);
+        Assert.That(shieldText, Does.Contain("Прошло 2 дн."));
+        Assert.That(shieldText, Does.Contain("Пропущен 1 день — сработала Небесная отсрочка (осталось 0)"));
+        Assert.That(shieldText, Does.Contain("Серия: 8 дн."));
+        Assert.That(shieldText, Does.Contain("Новое Знамение: " + shield.Omen.Name));
+        RetentionReturnSummary shieldSummary = RetentionPanelModel.BuildReturnSummary(shield);
+        Assert.That(shieldSummary.ShieldUsed, Is.True);
+        Assert.That(shieldSummary.ShieldChargesLeft, Is.EqualTo(0));
+
+        var broken = MakeState("2026-01-10");
+        broken.Refresh("2026-01-13");
+        string brokenText = RetentionPanelModel.FormatReturnSummary(broken);
+        Assert.That(brokenText, Does.Contain("Прошло 3 дн."));
+        Assert.That(brokenText, Does.Contain("Серия прервана (была 1)"));
+        Assert.That(brokenText, Does.Contain("Новое Знамение: " + broken.Omen.Name));
+        RetentionReturnSummary brokenSummary = RetentionPanelModel.BuildReturnSummary(broken);
+        Assert.That(brokenSummary.StreakBroken, Is.True);
+        Assert.That(brokenSummary.Streak, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void DismissReturnSummary_ShowsOncePerDay()
+    {
+        var state = MakeState("2026-01-10");
+        Assert.That(state.DismissReturnSummary(), Is.False, "Без сводки скрывать нечего.");
+        state.Refresh("2026-01-11");
+        Assert.That(state.HasReturnSummary, Is.True);
+        Assert.That(state.DismissReturnSummary(), Is.True);
+        Assert.That(state.HasReturnSummary, Is.False);
+        Assert.That(RetentionPanelModel.FormatReturnSummary(state), Is.Empty);
+        Assert.That(state.DismissReturnSummary(), Is.False, "Повторное нажатие «Понятно» безопасно.");
+
+        Assert.That(state.Refresh("2026-01-11"), Is.False);
+        Assert.That(state.HasReturnSummary, Is.False, "В тот же день сводка не возвращается.");
+
+        Assert.That(state.Refresh("2026-01-12"), Is.True);
+        Assert.That(state.HasReturnSummary, Is.True, "На следующий день показывается новая сводка.");
+        Assert.That(RetentionPanelModel.FormatReturnSummary(state), Does.Contain("Прошёл 1 день"));
+    }
+
+    [Test]
+    public void Migration_V1Save_UpgradesToV2_KeepsProgressAndGrantsNothing()
+    {
+        RetentionConfig config = MakeConfig();
+        var data = new RetentionSaveData
+        {
+            version = 1,
+            seed = 99,
+            dayKey = "2026-01-10",
+            lastSeenDayKey = "2026-01-10",
+            stones = 77,
+            streak = 4,
+            omenDayKey = "2026-01-10",
+            omenId = 2,
+            omenRerolledToday = true,
+            daySealClaimed = true,
+            streakClaimedToday = true
+        };
+        data.taskProgress[0] = 30;
+        data.taskProgress[1] = 8;
+        data.taskClaimed[1] = true;
+        data.shopDailyBought.Add("qi_return:2");
+        data.daoSeedBought[0] = 1;
+        data.weeklyProgress[1] = 10;
+
+        var state = new RetentionState(config, data);
+        Assert.That(data.version, Is.EqualTo(2));
+        Assert.That(state.Stones, Is.EqualTo(77), "Миграция не начисляет и не списывает камни.");
+        Assert.That(state.Streak, Is.EqualTo(4));
+        Assert.That(state.GetTaskProgress(0), Is.EqualTo(30));
+        Assert.That(state.GetTaskProgress(1), Is.EqualTo(8));
+        Assert.That(state.IsTaskClaimed(1), Is.True);
+        Assert.That(state.DaySealClaimed, Is.True);
+        Assert.That(state.OmenRerolledToday, Is.True);
+        Assert.That(state.Data.lastSeenDayKey, Is.EqualTo("2026-01-10"));
+        Assert.That(state.Data.shopDailyBought, Does.Contain("qi_return:2"));
+        Assert.That(state.Data.daoSeedBought[0], Is.EqualTo(1));
+        Assert.That(state.Data.weeklyProgress[1], Is.EqualTo(10));
+
+        Assert.That(state.StreakShield, Is.EqualTo(0), "Заряды отсрочки задним числом не выдаются.");
+        Assert.That(state.LongestStreak, Is.EqualTo(4));
+        Assert.That(state.TotalDaysVisited, Is.EqualTo(1));
+        Assert.That(state.Data.totalSeals, Is.EqualTo(0));
+        Assert.That(state.Data.totalCrafts, Is.EqualTo(0));
+        Assert.That(state.Data.totalMeditationSeconds, Is.EqualTo(0));
+        Assert.That(state.Data.totalCasts, Is.EqualTo(0));
+        Assert.That(state.Data.breakthroughs, Is.EqualTo(0));
+        Assert.That(state.Data.milestonesClaimed, Is.Empty);
+        Assert.That(state.Data.onceBought, Is.Empty);
+        Assert.That(state.Data.activeTaskIds, Is.EqualTo(new[]
+        {
+            RetentionDailyTasks.Meditate,
+            RetentionDailyTasks.Cast,
+            RetentionDailyTasks.Xp,
+            RetentionDailyTasks.Brew
+        }), "Текущий день v1-сейва остаётся привязан к legacy-четвёрке заданий.");
+        Assert.That(state.Data.activeTasksDayKey, Is.EqualTo("2026-01-10"));
+        Assert.That(state.HasReturnSummary, Is.False);
+        Assert.That(state.Refresh("2026-01-10"), Is.False, "Тот же день после миграции ничего не меняет.");
+        Assert.That(state.Stones, Is.EqualTo(77));
     }
 
     [Test]
@@ -445,6 +646,18 @@ public class RetentionTests
         first.shopDailyBought.Add("qi_return:2");
         first.daoSeedBought[0] = 1;
         first.weeklyProgress[1] = 10;
+        first.streakShield = 1;
+        first.longestStreak = 5;
+        first.totalDaysVisited = 7;
+        first.totalSeals = 2;
+        first.totalCrafts = 3;
+        first.totalMeditationSeconds = 120;
+        first.totalCasts = 9;
+        first.breakthroughs = 1;
+        first.activeTaskIds = new[] { RetentionDailyTasks.Meditate, RetentionDailyTasks.Cast, "gather_3", "hunt_2" };
+        first.activeTasksDayKey = "2026-01-10";
+        first.milestonesClaimed.Add("first_seal");
+        first.onceBought.Add("manual_once");
 
         Assert.That(RetentionStore.Save(first, path), Is.True);
         RetentionSaveData loaded;
@@ -460,6 +673,20 @@ public class RetentionTests
         Assert.That(loaded.shopDailyBought, Does.Contain("qi_return:2"));
         Assert.That(loaded.daoSeedBought[0], Is.EqualTo(1));
         Assert.That(loaded.weeklyProgress[1], Is.EqualTo(10));
+        Assert.That(loaded.version, Is.EqualTo(RetentionSaveData.CurrentVersion), "Сохранение пишется в актуальной версии v2.");
+        Assert.That(RetentionSaveData.CurrentVersion, Is.EqualTo(2));
+        Assert.That(loaded.streakShield, Is.EqualTo(1));
+        Assert.That(loaded.longestStreak, Is.EqualTo(5));
+        Assert.That(loaded.totalDaysVisited, Is.EqualTo(7));
+        Assert.That(loaded.totalSeals, Is.EqualTo(2));
+        Assert.That(loaded.totalCrafts, Is.EqualTo(3));
+        Assert.That(loaded.totalMeditationSeconds, Is.EqualTo(120));
+        Assert.That(loaded.totalCasts, Is.EqualTo(9));
+        Assert.That(loaded.breakthroughs, Is.EqualTo(1));
+        Assert.That(loaded.activeTaskIds, Is.EqualTo(new[] { RetentionDailyTasks.Meditate, RetentionDailyTasks.Cast, "gather_3", "hunt_2" }));
+        Assert.That(loaded.activeTasksDayKey, Is.EqualTo("2026-01-10"));
+        Assert.That(loaded.milestonesClaimed, Does.Contain("first_seal"));
+        Assert.That(loaded.onceBought, Does.Contain("manual_once"));
 
         // Вторая запись формирует .bak; при повреждении основного читается .bak.
         var second = new RetentionSaveData { seed = 123, dayKey = "2026-01-11", stones = 99, streak = 4 };

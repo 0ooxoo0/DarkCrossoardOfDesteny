@@ -6,7 +6,7 @@ using System.Globalization;
 [Serializable]
 public class RetentionSaveData
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     public int version = CurrentVersion;
     public int seed;
@@ -28,6 +28,25 @@ public class RetentionSaveData
     public bool weeklyRareBought;
     public int[] daoSeedBought = new int[3];
     public bool clockRollbackDetected;
+
+    // v2: сводка возврата, «Небесная отсрочка», счётчики «Летописи», активные задания и разовые покупки.
+    public string lastVisitDayKey = string.Empty;
+    public string returnNoticeDayKey = string.Empty;
+    public int returnGapDays;
+    public int returnOldStreak;
+    public bool returnShieldUsed;
+    public int streakShield;
+    public int longestStreak;
+    public int totalDaysVisited;
+    public int totalSeals;
+    public int totalCrafts;
+    public int totalMeditationSeconds;
+    public int totalCasts;
+    public int breakthroughs;
+    public string[] activeTaskIds = new string[0];
+    public string activeTasksDayKey = string.Empty;
+    public List<string> milestonesClaimed = new List<string>();
+    public List<string> onceBought = new List<string>();
 }
 
 /// <summary>
@@ -62,8 +81,21 @@ public sealed class RetentionState
 
     private void Normalize()
     {
-        if (Data.version <= 0) Data.version = RetentionSaveData.CurrentVersion;
+        int loadedVersion = Data.version <= 0 ? RetentionSaveData.CurrentVersion : Data.version;
+        bool migrateV1 = loadedVersion < RetentionSaveData.CurrentVersion;
+        Data.version = RetentionSaveData.CurrentVersion;
         if (Data.seed <= 0) Data.seed = Config.DefaultSeed;
+
+        if (Data.dayKey == null) Data.dayKey = string.Empty;
+        if (Data.lastSeenDayKey == null) Data.lastSeenDayKey = string.Empty;
+        if (Data.lastVisitDayKey == null) Data.lastVisitDayKey = string.Empty;
+        if (Data.returnNoticeDayKey == null) Data.returnNoticeDayKey = string.Empty;
+        if (Data.omenDayKey == null) Data.omenDayKey = string.Empty;
+        if (Data.weekKey == null) Data.weekKey = string.Empty;
+        if (Data.activeTasksDayKey == null) Data.activeTasksDayKey = string.Empty;
+        if (Data.milestonesClaimed == null) Data.milestonesClaimed = new List<string>();
+        if (Data.onceBought == null) Data.onceBought = new List<string>();
+        if (Data.activeTaskIds == null) Data.activeTaskIds = new string[0];
 
         Data.taskProgress = ResizeInt(Data.taskProgress, DailyTaskCount);
         Data.taskClaimed = ResizeBool(Data.taskClaimed, DailyTaskCount);
@@ -71,10 +103,86 @@ public sealed class RetentionState
         Data.weeklyClaimed = ResizeBool(Data.weeklyClaimed, 3);
         Data.daoSeedBought = ResizeInt(Data.daoSeedBought, 3);
         if (Data.shopDailyBought == null) Data.shopDailyBought = new List<string>();
-        if (Data.dayKey == null) Data.dayKey = string.Empty;
-        if (Data.lastSeenDayKey == null) Data.lastSeenDayKey = string.Empty;
-        if (Data.omenDayKey == null) Data.omenDayKey = string.Empty;
-        if (Data.weekKey == null) Data.weekKey = string.Empty;
+
+        if (migrateV1)
+        {
+            // v1→v2: меняем только структуру. Камни, прогресс заданий, серия и омен
+            // сохраняются как есть; награды задним числом не начисляются.
+            Data.milestonesClaimed.Clear();
+            Data.onceBought.Clear();
+            Data.longestStreak = Math.Max(1, Data.streak);
+            Data.totalDaysVisited = string.IsNullOrEmpty(Data.dayKey) ? 0 : 1;
+            Data.streakShield = 0;
+            Data.returnGapDays = 0;
+            Data.returnOldStreak = 0;
+            Data.returnShieldUsed = false;
+            Data.returnNoticeDayKey = string.Empty;
+            Data.lastVisitDayKey = string.Empty;
+            Data.totalSeals = 0;
+            Data.totalCrafts = 0;
+            Data.totalMeditationSeconds = 0;
+            Data.totalCasts = 0;
+            Data.breakthroughs = 0;
+            if (!string.IsNullOrEmpty(Data.dayKey))
+            {
+                Data.activeTaskIds = LegacyTaskIds();
+                Data.activeTasksDayKey = Data.dayKey;
+            }
+            else
+            {
+                Data.activeTaskIds = new string[0];
+                Data.activeTasksDayKey = string.Empty;
+            }
+        }
+        else
+        {
+            Data.streakShield = Math.Max(0, Data.streakShield);
+            Data.longestStreak = Math.Max(0, Data.longestStreak);
+            Data.totalDaysVisited = Math.Max(0, Data.totalDaysVisited);
+            Data.returnGapDays = Math.Max(0, Data.returnGapDays);
+            Data.returnOldStreak = Math.Max(0, Data.returnOldStreak);
+            Data.totalSeals = Math.Max(0, Data.totalSeals);
+            Data.totalCrafts = Math.Max(0, Data.totalCrafts);
+            Data.totalMeditationSeconds = Math.Max(0, Data.totalMeditationSeconds);
+            Data.totalCasts = Math.Max(0, Data.totalCasts);
+            Data.breakthroughs = Math.Max(0, Data.breakthroughs);
+        }
+
+        EnsureActiveTasks();
+    }
+
+    private static string[] LegacyTaskIds()
+    {
+        return new[]
+        {
+            RetentionDailyTasks.Meditate,
+            RetentionDailyTasks.Cast,
+            RetentionDailyTasks.Xp,
+            RetentionDailyTasks.Brew
+        };
+    }
+
+    private void EnsureActiveTasks()
+    {
+        if (Data.activeTaskIds == null) Data.activeTaskIds = new string[0];
+        if (string.IsNullOrEmpty(Data.dayKey)) return;
+
+        bool valid = Data.activeTaskIds.Length == DailyTaskCount && Data.activeTasksDayKey == Data.dayKey;
+        if (valid)
+        {
+            for (int i = 0; i < Data.activeTaskIds.Length; i++)
+            {
+                if (string.IsNullOrEmpty(Data.activeTaskIds[i]))
+                {
+                    valid = false;
+                    break;
+                }
+            }
+        }
+        if (valid) return;
+
+        Data.activeTaskIds = LegacyTaskIds();
+        Data.activeTasksDayKey = Data.dayKey;
     }
 
     private static int[] ResizeInt(int[] source, int length)
@@ -131,11 +239,23 @@ public sealed class RetentionState
 
     // ------------------------------------------------------------- День/серия
 
+    /// <summary>Скрывает «Сводку странствий» до следующего дня (кнопка «Понятно»).</summary>
+    public bool DismissReturnSummary()
+    {
+        if (!HasReturnSummary) return false;
+        Data.returnNoticeDayKey = Data.dayKey;
+        return true;
+    }
+
     public bool IsClockRollbackDetected => Data.clockRollbackDetected;
     public string DayKey => Data.dayKey;
     public int Streak => Data.streak;
+    public int StreakShield => Data.streakShield;
+    public int LongestStreak => Data.longestStreak;
+    public int TotalDaysVisited => Data.totalDaysVisited;
     public bool StreakClaimedToday => Data.streakClaimedToday;
     public int TodayStreakReward => Config.GetStreakReward(Data.streak);
+    public bool HasReturnSummary => Data.returnGapDays >= 1 && Data.returnNoticeDayKey != Data.dayKey;
 
     /// <summary>
     /// Сверяет день с todayKey: сбрасывает задания на новый день, обновляет серию и омен,
@@ -182,25 +302,51 @@ public sealed class RetentionState
         }
 
         // Новый день.
-        string previousDay = !string.IsNullOrEmpty(Data.lastSeenDayKey) &&
-                             string.CompareOrdinal(Data.lastSeenDayKey, Data.dayKey) > 0
-            ? Data.lastSeenDayKey
-            : Data.dayKey;
-
+        string previousDay = Data.dayKey;
         DateTime previousDate;
         DateTime todayDate;
-        bool consecutive = TryParseDayKey(previousDay, out previousDate) &&
-                           TryParseDayKey(today, out todayDate) &&
-                           previousDate.AddDays(1) == todayDate;
+        int gapDays;
+        if (TryParseDayKey(previousDay, out previousDate) && TryParseDayKey(today, out todayDate))
+            gapDays = (todayDate.Date - previousDate.Date).Days;
+        else
+            gapDays = 99;
 
-        Data.streak = consecutive ? Math.Max(1, Data.streak + 1) : 1;
+        int oldStreak = Data.streak;
+        bool shieldUsed = false;
+        if (gapDays == 1)
+        {
+            Data.streak = Math.Max(1, Data.streak + 1);
+        }
+        else if (gapDays == 2 && Data.streakShield > 0)
+        {
+            // «Небесная отсрочка» закрывает ровно один пропущенный день.
+            Data.streakShield--;
+            Data.streak = Math.Max(1, Data.streak + 1);
+            shieldUsed = true;
+        }
+        else
+        {
+            Data.streak = 1;
+        }
+
+        Data.lastVisitDayKey = Data.dayKey;
         Data.dayKey = today;
         Data.lastSeenDayKey = today;
         Data.clockRollbackDetected = false;
+        Data.returnGapDays = gapDays;
+        Data.returnOldStreak = oldStreak;
+        Data.returnShieldUsed = shieldUsed;
+        Data.totalDaysVisited = Math.Max(0, Data.totalDaysVisited) + 1;
+        Data.longestStreak = Math.Max(Data.longestStreak, Data.streak);
+
+        if (!shieldUsed && gapDays == 1 && Data.streak % Config.StreakShieldEveryDays == 0)
+            Data.streakShield = Math.Min(Config.StreakShieldMax, Data.streakShield + 1);
+
         Data.omenDayKey = today;
         Data.omenId = RetentionOmens.ComputeOmenId(today, Data.seed);
         Data.omenRerolledToday = false;
 
+        EnsureActiveTasks();
         ResetDailyProgress();
         Data.daySealClaimed = false;
         Data.shopDailyBought.Clear();
@@ -224,11 +370,27 @@ public sealed class RetentionState
     {
         Data.dayKey = todayKey;
         Data.lastSeenDayKey = todayKey;
+        Data.lastVisitDayKey = string.Empty;
         Data.clockRollbackDetected = false;
         Data.streak = 1;
+        Data.streakShield = 0;
+        Data.longestStreak = 1;
+        Data.totalDaysVisited = 1;
+        Data.returnGapDays = 0;
+        Data.returnOldStreak = 0;
+        Data.returnShieldUsed = false;
+        Data.returnNoticeDayKey = string.Empty;
+        Data.totalSeals = 0;
+        Data.totalCrafts = 0;
+        Data.totalMeditationSeconds = 0;
+        Data.totalCasts = 0;
+        Data.breakthroughs = 0;
         Data.omenDayKey = todayKey;
         Data.omenId = RetentionOmens.ComputeOmenId(todayKey, Data.seed);
         Data.omenRerolledToday = false;
+        Data.activeTaskIds = new string[0];
+        Data.activeTasksDayKey = string.Empty;
+        EnsureActiveTasks();
         ResetDailyProgress();
         Data.daySealClaimed = false;
         Data.shopDailyBought.Clear();

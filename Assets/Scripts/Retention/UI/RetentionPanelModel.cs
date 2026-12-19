@@ -40,6 +40,21 @@ public sealed class RetentionShopRowModel
     public string Hint;
 }
 
+/// <summary>«Сводка странствий» при возврате: разрыв, серия, отсрочка и новое знамение.</summary>
+public sealed class RetentionReturnSummary
+{
+    public int GapDays;
+    public int OldStreak;
+    public int Streak;
+    public int ShieldChargesLeft;
+    public bool ShieldUsed;
+    public bool StreakBroken;
+    public string OmenName;
+    public string Line1;
+    public string Line2;
+    public string FullText;
+}
+
 public sealed class RetentionWeeklyRowModel
 {
     public int Index;
@@ -200,6 +215,55 @@ public static class RetentionPanelModel
         int hours = total / 60;
         int mins = total % 60;
         return "до " + hours.ToString("00") + ":" + mins.ToString("00");
+    }
+
+    /// <summary>Двухстрочная сводка возврата для баннера в шапке панели (null, если сводки нет).</summary>
+    public static RetentionReturnSummary BuildReturnSummary(RetentionState state)
+    {
+        if (state == null || !state.HasReturnSummary) return null;
+
+        int gapDays = Math.Max(1, state.Data.returnGapDays);
+        int oldStreak = Math.Max(1, state.Data.returnOldStreak);
+        int streak = state.Streak;
+        string omenName = state.HasActiveOmen ? state.Omen.Name : "—";
+
+        var summary = new RetentionReturnSummary
+        {
+            GapDays = gapDays,
+            OldStreak = oldStreak,
+            Streak = streak,
+            ShieldChargesLeft = state.StreakShield,
+            ShieldUsed = state.Data.returnShieldUsed,
+            OmenName = omenName
+        };
+
+        if (gapDays == 1)
+        {
+            summary.Line1 = "Прошёл 1 день · Серия: " + streak + " дн. продолжается";
+            summary.Line2 = "Новое Знамение дня: " + omenName;
+            summary.FullText = summary.Line1 + " · " + summary.Line2;
+        }
+        else if (summary.ShieldUsed)
+        {
+            summary.Line1 = "Прошло " + gapDays + " дн. · Пропущен 1 день — сработала Небесная отсрочка (осталось " +
+                            summary.ShieldChargesLeft + ")";
+            summary.Line2 = "Серия: " + streak + " дн. · Новое Знамение: " + omenName;
+            summary.FullText = summary.Line1 + " · " + summary.Line2;
+        }
+        else
+        {
+            summary.StreakBroken = true;
+            summary.Line1 = "Прошло " + gapDays + " дн. · Серия прервана (была " + oldStreak + ")";
+            summary.Line2 = "Новое Знамение: " + omenName;
+            summary.FullText = summary.Line1 + " · " + summary.Line2;
+        }
+        return summary;
+    }
+
+    public static string FormatReturnSummary(RetentionState state)
+    {
+        RetentionReturnSummary summary = BuildReturnSummary(state);
+        return summary != null ? summary.FullText : string.Empty;
     }
 
     public static string FormatHudOmenLine(RetentionState state, DateTime now)

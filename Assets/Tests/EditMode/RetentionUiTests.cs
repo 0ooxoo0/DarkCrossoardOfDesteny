@@ -163,6 +163,39 @@ public class RetentionUiTests
     }
 
     [Test]
+    public void ReturnSummary_FormatsTwoLineBanner()
+    {
+        RetentionConfig config = MakeConfig();
+        try
+        {
+            RetentionState state = RetentionState.CreateNew(config, 4242, "2026-01-10");
+            Assert.That(RetentionPanelModel.BuildReturnSummary(state), Is.Null);
+            Assert.That(RetentionPanelModel.FormatReturnSummary(state), Is.Empty);
+
+            state.Refresh("2026-01-11");
+            RetentionReturnSummary summary = RetentionPanelModel.BuildReturnSummary(state);
+            Assert.That(summary, Is.Not.Null);
+            Assert.That(summary.Line1, Does.Contain("Прошёл 1 день"));
+            Assert.That(summary.Line1, Does.Contain("Серия: 2 дн. продолжается"));
+            Assert.That(summary.Line2, Does.Contain("Новое Знамение дня: " + state.Omen.Name));
+            Assert.That(RetentionPanelModel.FormatReturnSummary(state),
+                Is.EqualTo("Прошёл 1 день · Серия: 2 дн. продолжается · Новое Знамение дня: " + state.Omen.Name));
+
+            state.Refresh("2026-01-14");
+            RetentionReturnSummary broken = RetentionPanelModel.BuildReturnSummary(state);
+            Assert.That(broken, Is.Not.Null);
+            Assert.That(broken.Line1, Does.Contain("Серия прервана (была 2)"));
+            Assert.That(broken.Line2, Does.Contain("Новое Знамение: " + state.Omen.Name));
+            Assert.That(state.DismissReturnSummary(), Is.True);
+            Assert.That(RetentionPanelModel.BuildReturnSummary(state), Is.Null);
+        }
+        finally
+        {
+            DestroyConfig(config);
+        }
+    }
+
+    [Test]
     public void TaskRows_ShowProgressReadyAndClaimedStates()
     {
         RetentionConfig config = MakeConfig();
