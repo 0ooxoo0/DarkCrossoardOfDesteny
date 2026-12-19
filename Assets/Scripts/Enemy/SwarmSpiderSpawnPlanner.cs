@@ -19,6 +19,7 @@ public sealed class SwarmSpiderSpawnSettings
     public int GroupSizeMax = 4;
     public float GroupSpreadMin = 1.5f;
     public float GroupSpreadMax = 3f;
+    public float SafeZoneRadius = 14f;
     public int AnchorAttempts = 48;
     public int MemberAttempts = 16;
 }
@@ -63,14 +64,32 @@ public static class SwarmSpiderSpawnPlanner
         return aliveCount < Mathf.Max(1, maxAlive) && activeGroups < Mathf.Max(1, maxGroups);
     }
 
-    /// <summary>Урезает размер группы под остаток лимита живых пауков. 0 — мест нет.</summary>
+    /// <summary>
+    /// Урезает размер группы под остаток лимита живых пауков. Группы бывают только
+    /// 2–4 особи: если свободных слотов меньше минимума — 0 (ждать освобождения слотов).
+    /// </summary>
     public static int ClampGroupSize(int rolled, int aliveCount, int maxAlive, int groupSizeMin)
     {
         int capacity = Mathf.Max(0, maxAlive - aliveCount);
-        if (capacity <= 0) return 0;
+        int minSize = Mathf.Max(2, groupSizeMin);
+        if (capacity < minSize) return 0;
 
-        int minSize = Mathf.Max(1, Mathf.Min(groupSizeMin, capacity));
         return Mathf.Clamp(rolled, minSize, capacity);
+    }
+
+    /// <summary>Точка внутри запретной зоны спавна (безопасная зона Алтаря/старта).</summary>
+    public static bool IsInsideSafeZone(float x, float z, IReadOnlyList<Vector3> safeZones, float radius)
+    {
+        if (safeZones == null || radius <= 0f) return false;
+        float radiusSqr = radius * radius;
+        for (int i = 0; i < safeZones.Count; i++)
+        {
+            float dx = safeZones[i].x - x;
+            float dz = safeZones[i].z - z;
+            if (dx * dx + dz * dz < radiusSqr) return true;
+        }
+
+        return false;
     }
 
     public static float RollGroupInterval(float minSeconds, float maxSeconds, Random rng)
@@ -88,7 +107,8 @@ public static class SwarmSpiderSpawnPlanner
         float waterLevel,
         Func<float, float, bool> isExcluded,
         Random rng,
-        out Vector3 anchor)
+        out Vector3 anchor,
+        IReadOnlyList<Vector3> safeZones = null)
     {
         anchor = default;
         if (settings == null || sampleHeight == null || rng == null) return false;
@@ -112,6 +132,8 @@ public static class SwarmSpiderSpawnPlanner
                 continue;
             if (!IsValidPoint(x, z, height, slope, waterLevel, settings, isExcluded))
                 continue;
+            if (IsInsideSafeZone(x, z, safeZones, settings.SafeZoneRadius))
+                continue;
 
             anchor = candidate;
             return true;
@@ -132,13 +154,14 @@ public static class SwarmSpiderSpawnPlanner
         Func<float, float, bool> isExcluded,
         Random rng,
         out Vector3 anchor,
-        List<Vector3> positions)
+        List<Vector3> positions,
+        IReadOnlyList<Vector3> safeZones = null)
     {
         anchor = default;
         positions?.Clear();
         if (positions == null) return false;
         if (!TryFindAnchor(playerPosition, viewForward, settings, sampleHeight, sampleSlopeDegrees,
-                waterLevel, isExcluded, rng, out anchor))
+                waterLevel, isExcluded, rng, out anchor, safeZones))
             return false;
 
         int minSize = Mathf.Max(2, settings.GroupSizeMin);
@@ -170,6 +193,8 @@ public static class SwarmSpiderSpawnPlanner
                 if (!IsHiddenFromView(playerPosition, candidate, viewForward, settings.MinViewAngleDegrees))
                     continue;
                 if (!IsValidPoint(x, z, height, slope, waterLevel, settings, isExcluded))
+                    continue;
+                if (IsInsideSafeZone(x, z, safeZones, settings.SafeZoneRadius))
                     continue;
 
                 Vector3 flat = candidate - anchor;

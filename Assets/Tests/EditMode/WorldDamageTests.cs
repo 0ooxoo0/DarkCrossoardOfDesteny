@@ -277,9 +277,82 @@ public class WorldDamageTests
         Assert.That(SwarmSpiderSpawnPlanner.ClampGroupSize(4, 10, 12, 2), Is.EqualTo(2),
             "Размер группы обязан урезаться под остаток лимита.");
         Assert.That(SwarmSpiderSpawnPlanner.ClampGroupSize(4, 12, 12, 2), Is.EqualTo(0));
+        Assert.That(SwarmSpiderSpawnPlanner.ClampGroupSize(4, 11, 12, 2), Is.EqualTo(0),
+            "При одном свободном слоте группа не создаётся: только 2–4 особи.");
 
         float interval = SwarmSpiderSpawnPlanner.RollGroupInterval(8f, 15f, new System.Random(1));
         Assert.That(interval, Is.InRange(8f, 15f));
+    }
+
+    [Test]
+    public void SpiderSpawnPlanner_ExcludesSafeZone_AndDefaultsSoftenIdleStart()
+    {
+        var settings = new SwarmSpiderSpawnSettings
+        {
+            MinDistance = 5f,
+            MaxDistance = 8f,
+            MinViewAngleDegrees = 0f,
+            SafeZoneRadius = 15f
+        };
+        Vector3 player = Vector3.zero;
+        var safeZones = new List<Vector3> { player };
+        var positions = new List<Vector3>();
+
+        bool planned = SwarmSpiderSpawnPlanner.TryPlanGroup(
+            player, Vector3.zero, settings,
+            (x, z) => 50f, (x, z) => 0f, 10f, null, new System.Random(42),
+            out _, positions, safeZones);
+        Assert.That(planned, Is.False, "Точки в радиусе безопасной зоны Алтаря/старта запрещены.");
+        Assert.That(positions.Count, Is.EqualTo(0));
+
+        Assert.That(SwarmSpiderSpawnPlanner.IsInsideSafeZone(3f, 4f, safeZones, 14f), Is.True);
+        Assert.That(SwarmSpiderSpawnPlanner.IsInsideSafeZone(15f, 0f, safeZones, 14f), Is.False);
+
+        planned = SwarmSpiderSpawnPlanner.TryPlanGroup(
+            player, Vector3.zero, settings,
+            (x, z) => 50f, (x, z) => 0f, 10f, null, new System.Random(42),
+            out Vector3 anchor, positions, new List<Vector3> { new Vector3(100f, 0f, 100f) });
+        Assert.That(planned, Is.True, "Вдали от безопасной зоны спавн разрешён.");
+        Assert.That(Flat(anchor - player).magnitude, Is.InRange(5f, 8f));
+
+        var spawnerHost = Track(new GameObject("SpiderDefaultsProbe"));
+        var spawner = spawnerHost.AddComponent<SwarmSpiderSpawner>();
+        float initialDelay = GetField<float>(spawner, "_initialDelay");
+        int maxGroups = GetField<int>(spawner, "_maxGroups");
+        float intervalMin = GetField<float>(spawner, "_groupIntervalMin");
+        float intervalMax = GetField<float>(spawner, "_groupIntervalMax");
+        float safeRadius = GetField<float>(spawner, "_safeZoneRadius");
+        int groupSizeMax = GetField<int>(spawner, "_groupSizeMax");
+        Assert.That(initialDelay, Is.InRange(8f, 12f));
+        Assert.That(maxGroups, Is.InRange(2, 3));
+        Assert.That(intervalMin, Is.InRange(18f, 30f));
+        Assert.That(intervalMax, Is.InRange(intervalMin, 30f));
+        Assert.That(safeRadius, Is.InRange(12f, 15f));
+        Assert.That(GetField<int>(spawner, "_groupSizeMin"), Is.EqualTo(2));
+        Assert.That(groupSizeMax, Is.EqualTo(4));
+        Assert.That(GetField<float>(spawner, "_minSpawnDistance"), Is.EqualTo(16f));
+        Assert.That(GetField<float>(spawner, "_maxSpawnDistance"), Is.EqualTo(35f));
+        Assert.That(GetField<float>(spawner, "_despawnDistance"), Is.EqualTo(45f));
+
+        var spiderHost = Track(new GameObject("SpiderSoftDefaultsProbe"));
+        var spider = spiderHost.AddComponent<SwarmSpider>();
+        float biteDamage = GetField<float>(spider, "_biteDamage");
+        float biteCooldown = GetField<float>(spider, "_biteCooldown");
+        float squashDelay = GetField<float>(spider, "_contactSquashDelay");
+        float decalLifetime = GetField<float>(spider, "_decalLifetime");
+        float squashMinSpeed = GetField<float>(spider, "_squashMinPlayerSpeed");
+        Assert.That(biteDamage, Is.InRange(2f, 3f));
+        Assert.That(biteCooldown, Is.InRange(2.5f, 3f));
+        Assert.That(squashDelay, Is.GreaterThan(0f).And.LessThan(biteCooldown),
+            "Паук кусает не более одного раза до раздавливания.");
+        Assert.That(squashMinSpeed, Is.GreaterThan(0f));
+        Assert.That(decalLifetime, Is.InRange(20f, 30f), "Декали должны исчезать.");
+
+        // Idle-симуляция 120 с у старта: даже при максимальных группах потеря HP ограничена.
+        int worstGroups = 1 + Mathf.FloorToInt((120f - initialDelay) / intervalMin);
+        float worstLoss = worstGroups * groupSizeMax * biteDamage;
+        Assert.That(worstLoss, Is.LessThanOrEqualTo(40f),
+            "Бездействие у старта не должно сливать HP постоянным потоком (worst=" + worstLoss + ").");
     }
 
     [Test]
@@ -337,5 +410,12 @@ public class WorldDamageTests
         MethodInfo method = target.GetType().GetMethod(methodName, Private);
         Assert.That(method, Is.Not.Null, "Не найден приватный метод " + methodName);
         method.Invoke(target, arguments);
+    }
+
+    private static T GetField<T>(object target, string name)
+    {
+        FieldInfo field = target.GetType().GetField(name, Private);
+        Assert.That(field, Is.Not.Null, "Не найдено поле " + name);
+        return (T)field.GetValue(target);
     }
 }

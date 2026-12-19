@@ -384,16 +384,28 @@ public class MeditationController : MonoBehaviour
     {
         if (!IsMeditating) return;
 
-        if (ManualStopAppliesPenalty(IsInSafeZone))
+        if (ManualStopAppliesPenalty(IsInSafeZone || Session.WasSafe))
+        {
             Interrupt(MeditationInterruptionReason.Manual);
-        else
-            ExitMeditation();
+            return;
+        }
+
+        ExitMeditation();
+        LastInterruption = new MeditationInterruptionResult
+        {
+            Applied = false,
+            Severity = 0,
+            Message = SafeZoneManualStopMessage
+        };
+        OnMeditationInterrupted?.Invoke();
     }
 
     internal static bool ManualStopAppliesPenalty(bool isInSafeZone)
     {
         return !isInSafeZone;
     }
+
+    internal const string SafeZoneManualStopMessage = "Медитация завершена — безопасная зона Алтаря, без штрафа";
 
     /// <summary>Прервать медитацию по урону (совместимость со старым API).</summary>
     public void Interrupt()
@@ -408,14 +420,36 @@ public class MeditationController : MonoBehaviour
     public void Interrupt(MeditationInterruptionReason reason)
     {
         if (!IsMeditating) return;
+        if (reason == MeditationInterruptionReason.Death)
+        {
+            StopMeditationForDeath();
+            return;
+        }
 
-        bool wasSafe = Session.WasSafe;
+        bool wasSafe = Session.WasSafe || IsInSafeZone;
+
+        // В безопасной зоне Алтаря урон/угроза/ручная остановка — мягкий выход
+        // с понятным тостом, без потери опыта, дебафа и блока медитации.
+        if (wasSafe)
+        {
+            ExitMeditation();
+            LastInterruption = new MeditationInterruptionResult
+            {
+                Applied = false,
+                Severity = 0,
+                Message = MeditationConsequenceService.SafeZoneMessage
+            };
+            Session.Reset();
+            OnMeditationInterrupted?.Invoke();
+            return;
+        }
+
         ExitMeditation();
 
         LastInterruption = new MeditationInterruptionResult();
         if (consequences != null)
         {
-            consequences.Apply(reason, Session, wasSafe);
+            consequences.Apply(reason, Session, false);
             LastInterruption = consequences.LastResult ?? new MeditationInterruptionResult();
         }
 
@@ -440,7 +474,7 @@ public class MeditationController : MonoBehaviour
 
     public void ToggleMeditation()
     {
-        if (IsMeditating) Interrupt(MeditationInterruptionReason.Manual);
+        if (IsMeditating) RequestManualStop();
         else EnterMeditation();
     }
 

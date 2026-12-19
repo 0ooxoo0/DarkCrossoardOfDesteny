@@ -16738,15 +16738,16 @@ MonoBehaviour:
   _squashDecalPrefab: {fileID: 4200417377590052450, guid: f58342b173556ee42a649d2b6280a0bc, type: 3}
   _target: {fileID: 43421022}
   _maxAlive: 12
-  _initialDelay: 2
-  _maxGroups: 4
-  _groupIntervalMin: 8
-  _groupIntervalMax: 15
+  _initialDelay: 10
+  _maxGroups: 2
+  _groupIntervalMin: 28
+  _groupIntervalMax: 30
   _minSpawnDistance: 16
   _maxSpawnDistance: 35
   _minViewAngleDegrees: 80
   _maxSlopeDegrees: 30
   _waterMargin: 0.5
+  _safeZoneRadius: 14
   _groupSizeMin: 2
   _groupSizeMax: 4
   _groupSpreadMin: 1.5

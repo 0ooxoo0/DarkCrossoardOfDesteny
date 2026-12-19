@@ -23,10 +23,10 @@ public class SwarmSpiderSpawner : MonoBehaviour
     [Header("Spawning / limits")]
     [SerializeField, Min(1)] private int _maxAlive = 12;
     [Tooltip("Задержка перед первой группой после старта сцены.")]
-    [SerializeField, Min(0f)] private float _initialDelay = 2f;
-    [SerializeField, Min(1)] private int _maxGroups = 4;
-    [SerializeField, Min(1f)] private float _groupIntervalMin = 8f;
-    [SerializeField, Min(1f)] private float _groupIntervalMax = 15f;
+    [SerializeField, Min(0f)] private float _initialDelay = 10f;
+    [SerializeField, Min(1)] private int _maxGroups = 2;
+    [SerializeField, Min(1f)] private float _groupIntervalMin = 28f;
+    [SerializeField, Min(1f)] private float _groupIntervalMax = 30f;
 
     [Header("Hidden spawn zones")]
     [Tooltip("Минимальное расстояние от игрока до скрытой зоны.")]
@@ -37,6 +37,8 @@ public class SwarmSpiderSpawner : MonoBehaviour
     [SerializeField, Range(10f, 179f)] private float _minViewAngleDegrees = 80f;
     [SerializeField, Min(0f)] private float _maxSlopeDegrees = 30f;
     [SerializeField, Min(0f)] private float _waterMargin = 0.5f;
+    [Tooltip("Радиус безопасной зоны у Алтаря/старта, где пауки не спавнятся.")]
+    [SerializeField, Min(0f)] private float _safeZoneRadius = 14f;
 
     [Header("Group")]
     [SerializeField, Min(2)] private int _groupSizeMin = 2;
@@ -58,6 +60,7 @@ public class SwarmSpiderSpawner : MonoBehaviour
     private readonly List<SwarmSpider> _alive = new List<SwarmSpider>();
     private readonly List<SpiderGroup> _groups = new List<SpiderGroup>();
     private readonly List<Vector3> _plannedPositions = new List<Vector3>(4);
+    private readonly List<Vector3> _safeZones = new List<Vector3>(4);
     private readonly SwarmSpiderSpawnSettings _settings = new SwarmSpiderSpawnSettings();
     private System.Random _rng;
     private float _nextSpawnTime;
@@ -74,8 +77,22 @@ public class SwarmSpiderSpawner : MonoBehaviour
 
     private void Start()
     {
-        _nextSpawnTime = Time.time + _initialDelay;
         ResolveTarget();
+        CaptureSafeZones();
+        _nextSpawnTime = Time.time + _initialDelay;
+    }
+
+    /// <summary>Запоминает стартовую площадку и Алтари: там пауки не спавнятся.</summary>
+    private void CaptureSafeZones()
+    {
+        _safeZones.Clear();
+        if (_target != null) _safeZones.Add(_target.position);
+
+        Altar[] altars = FindObjectsByType<Altar>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        for (int i = 0; i < altars.Length; i++)
+        {
+            if (altars[i] != null) _safeZones.Add(altars[i].transform.position);
+        }
     }
 
     /// <summary>
@@ -195,7 +212,8 @@ public class SwarmSpiderSpawner : MonoBehaviour
             (x, z) => bootstrap.IsExcludedLocation(x, z),
             _rng,
             out _,
-            _plannedPositions);
+            _plannedPositions,
+            _safeZones);
 
         if (!planned || _plannedPositions.Count == 0) return false;
 
@@ -245,6 +263,7 @@ public class SwarmSpiderSpawner : MonoBehaviour
         _settings.GroupSizeMax = _groupSizeMax;
         _settings.GroupSpreadMin = _groupSpreadMin;
         _settings.GroupSpreadMax = _groupSpreadMax;
+        _settings.SafeZoneRadius = _safeZoneRadius;
     }
 
     private Vector3 ResolveViewForward()

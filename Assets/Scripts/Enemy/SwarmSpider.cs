@@ -23,11 +23,11 @@ public class SwarmSpider : MonoBehaviour, IDamageable
     [Tooltip("Сколько урона выдерживает паук. 1–2 HP: любой удар оружием или магией убивает.")]
     [SerializeField, Min(1f)] private float _maxHealth = 1f;
     [Tooltip("Небольшой урон укуса при контакте с игроком.")]
-    [SerializeField, Min(0f)] private float _biteDamage = 6f;
+    [SerializeField, Min(0f)] private float _biteDamage = 2f;
     [Tooltip("Минимальный интервал между укусами одного паука.")]
-    [SerializeField, Min(0.05f)] private float _biteCooldown = 1.2f;
+    [SerializeField, Min(0.05f)] private float _biteCooldown = 2.8f;
     [Tooltip("Сколько секунд паук может оставаться вплотную к стоящему игроку, прежде чем его раздавят.")]
-    [SerializeField, Min(0f)] private float _contactSquashDelay = 0.35f;
+    [SerializeField, Min(0f)] private float _contactSquashDelay = 1.2f;
     [Tooltip("Мировой радиус триггер-коллайдера, по которому попадают оружие и магия.")]
     [SerializeField, Min(0.05f)] private float _hitRadius = 0.4f;
     [Tooltip("Мировая высота триггер-коллайдера, по которому попадают оружие и магия.")]
@@ -39,18 +39,19 @@ public class SwarmSpider : MonoBehaviour, IDamageable
     [Tooltip("Player feet must be within this vertical distance, otherwise the player is considered airborne.")]
     [SerializeField, Min(0.05f)] private float _squashMaxHeight = 0.8f;
     [Tooltip("Player must move at least this fast for an instant step-squash. Standing still still squashes after contact delay.")]
-    [SerializeField, Min(0f)] private float _squashMinPlayerSpeed = 0.05f;
+    [SerializeField, Min(0f)] private float _squashMinPlayerSpeed = 0.2f;
     [Tooltip("Flat 2D decal spawned in place of the spider.")]
     [SerializeField] private GameObject _squashDecalPrefab;
     [SerializeField, Min(0.05f)] private float _decalSize = 0.9f;
     [Tooltip("Tint applied to the squash decal sprite.")]
     [SerializeField] private Color _decalTint = new Color(0.32f, 1f, 0.38f, 1f);
     [Tooltip("Seconds before the decal is removed. 0 keeps it on the ground forever.")]
-    [SerializeField, Min(0f)] private float _decalLifetime;
+    [SerializeField, Min(0f)] private float _decalLifetime = 25f;
     [SerializeField, Min(0f)] private float _groundOffset = 0.02f;
 
     private Transform _target;
     private PlayerHealth _playerHealth;
+    private MeditationController _playerMeditation;
     private Animator _animator;
     private HeightField _heightField;
     private float _wanderPhase;
@@ -79,7 +80,7 @@ public class SwarmSpider : MonoBehaviour, IDamageable
     public void Initialize(Transform target, GameObject squashDecalPrefab, float decalSize, float despawnDistance)
     {
         _target = target;
-        _playerHealth = target != null ? target.GetComponentInParent<PlayerHealth>() : null;
+        ResolveTargetComponents();
 
         if (squashDecalPrefab != null) _squashDecalPrefab = squashDecalPrefab;
         if (decalSize > 0f) _decalSize = decalSize;
@@ -131,7 +132,7 @@ public class SwarmSpider : MonoBehaviour, IDamageable
             _target = ResolvePlayer();
             if (_target == null) return;
             _hasPlayerSample = false;
-            _playerHealth = _target.GetComponentInParent<PlayerHealth>();
+            ResolveTargetComponents();
         }
 
         // Track how fast the player is actually moving: a moving player squashes spiders
@@ -155,6 +156,15 @@ public class SwarmSpider : MonoBehaviour, IDamageable
         if (_despawnDistance > 0f && distance > _despawnDistance)
         {
             DestroySafe(gameObject);
+            return;
+        }
+
+        // У медитирующего в безопасной зоне Алтаря пауки не кусают и не подходят вплотную.
+        if (_playerMeditation != null && _playerMeditation.IsMeditating && _playerMeditation.IsInSafeZone &&
+            distance <= SafeMeditationRespectDistance)
+        {
+            _contactTimer = 0f;
+            SnapToGround();
             return;
         }
 
@@ -383,6 +393,14 @@ public class SwarmSpider : MonoBehaviour, IDamageable
 
         height = 0f;
         return false;
+    }
+
+    private const float SafeMeditationRespectDistance = 3f;
+
+    private void ResolveTargetComponents()
+    {
+        _playerHealth = _target != null ? _target.GetComponentInParent<PlayerHealth>() : null;
+        _playerMeditation = _target != null ? _target.GetComponentInParent<MeditationController>() : null;
     }
 
     private static Transform ResolvePlayer()

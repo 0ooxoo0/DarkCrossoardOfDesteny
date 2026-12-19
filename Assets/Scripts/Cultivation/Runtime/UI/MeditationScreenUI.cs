@@ -387,8 +387,8 @@ public class MeditationScreenUI : MonoBehaviour
         if (zoneLabel != null)
         {
             zoneLabel.text = safe
-                ? "Безопасное место · множитель ×" + multiplier.ToString("0.0") + " · без штрафа за остановку"
-                : "Опасная зона · ручная остановка оставит последствия";
+                ? "Безопасное место · множитель ×" + multiplier.ToString("0.0") + " · без штрафа за остановку и урон"
+                : "Опасная зона · урон или остановка оставят последствия";
             zoneLabel.color = safe ? CultivationUIFactory.Success : CultivationUIFactory.Danger;
         }
 

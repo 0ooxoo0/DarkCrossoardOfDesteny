@@ -19,6 +19,8 @@ public sealed class MeditationInterruptionResult
 [DisallowMultipleComponent]
 public class MeditationConsequenceService : MonoBehaviour
 {
+    public const string SafeZoneMessage = "Медитация прервана — безопасная зона Алтаря, без штрафа";
+
     [Header("Ссылки")]
     [SerializeField] private CultivationDebuffController debuffs;
     [SerializeField] private CultivationSystem cultivation;
@@ -38,8 +40,9 @@ public class MeditationConsequenceService : MonoBehaviour
     }
 
     /// <summary>
-    /// Применяет последствия прерывания. Смерть и ручной выход в безопасной зоне
-    /// ничего не стоят; остальные случаи эскалируют стадию.
+    /// Применяет последствия прерывания. Смерть и любое прерывание в безопасной
+    /// зоне Алтаря (урон, угроза, ручная остановка) ничего не стоят; остальные
+    /// случаи эскалируют стадию.
     /// </summary>
     public void Apply(MeditationInterruptionReason reason, MeditationSession session, bool wasSafe)
     {
@@ -49,7 +52,19 @@ public class MeditationConsequenceService : MonoBehaviour
         if (config == null) return;
 
         int severity = ResolveSeverity(reason, wasSafe);
-        if (severity <= 0) return;
+        if (severity <= 0)
+        {
+            if (wasSafe)
+            {
+                LastResult = new MeditationInterruptionResult
+                {
+                    Applied = false,
+                    Severity = 0,
+                    Message = SafeZoneMessage
+                };
+            }
+            return;
+        }
 
         CultivationFailureStage stage = config.GetStage(severity);
         if (stage == null) return;
@@ -75,11 +90,12 @@ public class MeditationConsequenceService : MonoBehaviour
     {
         int max = config.Stages != null && config.Stages.Count > 0 ? config.Stages.Count : 1;
 
+        // Безопасная зона Алтаря: урон, угроза и ручная остановка не дают потери
+        // опыта/дебафа/блока. Вне зоны сохраняется прежняя эскалация стадий.
+        if (wasSafe) return 0;
+
         if (reason == MeditationInterruptionReason.Manual)
-        {
-            if (wasSafe && config.ManualPenaltyOnlyUnsafe) return 0;
             return Mathf.Clamp(config.ManualPenaltyStageIndex + 1, 1, max);
-        }
 
         int current = debuffs != null ? debuffs.Severity : 0;
         return Mathf.Clamp(current + 1, 1, max);

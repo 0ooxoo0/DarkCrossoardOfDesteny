@@ -806,7 +806,7 @@ public static class CodexDatabaseBuilder
         var altarBody = new StringBuilder();
         altarBody.AppendLine("Алтарь Дао стоит рядом со стартом (на расстоянии пары шагов от печи).");
         altarBody.AppendLine("E — открыть панель культивации; у Алтаря можно сменить активный путь Дао.");
-        altarBody.AppendLine("Безопасная зона: медитация рядом с Алтарём даёт ×2 к скорости и позволяет остановиться вручную без штрафа.");
+        altarBody.AppendLine("Безопасная зона: медитация рядом с Алтарём даёт ×2 к скорости; любое прерывание (урон, угроза, ручная остановка) проходит без штрафа, дебафа и блока.");
         altarBody.AppendLine("Вне безопасной зоны ручная остановка и полученный урон прерывают медитацию и вызывают «Срыв Ци».");
         altarBody.AppendLine("Алтарь также служит безопасной точкой возрождения у старта.");
         var altarEntry = CodexEntry.Create(CodexIds.StationAltar, "Алтарь Дао", CodexCategory.Stations,

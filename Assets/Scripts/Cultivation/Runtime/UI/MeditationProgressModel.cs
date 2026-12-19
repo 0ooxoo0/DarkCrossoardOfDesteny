@@ -153,8 +153,8 @@ public static class MeditationProgressModel
 
         snapshot.ZoneLine = input.IsSafeZone
             ? "У Алтаря: ×" + multiplier.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) +
-              ", без штрафа за остановку"
-            : "Вне зоны Алтаря: ручная остановка — «Срыв Ци»";
+              ", безопасная зона — без штрафа за остановку и урон"
+            : "Вне зоны Алтаря: прерывание (урон/остановка) — «Срыв Ци»";
 
         return snapshot;
     }
@@ -222,7 +222,7 @@ public static class MeditationProgressModel
 
         if (stage.MeditationBlockSeconds > 0f)
             builder.Append("; медитация недоступна ").Append(Mathf.RoundToInt(stage.MeditationBlockSeconds)).Append(" с");
-        builder.Append(". Совет: медитируйте у Алтаря — там ×2 и остановка без штрафа.");
+        builder.Append(". Совет: медитируйте у Алтаря — там ×2 и безопасная зона без штрафа за остановку и урон.");
         return builder.ToString();
     }
 }

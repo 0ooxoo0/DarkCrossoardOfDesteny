@@ -397,6 +397,105 @@ public class DaoProgressionTests
     }
 
     [Test]
+    public void MeditationConsequences_SafeZone_ProtectsDamageThreatManual_UnsafeStillPenalizes()
+    {
+        CultivationConfig config = CultivationConfig.Load();
+        MeditationRiskConfig risk = config.MeditationRisk;
+        Assert.That(risk, Is.Not.Null);
+
+        var host = Track(new GameObject("MeditationSafeZoneProbe"));
+        CultivationSystem cultivation = host.AddComponent<CultivationSystem>();
+        var realm = Track(ScriptableObject.CreateInstance<CultivationRealm>());
+        realm.Setup("Смертное тело", string.Empty, string.Empty, 0, 3, 0f, 0f, 0f, 0, 0.35f,
+            new List<string>());
+        cultivation.Initialize(new List<CultivationRealm> { realm }, 0, 1, 100, 1.45f, 0.35f);
+
+        QiComponent qi = host.AddComponent<QiComponent>();
+        qi.Configure(100f, 1f, true);
+        DaoSystem dao = host.AddComponent<DaoSystem>();
+        var path = Track(ScriptableObject.CreateInstance<DaoPath>());
+        path.Setup(DaoType.Sword, "Путь Меча", string.Empty, string.Empty, Color.white, 4, null,
+            new List<TechniqueData>());
+        dao.Initialize(new List<DaoPath> { path }, cultivation, true,
+            new List<DaoType> { DaoType.Sword }, 10, 1);
+
+        CultivationDebuffController debuffs = host.AddComponent<CultivationDebuffController>();
+        debuffs.Initialize(risk, cultivation, qi);
+        MeditationConsequenceService consequences = host.AddComponent<MeditationConsequenceService>();
+        consequences.Initialize(risk, debuffs, cultivation);
+
+        MeditationController meditation = host.AddComponent<MeditationController>();
+        meditation.Initialize(cultivation, dao, qi, 1f, 15, 2, 6f, 3f);
+        meditation.InitializeRisk(risk, debuffs, consequences, null);
+
+        cultivation.SetExperienceQi(50);
+        var session = new MeditationSession();
+        session.Start(true);
+        session.AddExperience(20);
+
+        // Прямой вызов сервиса: в безопасной зоне урон/угроза/ручная остановка не наказываются.
+        for (int i = 0; i < 3; i++)
+        {
+            MeditationInterruptionReason caseReason = i == 0 ? MeditationInterruptionReason.Damage
+                : i == 1 ? MeditationInterruptionReason.Threat : MeditationInterruptionReason.Manual;
+            consequences.Apply(caseReason, session, true);
+            Assert.That(consequences.LastResult.Applied, Is.False, "Safe zone: " + caseReason);
+            Assert.That(consequences.LastResult.Severity, Is.EqualTo(0));
+            Assert.That(consequences.LastResult.LostExperience, Is.EqualTo(0));
+            Assert.That(consequences.LastResult.Message, Does.Contain("безопасная зона Алтаря"));
+        }
+        Assert.That(cultivation.ExperienceQi, Is.EqualTo(50), "Опыт не теряется в безопасной зоне.");
+        Assert.That(debuffs.Active.Count, Is.EqualTo(0), "Дебаф не накладывается.");
+        Assert.That(debuffs.IsMeditationBlocked, Is.False, "Блок медитации не включается.");
+
+        // Контроллер у Алтаря: укус/урон — мягкий выход с тостом, без штрафа.
+        var zoneHost = Track(new GameObject("MeditationSafeZoneTrigger"));
+        zoneHost.AddComponent<BoxCollider>();
+        MeditationZone zone = zoneHost.AddComponent<MeditationZone>();
+        meditation.RegisterZone(zone);
+        Assert.That(meditation.IsInSafeZone, Is.True);
+
+        Assert.That(meditation.EnterMeditation(out string reason), Is.True, reason);
+        meditation.ApplyTickForTests();
+        int beforeSafeInterrupt = cultivation.ExperienceQi;
+        Assert.That(beforeSafeInterrupt, Is.GreaterThan(50));
+
+        string toastMessage = null;
+        meditation.OnMeditationInterrupted += () => toastMessage = meditation.LastInterruptionMessage;
+        meditation.Interrupt(MeditationInterruptionReason.Damage);
+        Assert.That(meditation.IsMeditating, Is.False);
+        Assert.That(meditation.LastInterruption.Applied, Is.False);
+        Assert.That(meditation.LastInterruption.Severity, Is.EqualTo(0));
+        Assert.That(meditation.LastInterruptionMessage, Does.Contain("безопасная зона Алтаря"));
+        Assert.That(toastMessage, Does.Contain("без штрафа"));
+        Assert.That(cultivation.ExperienceQi, Is.EqualTo(beforeSafeInterrupt));
+        Assert.That(debuffs.Active.Count, Is.EqualTo(0));
+
+        Assert.That(meditation.EnterMeditation(out reason), Is.True, reason);
+        meditation.RequestManualStop();
+        Assert.That(meditation.IsMeditating, Is.False);
+        Assert.That(meditation.LastInterruption.Applied, Is.False);
+        Assert.That(meditation.LastInterruptionMessage, Does.Contain("безопасная зона Алтаря"));
+        Assert.That(debuffs.Active.Count, Is.EqualTo(0));
+
+        // Вне зоны прежние последствия сохраняются: стадия «Срыв Ци», дебаф, потеря опыта.
+        meditation.UnregisterZone(zone);
+        Assert.That(meditation.IsInSafeZone, Is.False);
+        Assert.That(meditation.EnterMeditation(out reason), Is.True, reason);
+        meditation.ApplyTickForTests();
+        int beforeUnsafe = cultivation.ExperienceQi;
+        Assert.That(beforeUnsafe, Is.GreaterThan(0));
+        meditation.Interrupt(MeditationInterruptionReason.Damage);
+        Assert.That(meditation.IsMeditating, Is.False);
+        Assert.That(meditation.LastInterruption.Applied, Is.True);
+        Assert.That(meditation.LastInterruption.Severity, Is.EqualTo(1));
+        Assert.That(meditation.LastInterruptionMessage, Does.Contain("Срыв Ци"));
+        Assert.That(debuffs.Active.Count, Is.GreaterThan(0));
+        Assert.That(debuffs.IsMeditationBlocked, Is.True);
+        Assert.That(cultivation.ExperienceQi, Is.LessThan(beforeUnsafe));
+    }
+
+    [Test]
     public void UserFacingDaoTexts_DoNotContainDeveloperPrompt()
     {
         string uiSource = File.ReadAllText(Path.Combine(Application.dataPath,
