@@ -56,6 +56,20 @@ public sealed class RetentionReturnSummary
     public string FullText;
 }
 
+public sealed class RetentionMilestoneRowModel
+{
+    public string Id;
+    public string Title;
+    public int Progress;
+    public int Target;
+    public int Reward;
+    public string ProgressText;
+    public string ButtonLabel;
+    public bool CanClaim;
+    public bool Claimed;
+    public bool Complete;
+}
+
 public sealed class RetentionWeeklyRowModel
 {
     public int Index;
@@ -121,6 +135,7 @@ public static class RetentionPanelModel
     public const string TabToday = "Сегодня";
     public const string TabShop = "Лавка";
     public const string TabPath = "Путь";
+    public const string TabChronicle = "Летопись";
     public const string SeedUsageHint = "Открывает новый путь Дао навсегда; после покупки используйте в инвентаре";
     public const string SeedPurchaseMessage =
         "Покупка совершена · Семя в инвентаре — используйте его, чтобы открыть путь Дао";
@@ -186,6 +201,36 @@ public static class RetentionPanelModel
         if (state == null) return "Все испытания выполнены — Печать дня доступна в «Знамениях»";
         return "Все испытания выполнены — Печать дня (+" + state.DaySealRewardNow +
                ") доступна в «Знамениях»";
+    }
+
+    public static RetentionMilestoneRowModel[] BuildMilestoneRows(RetentionState state)
+    {
+        IReadOnlyList<RetentionMilestoneDefinition> definitions = RetentionMilestones.Definitions;
+        var rows = new RetentionMilestoneRowModel[definitions.Count];
+        for (int i = 0; i < definitions.Count; i++)
+        {
+            RetentionMilestoneDefinition definition = definitions[i];
+            int rawProgress = state != null ? RetentionMilestones.GetProgress(state, definition.Id) : 0;
+            int progress = Mathf.Clamp(rawProgress, 0, definition.Target);
+            bool complete = rawProgress >= definition.Target;
+            bool claimed = RetentionMilestones.IsClaimed(state, definition.Id);
+            bool canClaim = complete && !claimed;
+            rows[i] = new RetentionMilestoneRowModel
+            {
+                Id = definition.Id,
+                Title = definition.Title,
+                Progress = progress,
+                Target = definition.Target,
+                Reward = definition.Reward,
+                ProgressText = "Прогресс: " + progress + " / " + definition.Target +
+                               " · Награда: +" + definition.Reward + " камней",
+                CanClaim = canClaim,
+                Claimed = claimed,
+                Complete = complete,
+                ButtonLabel = claimed ? "Получено" : canClaim ? "Забрать" : "В пути"
+            };
+        }
+        return rows;
     }
 
     public static RetentionWeeklyRowModel[] BuildWeeklyRows(RetentionState state)

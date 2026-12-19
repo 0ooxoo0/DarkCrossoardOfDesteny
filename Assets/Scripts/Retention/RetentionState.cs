@@ -613,17 +613,19 @@ public sealed class RetentionState
         if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
         int whole = (int)Math.Floor(seconds + 0.0001f);
         if (whole <= 0) return false;
-        bool changed = AddTaskProgress(RetentionDailyTasks.Meditate, whole);
-        if (AddWeeklyProgress(0, whole)) changed = true;
-        return changed;
+        Data.totalMeditationSeconds = Math.Max(0, Data.totalMeditationSeconds) + whole;
+        AddTaskProgress(RetentionDailyTasks.Meditate, whole);
+        AddWeeklyProgress(0, whole);
+        return true;
     }
 
     public bool RegisterAbilityCast(string todayKey = null)
     {
         if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
-        bool changed = AddTaskProgress(RetentionDailyTasks.Cast, 1);
-        if (AddWeeklyProgress(1, 1)) changed = true;
-        return changed;
+        Data.totalCasts = Math.Max(0, Data.totalCasts) + 1;
+        AddTaskProgress(RetentionDailyTasks.Cast, 1);
+        AddWeeklyProgress(1, 1);
+        return true;
     }
 
     /// <summary>Прибавка опыта Ци: отрицательные дельты (сброс ступени/прорыв) игнорируются.</summary>
@@ -637,9 +639,17 @@ public sealed class RetentionState
     public bool RegisterCraft(string todayKey = null)
     {
         if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
-        bool changed = AddTaskProgress(RetentionDailyTasks.Brew, 1);
-        if (AddWeeklyProgress(2, 1)) changed = true;
-        return changed;
+        Data.totalCrafts = Math.Max(0, Data.totalCrafts) + 1;
+        AddTaskProgress(RetentionDailyTasks.Brew, 1);
+        AddWeeklyProgress(2, 1);
+        return true;
+    }
+
+    /// <summary>Успешный прорыв (хук CultivationSystem.OnBreakthroughSucceeded) для «Летописи».</summary>
+    public bool RegisterBreakthrough()
+    {
+        Data.breakthroughs = Math.Max(0, Data.breakthroughs) + 1;
+        return true;
     }
 
     /// <summary>Сбор трав («Дар земли»): учитывает добавленные в инвентарь травы.</summary>
@@ -683,6 +693,7 @@ public sealed class RetentionState
     {
         if (!CanClaimSeal) return false;
         Data.daySealClaimed = true;
+        Data.totalSeals = Math.Max(0, Data.totalSeals) + 1;
         Data.stones += DaySealRewardNow;
         return true;
     }

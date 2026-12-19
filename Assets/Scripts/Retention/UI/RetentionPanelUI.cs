@@ -6,7 +6,8 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Модальная панель «Знамения Небес»: вкладки «Сегодня» (омен, 4 испытания,
-/// печать дня, серия, перековка) и «Лавка» (товары за духовные камни).
+/// печать дня, серия, перековка), «Лавка» (товары за духовные камни), «Путь»
+/// (недельные цели) и «Летопись» (долгосрочные цели странника).
 /// Управляет паузой через PauseCoordinator и стеком Esc через GameMenuController.
 /// </summary>
 [DisallowMultipleComponent]
@@ -14,9 +15,10 @@ public class RetentionPanelUI : MonoBehaviour
 {
     private const string PauseOwner = "RetentionPanelUI";
     private const float WindowWidth = 1000f;
-    private const float WindowHeight = 650f;
+    private const float WindowHeight = 700f;
     private const float ContentWidth = 932f;
     private const float ContentHeight = 480f;
+    private const float ContentTopOffset = -160f;
     private const float TimerRefreshIntervalSeconds = 1f;
 
     private sealed class TaskRowWidgets
@@ -58,6 +60,8 @@ public class RetentionPanelUI : MonoBehaviour
     private Image todayTabImage;
     private Image shopTabImage;
     private Image pathTabImage;
+    private RectTransform chronicleTab;
+    private Image chronicleTabImage;
     private RectTransform returnSummaryRoot;
     private TextMeshProUGUI returnSummaryLine1;
     private TextMeshProUGUI returnSummaryLine2;
@@ -89,6 +93,16 @@ public class RetentionPanelUI : MonoBehaviour
 
     private TextMeshProUGUI weeklyLegendLabel;
     private readonly List<WeeklyRowWidgets> weeklyRows = new List<WeeklyRowWidgets>();
+
+    private sealed class MilestoneRowWidgets
+    {
+        public TextMeshProUGUI Title;
+        public TextMeshProUGUI Progress;
+        public Button ClaimButton;
+        public TextMeshProUGUI ClaimLabel;
+    }
+
+    private readonly List<MilestoneRowWidgets> milestoneRows = new List<MilestoneRowWidgets>();
 
     private int currentTab;
     private bool built;
@@ -195,6 +209,13 @@ public class RetentionPanelUI : MonoBehaviour
             new Vector2(388f, -66f), new Vector2(170f, 38f));
         pathTabImage = pathButton.targetGraphic as Image;
 
+        Button chronicleButton = CultivationUIFactory.CreateButton("Tab Chronicle", window,
+            RetentionPanelModel.TabChronicle, new Vector2(170f, 38f), () => SelectTab(3),
+            CultivationUIFactory.GoldDim, 17f);
+        CultivationUIFactory.Place((RectTransform)chronicleButton.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(568f, -66f), new Vector2(170f, 38f));
+        chronicleTabImage = chronicleButton.targetGraphic as Image;
+
         BuildReturnSummaryBanner(window);
 
         headerStonesLabel = CultivationUIFactory.CreateText("HeaderStones", window, string.Empty, 18f,
@@ -205,21 +226,27 @@ public class RetentionPanelUI : MonoBehaviour
 
         var todayRect = CultivationUIFactory.CreateRect("Today Tab", window);
         CultivationUIFactory.Place(todayRect, new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(28f, -118f), new Vector2(ContentWidth, ContentHeight));
+            new Vector2(28f, ContentTopOffset), new Vector2(ContentWidth, ContentHeight));
         todayTab = todayRect;
         BuildTodayTab(todayRect);
 
         var shopRect = CultivationUIFactory.CreateRect("Shop Tab", window);
         CultivationUIFactory.Place(shopRect, new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(28f, -118f), new Vector2(ContentWidth, ContentHeight));
+            new Vector2(28f, ContentTopOffset), new Vector2(ContentWidth, ContentHeight));
         shopTab = shopRect;
         BuildShopTab(shopRect);
 
         var pathRect = CultivationUIFactory.CreateRect("Path Tab", window);
         CultivationUIFactory.Place(pathRect, new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(28f, -118f), new Vector2(ContentWidth, ContentHeight));
+            new Vector2(28f, ContentTopOffset), new Vector2(ContentWidth, ContentHeight));
         pathTab = pathRect;
         BuildPathTab(pathRect);
+
+        var chronicleRect = CultivationUIFactory.CreateRect("Chronicle Tab", window);
+        CultivationUIFactory.Place(chronicleRect, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(28f, ContentTopOffset), new Vector2(ContentWidth, ContentHeight));
+        chronicleTab = chronicleRect;
+        BuildChronicleTab(chronicleRect);
 
         if (service != null) service.OnChanged += HandleServiceChanged;
         gameObject.SetActive(false);
@@ -229,30 +256,31 @@ public class RetentionPanelUI : MonoBehaviour
     private void BuildReturnSummaryBanner(RectTransform window)
     {
         var root = CultivationUIFactory.CreateRect("Return Summary", window);
+        // Строка сводки под вкладками во всю ширину: не пересекается с 4-й вкладкой «Летопись».
         CultivationUIFactory.Place(root, new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(572f, -64f), new Vector2(376f, 42f));
+            new Vector2(28f, -110f), new Vector2(ContentWidth, 42f));
         returnSummaryRoot = root;
 
         Image background = CultivationUIFactory.CreateImage("Background", root, new Color(0.1f, 0.09f, 0.06f, 0.92f));
         CultivationUIFactory.Stretch(background.rectTransform);
         background.raycastTarget = false;
 
-        returnSummaryLine1 = CultivationUIFactory.CreateText("Line 1", root, string.Empty, 10f,
+        returnSummaryLine1 = CultivationUIFactory.CreateText("Line 1", root, string.Empty, 11f,
             CultivationUIFactory.Gold, TextAlignmentOptions.MidlineLeft);
         CultivationUIFactory.Place(returnSummaryLine1.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(8f, -3f), new Vector2(284f, 18f));
+            new Vector2(10f, -3f), new Vector2(ContentWidth - 108f, 18f));
         returnSummaryLine1.overflowMode = TextOverflowModes.Ellipsis;
 
-        returnSummaryLine2 = CultivationUIFactory.CreateText("Line 2", root, string.Empty, 10f,
+        returnSummaryLine2 = CultivationUIFactory.CreateText("Line 2", root, string.Empty, 11f,
             CultivationUIFactory.TextMain, TextAlignmentOptions.MidlineLeft);
         CultivationUIFactory.Place(returnSummaryLine2.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(8f, -21f), new Vector2(284f, 18f));
+            new Vector2(10f, -21f), new Vector2(ContentWidth - 108f, 18f));
         returnSummaryLine2.overflowMode = TextOverflowModes.Ellipsis;
 
         Button dismiss = CultivationUIFactory.CreateButton("Dismiss Return Summary", root, "Понятно",
-            new Vector2(76f, 28f), OnDismissReturnSummary, CultivationUIFactory.GoldDim, 12f);
+            new Vector2(84f, 28f), OnDismissReturnSummary, CultivationUIFactory.GoldDim, 12f);
         CultivationUIFactory.Place((RectTransform)dismiss.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(-4f, 0f), new Vector2(76f, 28f));
+            new Vector2(-6f, 0f), new Vector2(84f, 28f));
 
         root.gameObject.SetActive(false);
     }
@@ -508,6 +536,40 @@ public class RetentionPanelUI : MonoBehaviour
         }
     }
 
+    private void BuildChronicleTab(RectTransform parent)
+    {
+        int count = RetentionMilestones.Definitions.Count;
+        for (int i = 0; i < count; i++)
+        {
+            int index = i;
+            Image rowImage = CultivationUIFactory.CreateImage("Milestone Row " + i, parent,
+                new Color(0.08f, 0.09f, 0.11f, 0.9f));
+            CultivationUIFactory.Place(rowImage.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(0f, -i * 52f), new Vector2(ContentWidth, 48f));
+
+            var widgets = new MilestoneRowWidgets();
+            widgets.Title = CultivationUIFactory.CreateText("Title", rowImage.rectTransform, string.Empty, 14f,
+                CultivationUIFactory.TextMain, TextAlignmentOptions.MidlineLeft);
+            CultivationUIFactory.Place(widgets.Title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(12f, -3f), new Vector2(520f, 20f));
+            widgets.Title.overflowMode = TextOverflowModes.Ellipsis;
+
+            widgets.Progress = CultivationUIFactory.CreateText("Progress", rowImage.rectTransform, string.Empty, 11f,
+                CultivationUIFactory.TextMuted, TextAlignmentOptions.MidlineLeft);
+            CultivationUIFactory.Place(widgets.Progress.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(12f, -24f), new Vector2(780f, 18f));
+            widgets.Progress.overflowMode = TextOverflowModes.Ellipsis;
+
+            widgets.ClaimButton = CultivationUIFactory.CreateButton("Claim Milestone", rowImage.rectTransform,
+                "Забрать", new Vector2(120f, 34f), () => OnClaimMilestone(index), CultivationUIFactory.Gold, 13f);
+            CultivationUIFactory.Place((RectTransform)widgets.ClaimButton.transform, new Vector2(1f, 0.5f),
+                new Vector2(1f, 0.5f), new Vector2(-10f, 0f), new Vector2(120f, 34f));
+            widgets.ClaimLabel = widgets.ClaimButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+            milestoneRows.Add(widgets);
+        }
+    }
+
     private void OnDestroy()
     {
         if (service != null) service.OnChanged -= HandleServiceChanged;
@@ -566,7 +628,7 @@ public class RetentionPanelUI : MonoBehaviour
     public void SelectTab(int tabIndex)
     {
         shopStatus.Reset();
-        currentTab = Mathf.Clamp(tabIndex, 0, 2);
+        currentTab = Mathf.Clamp(tabIndex, 0, 3);
         if (IsOpen) Refresh();
     }
 
@@ -600,6 +662,13 @@ public class RetentionPanelUI : MonoBehaviour
         service.TryClaimWeekly(index);
     }
 
+    private void OnClaimMilestone(int index)
+    {
+        if (service == null) return;
+        if (index < 0 || index >= RetentionMilestones.Definitions.Count) return;
+        service.TryClaimMilestone(RetentionMilestones.Definitions[index].Id);
+    }
+
     private void OnBuy(string entryId)
     {
         if (service == null || service.State == null) return;
@@ -621,6 +690,7 @@ public class RetentionPanelUI : MonoBehaviour
         if (todayTab != null) todayTab.gameObject.SetActive(currentTab == 0);
         if (shopTab != null) shopTab.gameObject.SetActive(currentTab == 1);
         if (pathTab != null) pathTab.gameObject.SetActive(currentTab == 2);
+        if (chronicleTab != null) chronicleTab.gameObject.SetActive(currentTab == 3);
         Color activeTabColor = new Color(0.24f, 0.2f, 0.12f, 0.95f);
         if (todayTabImage != null)
             todayTabImage.color = currentTab == 0 ? activeTabColor : CultivationUIFactory.PanelLight;
@@ -628,10 +698,33 @@ public class RetentionPanelUI : MonoBehaviour
             shopTabImage.color = currentTab == 1 ? activeTabColor : CultivationUIFactory.PanelLight;
         if (pathTabImage != null)
             pathTabImage.color = currentTab == 2 ? activeTabColor : CultivationUIFactory.PanelLight;
+        if (chronicleTabImage != null)
+            chronicleTabImage.color = currentTab == 3 ? activeTabColor : CultivationUIFactory.PanelLight;
 
         RefreshToday(state);
         RefreshShop(state);
         RefreshWeekly(state);
+        RefreshChronicle(state);
+    }
+
+    private void RefreshChronicle(RetentionState state)
+    {
+        RetentionMilestoneRowModel[] rows = RetentionPanelModel.BuildMilestoneRows(state);
+        for (int i = 0; i < milestoneRows.Count; i++)
+        {
+            MilestoneRowWidgets widgets = milestoneRows[i];
+            if (i >= rows.Length)
+            {
+                widgets.ClaimButton.interactable = false;
+                continue;
+            }
+
+            RetentionMilestoneRowModel row = rows[i];
+            widgets.Title.text = row.Title;
+            widgets.Progress.text = row.ProgressText;
+            widgets.ClaimButton.interactable = row.CanClaim;
+            if (widgets.ClaimLabel != null) widgets.ClaimLabel.text = row.ButtonLabel;
+        }
     }
 
     private void RefreshWeekly(RetentionState state)

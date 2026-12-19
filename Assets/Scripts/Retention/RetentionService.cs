@@ -156,6 +156,8 @@ public class RetentionService : MonoBehaviour
         {
             cultivation.OnExperienceQiChanged -= HandleExperienceQiChanged;
             cultivation.OnExperienceQiChanged += HandleExperienceQiChanged;
+            cultivation.OnBreakthroughSucceeded -= HandleBreakthroughSucceeded;
+            cultivation.OnBreakthroughSucceeded += HandleBreakthroughSucceeded;
             subscribedCultivation = true;
             lastExperienceQi = cultivation.ExperienceQi;
             xpInitialized = true;
@@ -185,6 +187,7 @@ public class RetentionService : MonoBehaviour
         if (cultivation != null && subscribedCultivation)
         {
             cultivation.OnExperienceQiChanged -= HandleExperienceQiChanged;
+            cultivation.OnBreakthroughSucceeded -= HandleBreakthroughSucceeded;
             subscribedCultivation = false;
         }
         if (alchemy != null && subscribedAlchemy)
@@ -370,6 +373,14 @@ public class RetentionService : MonoBehaviour
             AfterProgressChanged(maskBefore);
     }
 
+    private void HandleBreakthroughSucceeded(CultivationRealm realm)
+    {
+        if (State == null) return;
+        int maskBefore = CompletedTaskMask();
+        if (State.RegisterBreakthrough())
+            AfterProgressChanged(maskBefore);
+    }
+
     private void HandleCrafted(AlchemyResult result)
     {
         if (State == null) return;
@@ -450,7 +461,8 @@ public class RetentionService : MonoBehaviour
                     ShowToast(RetentionPanelModel.FormatTaskCompletedToast(State, i), 5f);
                 }
             }
-            if (CountBits(afterMask) == State.TaskCount && State.TaskCount > 0 && !State.DaySealClaimed)
+            if (newlyCompleted != 0 && CountBits(afterMask) == State.TaskCount &&
+                State.TaskCount > 0 && !State.DaySealClaimed)
                 ShowToast(RetentionPanelModel.FormatAllTasksToast(State), 5f);
         }
 
@@ -550,6 +562,18 @@ public class RetentionService : MonoBehaviour
     public bool TryClaimWeekly(int index)
     {
         if (State == null || !State.TryClaimWeekly(index)) return false;
+        AfterActionChanged();
+        return true;
+    }
+
+    public bool TryClaimMilestone(string milestoneId)
+    {
+        LastActionReason = string.Empty;
+        if (State == null || !RetentionMilestones.TryClaim(State, milestoneId))
+        {
+            LastActionReason = "Награда «Летописи» ещё недоступна";
+            return false;
+        }
         AfterActionChanged();
         return true;
     }
