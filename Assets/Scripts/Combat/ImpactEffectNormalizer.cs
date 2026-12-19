@@ -35,11 +35,15 @@ public static class ImpactEffectNormalizer
     public const float ExplosionBombLifetime = 2.3f;
     public const float KillLifetimeDefault = 2f;
     public const int ExplosionMaxParticlesPerSystem = 120;
+    public const int CriticalMaxParticlesPerSystem = 300;
+    public const float CriticalMaxLightIntensity = 1.5f;
+    public const float CriticalMaxLightRange = 6f;
 
     private static readonly string[] ImpactDisabled = { "ImpactSmoke" };
     private static readonly string[] CriticalDisabled =
     {
-        "ImpactGlow", "ImpactGlowLight", "ImpactFlare", "ImpactSmoke"
+        "ImpactGlow", "ImpactGlowLight", "ImpactFlare", "ImpactSmoke",
+        "FadeLight", "Parent", "ImpactGlowSphere", "GlowSphere"
     };
     private static readonly string[] MagicDisabled =
     {
@@ -52,7 +56,8 @@ public static class ImpactEffectNormalizer
     };
     private static readonly string[] ExplosionBombDisabled =
     {
-        "Glow", "Burnmark", "LateSmoke", "SmokeSide", "SmokeTop", "ShockwaveDistortion"
+        "Glow", "GlowSphere", "Burnmark", "LateSmoke", "SmokeSide", "SmokeTop",
+        "ShockwaveDistortion", "FadeLight", "Parent"
     };
     private static readonly string[] NoneDisabled = Array.Empty<string>();
 
@@ -133,10 +138,43 @@ public static class ImpactEffectNormalizer
             if (!string.IsNullOrEmpty(childName)) DisableByName(root, childName);
         }
 
+        if (profile == ImpactVfxProfile.Critical || profile == ImpactVfxProfile.ExplosionBomb)
+        {
+            // Крит и компактный взрыв не должны оставлять яркий свет (intensity 5/range 15)
+            // и тяжёлые системы частиц (например, Parent/GlowSphere на 1000 частиц).
+            DisableLightsExceeding(root, CriticalMaxLightIntensity, CriticalMaxLightRange);
+            if (profile == ImpactVfxProfile.Critical)
+                DisableHeavyParticles(root, CriticalMaxParticlesPerSystem);
+        }
+
         if (profile == ImpactVfxProfile.Explosion || profile == ImpactVfxProfile.ExplosionBomb)
             ClampParticles(root, ExplosionMaxParticlesPerSystem);
 
         return ResolveLifetime(profile, configuredLifetime);
+    }
+
+    private static void DisableLightsExceeding(Transform root, float maxIntensity, float maxRange)
+    {
+        Light[] lights = root.GetComponentsInChildren<Light>(true);
+        for (int i = 0; i < lights.Length; i++)
+        {
+            Light light = lights[i];
+            if (light == null) continue;
+            if (light.intensity > maxIntensity || light.range > maxRange)
+                light.gameObject.SetActive(false);
+        }
+    }
+
+    private static void DisableHeavyParticles(Transform root, int maxParticles)
+    {
+        ParticleSystem[] systems = root.GetComponentsInChildren<ParticleSystem>(true);
+        for (int i = 0; i < systems.Length; i++)
+        {
+            ParticleSystem system = systems[i];
+            if (system == null) continue;
+            if (system.main.maxParticles > Mathf.Max(1, maxParticles))
+                system.gameObject.SetActive(false);
+        }
     }
 
     /// <summary>

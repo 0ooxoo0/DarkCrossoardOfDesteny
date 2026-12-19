@@ -132,10 +132,69 @@ public class CombatFeedbackTests
                 Assert.That(child.gameObject.activeSelf, Is.False,
                     "Тяжёлый узел " + heavy[i] + " не должен гореть на крите.");
             }
+
+            // Полная нормализация C6-08: FadeLight (intensity 5/range 15), Parent (PS 1000)
+            // и ImpactGlowSphere больше не активны, других ярких Light/тяжёлых PS нет.
+            string[] extraHeavy = { "FadeLight", "Parent", "ImpactGlowSphere" };
+            for (int i = 0; i < extraHeavy.Length; i++)
+            {
+                Transform child = FindDeep(fire.transform, extraHeavy[i]);
+                Assert.That(child, Is.Not.Null, "В Fire Impact нет узла " + extraHeavy[i]);
+                Assert.That(child.gameObject.activeSelf, Is.False,
+                    "Узел " + extraHeavy[i] + " должен быть отключён на критическом impact.");
+            }
+
+            foreach (Light light in fire.GetComponentsInChildren<Light>(true))
+            {
+                if (light == null || !light.gameObject.activeInHierarchy) continue;
+                Assert.That(light.intensity, Is.LessThanOrEqualTo(ImpactEffectNormalizer.CriticalMaxLightIntensity),
+                    "На крите не должно быть яркого света.");
+                Assert.That(light.range, Is.LessThanOrEqualTo(ImpactEffectNormalizer.CriticalMaxLightRange),
+                    "На крите не должно быть света с большим радиусом.");
+            }
+            foreach (ParticleSystem system in fire.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                if (system == null || !system.gameObject.activeInHierarchy) continue;
+                Assert.That(system.main.maxParticles,
+                    Is.LessThanOrEqualTo(ImpactEffectNormalizer.CriticalMaxParticlesPerSystem),
+                    "На крите не должно быть тяжёлых PS на сотни частиц.");
+            }
         }
         finally
         {
             Object.DestroyImmediate(fire);
+        }
+
+        GameObject bombPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+            "Assets/Magic/2Dammage/Explosion Bomb.prefab");
+        Assert.That(bombPrefab, Is.Not.Null, "Не найден Explosion Bomb.prefab.");
+        GameObject bomb = Object.Instantiate(bombPrefab);
+        try
+        {
+            float lifetime = ImpactEffectNormalizer.Apply(bomb, ImpactVfxProfile.ExplosionBomb);
+            Assert.That(lifetime, Is.InRange(2.0f, 2.5f));
+            Assert.That(bomb.transform.localScale.x, Is.InRange(0.25f, 0.30f));
+            Transform glowSphere = FindDeep(bomb.transform, "GlowSphere");
+            Assert.That(glowSphere, Is.Not.Null);
+            Assert.That(glowSphere.gameObject.activeSelf, Is.False,
+                "GlowSphere (1000 частиц) должен отключаться в ExplosionBomb.");
+            foreach (Light light in bomb.GetComponentsInChildren<Light>(true))
+            {
+                if (light == null || !light.gameObject.activeInHierarchy) continue;
+                Assert.That(light.intensity, Is.LessThanOrEqualTo(ImpactEffectNormalizer.CriticalMaxLightIntensity));
+                Assert.That(light.range, Is.LessThanOrEqualTo(ImpactEffectNormalizer.CriticalMaxLightRange));
+            }
+            foreach (ParticleSystem system in bomb.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                if (system == null || !system.gameObject.activeInHierarchy) continue;
+                Assert.That(system.main.maxParticles,
+                    Is.LessThanOrEqualTo(ImpactEffectNormalizer.CriticalMaxParticlesPerSystem),
+                    "В ExplosionBomb не должно остаться активных тяжёлых PS.");
+            }
+        }
+        finally
+        {
+            Object.DestroyImmediate(bomb);
         }
 
         GameObject magic = Object.Instantiate(firePrefab);
