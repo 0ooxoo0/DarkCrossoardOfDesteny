@@ -549,11 +549,14 @@ public static class CodexDatabaseBuilder
         {
             RetentionOmenDefinition omen = RetentionOmens.All[i];
             string id = CodexIds.Omen(omen.Id);
+            string rerollLine = omen.Id == RetentionOmens.Grand
+                ? "Великое Знамение Небес выпадает каждое воскресенье и не перековывается — все четыре бонуса действуют сразу."
+                : "Перековать знамение можно 1 раз в день за " + rerollCost +
+                  " духовных камней (вкладка «Сегодня» → «Перековать знамение»).";
             string body = omen.Description +
                           "\n\nЭффект: " + omen.EffectText +
                           "\n\nЗнамение дня определяется по дате и seed и действует до полуночи." +
-                          "\nПерековать знамение можно 1 раз в день за " + rerollCost +
-                          " духовных камней (вкладка «Сегодня» → «Перековать знамение»).";
+                          "\n" + rerollLine;
             var entry = CodexEntry.Create(id, omen.Name, CodexCategory.Omens, omen.EffectText, body,
                 CodexIds.OmenOverview, CodexIds.StatusStreak, CodexIds.StatusSpiritualStones);
             AddUnique(entries, seen, entry);
@@ -856,8 +859,11 @@ public static class CodexDatabaseBuilder
                                     CodexRichText.Link(CodexIds.Omen(RetentionOmens.QuietDao), "Час Тихого Дао") + ", " +
                                     CodexRichText.Link(CodexIds.Omen(RetentionOmens.Insight), "Час Прозрения") + ", " +
                                     CodexRichText.Link(CodexIds.Omen(RetentionOmens.HeavenlyFurnace), "Час Небесной Печи") + ".");
-        omenOverviewBody.AppendLine("Ежедневные «Испытания Знамения» (4 задания) дают духовные камни; за все 4 задания — «Печать дня» (+" +
-                                    daySealReward + " камней).");
+        omenOverviewBody.AppendLine("По воскресеньям выпадает «" +
+                                    CodexRichText.Link(CodexIds.Omen(RetentionOmens.Grand), "Великое Знамение Небес") +
+                                    "»: все четыре бонуса сразу, перековка недоступна.");
+        omenOverviewBody.AppendLine("Ежедневные «Испытания Знамения» (4 из 6 по ротации) дают духовные камни; «Печать дня» дополняет их до " +
+                                    (retention != null ? retention.TotalDailyStones : 50) + " камней в день.");
         omenOverviewBody.AppendLine("Серия дней «Непрерывность Пути» приносит награду за каждый день; пропуск дня сбрасывает серию.");
         omenOverviewBody.AppendLine("«Лавка Скитальца Дао» продаёт пилюли, травы, руды и Семена Дао (60 камней; открывают путь навсегда).");
         omenOverviewBody.AppendLine("Перековать знамение можно 1 раз в день за " + rerollCost + " духовных камней.");

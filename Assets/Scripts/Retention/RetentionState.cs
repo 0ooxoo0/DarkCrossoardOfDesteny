@@ -461,14 +461,19 @@ public sealed class RetentionState
     public bool CanRerollOmen(out string reason)
     {
         reason = string.Empty;
-        if (Data.omenRerolledToday)
-        {
-            reason = "Знамение уже перековано сегодня";
-            return false;
-        }
         if (!HasActiveOmen)
         {
             reason = "Знамение дня не определено";
+            return false;
+        }
+        if (ActiveOmenId == RetentionOmens.Grand)
+        {
+            reason = "Великое Знамение не перекуют";
+            return false;
+        }
+        if (Data.omenRerolledToday)
+        {
+            reason = "Знамение уже перековано сегодня";
             return false;
         }
         if (Data.stones < Config.RerollCost)

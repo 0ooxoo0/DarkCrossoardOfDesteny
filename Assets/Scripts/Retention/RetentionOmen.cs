@@ -28,7 +28,9 @@ public static class RetentionOmens
     public const int QuietDao = 1;
     public const int Insight = 2;
     public const int HeavenlyFurnace = 3;
-    public const int Count = 4;
+    public const int Grand = 4;
+    public const int NormalCount = 4;
+    public const int Count = 5;
 
     public const float ClearSkyXpMultiplier = 1.20f;
     public const float QuietDaoMultiplier = 1.20f;
@@ -48,7 +50,10 @@ public static class RetentionOmens
             "Прозрение в медитации ×1.25"),
         new RetentionOmenDefinition(HeavenlyFurnace, "Час Небесной Печи",
             "Небесный огонь благоволит алхимику: шанс успешной варки повышается.",
-            "Шанс алхимии +10%")
+            "Шанс алхимии +10%"),
+        new RetentionOmenDefinition(Grand, "Великое Знамение Небес",
+            "Все знамения сходятся в один час: благословение получают и дыхание, и Дао, и разум, и печь.",
+            "Опыт Ци ×1.20 · Очки Дао ×1.20 · Прозрение ×1.25 · Алхимия +10%")
     };
 
     public static RetentionOmenDefinition Get(int id)
@@ -78,22 +83,38 @@ public static class RetentionOmens
         return hash;
     }
 
-    public static int ComputeOmenId(string dayKey, int seed)
+    /// <summary>Великое Знамение выпадает по воскресеньям при любом seed; невалидная дата — false.</summary>
+    public static bool IsGrandOmenDay(string dayKey)
     {
-        uint hash = Fnv1a32((dayKey ?? string.Empty) + ":" + seed);
-        return (int)(hash % (uint)Count);
+        DateTime date;
+        if (!RetentionState.TryParseDayKey(dayKey, out date)) return false;
+        return date.DayOfWeek == DayOfWeek.Sunday;
     }
 
-    /// <summary>Детерминированный следующий омен при перековке: (omenId + 1 + seed % 3) % 4.</summary>
+    public static int ComputeOmenId(string dayKey, int seed)
+    {
+        if (IsGrandOmenDay(dayKey)) return Grand;
+        uint hash = Fnv1a32((dayKey ?? string.Empty) + ":" + seed);
+        return (int)(hash % (uint)NormalCount);
+    }
+
+    /// <summary>Детерминированный следующий омен при перековке: (omenId + 1 + seed % 3) % 4 (обычные омены).</summary>
     public static int ComputeRerolledOmenId(int currentOmenId, int seed)
     {
         int seedMod = ((seed % 3) + 3) % 3;
         int offset = 1 + seedMod;
-        return (((currentOmenId + offset) % Count) + Count) % Count;
+        return (((currentOmenId + offset) % NormalCount) + NormalCount) % NormalCount;
     }
 
-    public static float XpMultiplier(int omenId) => omenId == ClearSky ? ClearSkyXpMultiplier : 1f;
-    public static float DaoMultiplier(int omenId) => omenId == QuietDao ? QuietDaoMultiplier : 1f;
-    public static float ComprehensionMultiplier(int omenId) => omenId == Insight ? InsightMultiplier : 1f;
-    public static float AlchemyBonus(int omenId) => omenId == HeavenlyFurnace ? HeavenlyFurnaceAlchemyBonus : 0f;
+    public static float XpMultiplier(int omenId) =>
+        omenId == ClearSky || omenId == Grand ? ClearSkyXpMultiplier : 1f;
+
+    public static float DaoMultiplier(int omenId) =>
+        omenId == QuietDao || omenId == Grand ? QuietDaoMultiplier : 1f;
+
+    public static float ComprehensionMultiplier(int omenId) =>
+        omenId == Insight || omenId == Grand ? InsightMultiplier : 1f;
+
+    public static float AlchemyBonus(int omenId) =>
+        omenId == HeavenlyFurnace || omenId == Grand ? HeavenlyFurnaceAlchemyBonus : 0f;
 }

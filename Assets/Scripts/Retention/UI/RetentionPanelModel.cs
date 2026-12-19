@@ -268,7 +268,11 @@ public static class RetentionPanelModel
 
     public static string FormatHudOmenLine(RetentionState state, DateTime now)
     {
-        string name = state != null && state.HasActiveOmen ? state.Omen.Name : "—";
+        string name = "—";
+        if (state != null && state.HasActiveOmen)
+        {
+            name = state.Omen.Id == RetentionOmens.Grand ? "Великое Знамение" : state.Omen.Name;
+        }
         return "Знамение: " + name + " · " + FormatResetCountdown(now);
     }
 

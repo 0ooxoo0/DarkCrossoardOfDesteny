@@ -194,6 +194,7 @@ public static class CodexIds
             case RetentionOmens.QuietDao: return "omen.quiet_dao";
             case RetentionOmens.Insight: return "omen.insight";
             case RetentionOmens.HeavenlyFurnace: return "omen.heavenly_furnace";
+            case RetentionOmens.Grand: return "omen.grand";
             default: return "omen.clear_sky";
         }
     }

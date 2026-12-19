@@ -431,6 +431,76 @@ public class RetentionTests
     }
 
     [Test]
+    public void GrandOmen_OnSunday_ForAnySeed_AndAllMultipliers()
+    {
+        Assert.That(RetentionOmens.Count, Is.EqualTo(5));
+        Assert.That(RetentionOmens.NormalCount, Is.EqualTo(4));
+        Assert.That(RetentionOmens.Grand, Is.EqualTo(4));
+        Assert.That(RetentionOmens.IsGrandOmenDay("2026-01-11"), Is.True, "2026-01-11 — воскресенье.");
+        Assert.That(RetentionOmens.IsGrandOmenDay("2026-01-12"), Is.False);
+        Assert.That(RetentionOmens.IsGrandOmenDay("not-a-date"), Is.False);
+        Assert.That(RetentionOmens.IsGrandOmenDay(null), Is.False);
+
+        int[] seeds = { 1, 1234, 4242, 20261218 };
+        for (int i = 0; i < seeds.Length; i++)
+        {
+            Assert.That(RetentionOmens.ComputeOmenId("2026-01-11", seeds[i]), Is.EqualTo(RetentionOmens.Grand));
+            var state = MakeState("2026-01-11", seeds[i]);
+            Assert.That(state.ActiveOmenId, Is.EqualTo(RetentionOmens.Grand), "Воскресенье — всегда Великое Знамение.");
+            Assert.That(state.Omen.Id, Is.EqualTo(RetentionOmens.Grand));
+            Assert.That(state.Omen.Name, Is.EqualTo("Великое Знамение Небес"));
+            Assert.That(state.Omen.EffectText, Does.Contain("×1.20"));
+            Assert.That(state.XpMultiplier, Is.EqualTo(1.20f).Within(0.0001f));
+            Assert.That(state.DaoMultiplier, Is.EqualTo(1.20f).Within(0.0001f));
+            Assert.That(state.ComprehensionMultiplier, Is.EqualTo(1.25f).Within(0.0001f));
+            Assert.That(state.AlchemyBonus, Is.EqualTo(0.10f).Within(0.0001f));
+        }
+
+        var sunday = MakeState("2026-01-11", 4242);
+        string hudLine = RetentionPanelModel.FormatHudOmenLine(sunday, new DateTime(2026, 1, 11, 12, 0, 60));
+        Assert.That(hudLine, Is.EqualTo("Знамение: Великое Знамение · до 11:59"),
+            "В HUD используется короткое имя, чтобы строка не обрезалась в 360 px.");
+    }
+
+    [Test]
+    public void GrandOmen_RerollBlocked()
+    {
+        var state = MakeState("2026-01-11", 1234);
+        state.Data.stones = 100;
+        Assert.That(state.CanRerollOmen(out string reason), Is.False);
+        Assert.That(reason, Does.Contain("Великое Знамение не перекуют"));
+        Assert.That(state.TryRerollOmen(), Is.False);
+        Assert.That(state.Stones, Is.EqualTo(100), "Заблокированная перековка не списывает камни.");
+        Assert.That(state.ActiveOmenId, Is.EqualTo(RetentionOmens.Grand));
+        Assert.That(state.OmenRerolledToday, Is.False);
+        Assert.That(RetentionPanelModel.FormatRerollReason(state), Does.Contain("не перекуют"));
+    }
+
+    [Test]
+    public void GrandOmen_NormalDaysKeepHash()
+    {
+        string[] normalDays = { "2026-01-05", "2026-01-10", "2026-01-12", "2026-06-17", "2026-12-31" };
+        int[] seeds = { 1, 1234, 4242, 20261218 };
+        for (int d = 0; d < normalDays.Length; d++)
+        {
+            Assert.That(RetentionOmens.IsGrandOmenDay(normalDays[d]), Is.False);
+            for (int s = 0; s < seeds.Length; s++)
+            {
+                uint expectedHash = RetentionOmens.Fnv1a32(normalDays[d] + ":" + seeds[s]);
+                int expected = (int)(expectedHash % 4u);
+                int actual = RetentionOmens.ComputeOmenId(normalDays[d], seeds[s]);
+                Assert.That(actual, Is.EqualTo(expected), "Хеши обычных дней не изменились: " + normalDays[d]);
+                Assert.That(actual, Is.InRange(0, RetentionOmens.NormalCount - 1));
+                Assert.That(actual, Is.Not.EqualTo(RetentionOmens.Grand));
+            }
+        }
+
+        var state = MakeState("2026-01-12", 4242); // понедельник
+        Assert.That(state.ActiveOmenId, Is.Not.EqualTo(RetentionOmens.Grand));
+        Assert.That(state.ActiveOmenId, Is.InRange(0, 3));
+    }
+
+    [Test]
     public void Reroll_ChangesOmen_Spends20_AndLimitedOncePerDay()
     {
         var state = MakeState("2026-01-10", 1234);
