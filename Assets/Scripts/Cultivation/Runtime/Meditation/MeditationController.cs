@@ -82,6 +82,7 @@ public class MeditationController : MonoBehaviour
     private bool savedRegenerate;
     private float restoreAccumulator;
     private float comprehensionAccumulator;
+    private float daoAccumulator;
     private float threatTimer;
     private bool cultivationSubscribed;
 
@@ -231,6 +232,7 @@ public class MeditationController : MonoBehaviour
         daoPointsPerTick = Mathf.Max(0, daoPoints);
         qiRestorePerSecond = Mathf.Max(0f, qiRestore);
         comprehensionPerMinute = Mathf.Max(0f, comprehension);
+        daoAccumulator = 0f;
     }
 
     /// <summary>Префаб петли медитации из конфига VFX; пусто — процедурные частицы.</summary>
@@ -339,6 +341,7 @@ public class MeditationController : MonoBehaviour
         IsMeditating = true;
         restoreAccumulator = 0f;
         comprehensionAccumulator = 0f;
+        daoAccumulator = 0f;
         threatTimer = 0f;
         Session.Start(IsInSafeZone);
 
@@ -375,6 +378,7 @@ public class MeditationController : MonoBehaviour
         if (!IsMeditating) return;
 
         IsMeditating = false;
+        daoAccumulator = 0f;
         if (tickRoutine != null)
         {
             StopCoroutine(tickRoutine);
@@ -567,7 +571,7 @@ public class MeditationController : MonoBehaviour
     {
         multiplier = CurrentMultiplier;
         experience = Mathf.RoundToInt(experienceQiPerTick * multiplier * externalXpMultiplier);
-        points = Mathf.RoundToInt(daoPointsPerTick * multiplier * externalDaoMultiplier);
+        points = 0;
 
         if (cultivation != null)
         {
@@ -578,6 +582,12 @@ public class MeditationController : MonoBehaviour
 
         if (dao != null && dao.ActiveDao.HasValue)
         {
+            // Дробное накопление: омен ×1.2 даёт +20% за серию тиков, а не 0 при RoundToInt(2 × 1.2).
+            float raw = daoPointsPerTick * multiplier * externalDaoMultiplier;
+            daoAccumulator += raw;
+            points = Mathf.FloorToInt(daoAccumulator + 0.0001f);
+            daoAccumulator = Mathf.Max(0f, daoAccumulator - points);
+
             DaoType active = dao.ActiveDao.Value;
             int before = dao.GetPoints(active);
             dao.AddPoints(active, points);

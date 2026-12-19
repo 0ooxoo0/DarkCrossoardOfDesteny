@@ -561,6 +561,104 @@ public class DaoProgressionTests
     }
 
     [Test]
+    public void Omen_QuietDao_Multiplier_GivesTwentyPercentMoreDaoPoints_OverTime()
+    {
+        CultivationConfig config = CultivationConfig.Load();
+        MeditationRiskConfig risk = config.MeditationRisk;
+
+        var host = Track(new GameObject("MeditationQuietDaoProbe"));
+        CultivationSystem cultivation = host.AddComponent<CultivationSystem>();
+        var realm = Track(ScriptableObject.CreateInstance<CultivationRealm>());
+        realm.Setup("Смертное тело", string.Empty, string.Empty, 0, 3, 0f, 0f, 0f, 0, 0.35f,
+            new List<string>());
+        cultivation.Initialize(new List<CultivationRealm> { realm }, 0, 1, 100, 1.45f, 0.35f);
+
+        QiComponent qi = host.AddComponent<QiComponent>();
+        qi.Configure(1000f, 1f, true);
+
+        DaoSystem dao = host.AddComponent<DaoSystem>();
+        var swordPath = Track(ScriptableObject.CreateInstance<DaoPath>());
+        swordPath.Setup(DaoType.Sword, "Путь Меча", string.Empty, string.Empty, Color.white, 200, null,
+            new List<TechniqueData>());
+        dao.Initialize(new List<DaoPath> { swordPath }, cultivation, true,
+            new List<DaoType> { DaoType.Sword }, 10, 1);
+
+        CultivationDebuffController debuffs = host.AddComponent<CultivationDebuffController>();
+        debuffs.Initialize(risk, cultivation, qi);
+        MeditationConsequenceService consequences = host.AddComponent<MeditationConsequenceService>();
+        consequences.Initialize(risk, debuffs, cultivation);
+
+        MeditationController meditation = host.AddComponent<MeditationController>();
+        meditation.Initialize(cultivation, dao, qi, 1f, 15, 2, 6f, 3f);
+        meditation.InitializeRisk(risk, debuffs, consequences, null);
+
+        int Points() => dao.GetPoints(DaoType.Sword);
+        void RunTicks(int count)
+        {
+            for (int i = 0; i < count; i++) meditation.ApplyTickForTests();
+        }
+
+        // Без омена — ровно 2 очка Дао за тик (5 тиков = 10, 60 тиков = 120).
+        Assert.That(meditation.EnterMeditation(out string reason), Is.True, reason);
+        int start = Points();
+        RunTicks(1);
+        Assert.That(Points() - start, Is.EqualTo(2), "Без бонуса тик даёт ровно 2 очка Дао.");
+        RunTicks(4);
+        Assert.That(Points() - start, Is.EqualTo(10), "5 тиков без омена: +10 очков Дао.");
+        Assert.That(meditation.Session.AccumulatedDaoPoints, Is.EqualTo(10));
+        RunTicks(55);
+        Assert.That(Points() - start, Is.EqualTo(120), "60 тиков без омена: +120 очков Дао.");
+        meditation.ExitMeditation();
+
+        // Омен «Час Тихого Дао» (×1.2): 5 тиков = 12, 60 тиков = 144 (а не 10/120).
+        meditation.ExternalDaoMultiplier = 1.2f;
+        Assert.That(meditation.EnterMeditation(out reason), Is.True, reason);
+        start = Points();
+        RunTicks(5);
+        Assert.That(Points() - start, Is.EqualTo(12), "×1.2 за 5 тиков: +12 очков Дао.");
+        Assert.That(meditation.Session.AccumulatedDaoPoints, Is.EqualTo(12));
+        RunTicks(55);
+        Assert.That(Points() - start, Is.EqualTo(144), "×1.2 за 60 тиков: +144 очка Дао.");
+        meditation.ExitMeditation();
+
+        // Дробный остаток не переносится в следующую сессию.
+        Assert.That(meditation.EnterMeditation(out reason), Is.True, reason);
+        start = Points();
+        RunTicks(1);
+        int firstTickWithOmen = Points() - start;
+        Assert.That(firstTickWithOmen, Is.EqualTo(2), "Первый тик ×1.2 даёт 2 очка, дробный остаток копится внутри сессии.");
+        meditation.ExitMeditation();
+        Assert.That(meditation.EnterMeditation(out reason), Is.True, reason);
+        start = Points();
+        RunTicks(1);
+        Assert.That(Points() - start, Is.EqualTo(2),
+            "Остаток 0.4 от прошлой сессии сброшен и не даёт лишнее очко в новой.");
+        meditation.ExitMeditation();
+
+        // Зона Алтаря ×2: 5 тиков = 20 без омена и 24 с оменом ×1.2.
+        var zoneHost = Track(new GameObject("MeditationQuietDaoZone", typeof(SphereCollider)));
+        MeditationZone zone = zoneHost.AddComponent<MeditationZone>();
+        zone.SetMultiplier(2f);
+        meditation.RegisterZone(zone);
+        meditation.ExternalDaoMultiplier = 1f;
+        Assert.That(meditation.EnterMeditation(out reason), Is.True, reason);
+        start = Points();
+        RunTicks(5);
+        Assert.That(Points() - start, Is.EqualTo(20), "Алтарь ×2 за 5 тиков: +20 очков Дао.");
+        meditation.ExitMeditation();
+
+        meditation.ExternalDaoMultiplier = 1.2f;
+        Assert.That(meditation.EnterMeditation(out reason), Is.True, reason);
+        start = Points();
+        RunTicks(5);
+        Assert.That(Points() - start, Is.EqualTo(24), "Алтарь ×2 и омен ×1.2 за 5 тиков: +24 очка Дао.");
+        Assert.That(meditation.DaoPointsPerSecond, Is.EqualTo(4.8f).Within(0.001f),
+            "Оверлей показывает 2 × 2 × 1.2 = 4.8 очка Дао/с и совпадает с фактом.");
+        meditation.ExitMeditation();
+        meditation.UnregisterZone(zone);
+    }
+
+    [Test]
     public void AltarMeditationSafeZone_CoversSpawn_AndRegistersStayInsideZone()
     {
         var altarGo = Track(new GameObject("AltarSafeZoneProbe", typeof(BoxCollider)));
