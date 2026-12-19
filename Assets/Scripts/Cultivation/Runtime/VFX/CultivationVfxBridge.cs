@@ -123,7 +123,17 @@ public class CultivationVfxBridge : MonoBehaviour
 
     private void HandleMeditationInterrupted()
     {
+        // Мягкий выход в безопасной зоне Алтаря (LastInterruption.Applied == false) —
+        // не «срыв»: всплеск QiSurge не проигрываем, чтобы прерывание не выглядело штрафом.
+        if (!ShouldPlayQiSurge(meditation)) return;
         Play(CultivationVfxKind.QiSurge, transform);
+    }
+
+    internal static bool ShouldPlayQiSurge(MeditationController meditation)
+    {
+        if (meditation == null) return false;
+        MeditationInterruptionResult interruption = meditation.LastInterruption;
+        return interruption != null && interruption.Applied;
     }
 
     private void HandleBreakthroughStarted()

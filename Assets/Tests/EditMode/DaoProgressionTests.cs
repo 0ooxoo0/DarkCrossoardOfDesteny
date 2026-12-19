@@ -469,6 +469,8 @@ public class DaoProgressionTests
         Assert.That(meditation.LastInterruption.Severity, Is.EqualTo(0));
         Assert.That(meditation.LastInterruptionMessage, Does.Contain("безопасная зона Алтаря"));
         Assert.That(toastMessage, Does.Contain("без штрафа"));
+        Assert.That(CultivationVfxBridge.ShouldPlayQiSurge(meditation), Is.False,
+            "Мягкий выход в безопасной зоне не проигрывает всплеск QiSurge (R7-07).");
         Assert.That(cultivation.ExperienceQi, Is.EqualTo(beforeSafeInterrupt));
         Assert.That(debuffs.Active.Count, Is.EqualTo(0));
 
@@ -477,6 +479,8 @@ public class DaoProgressionTests
         Assert.That(meditation.IsMeditating, Is.False);
         Assert.That(meditation.LastInterruption.Applied, Is.False);
         Assert.That(meditation.LastInterruptionMessage, Does.Contain("безопасная зона Алтаря"));
+        Assert.That(CultivationVfxBridge.ShouldPlayQiSurge(meditation), Is.False,
+            "Безопасная ручная остановка также не проигрывает QiSurge (R7-07).");
         Assert.That(debuffs.Active.Count, Is.EqualTo(0));
 
         // Вне зоны прежние последствия сохраняются: стадия «Срыв Ци», дебаф, потеря опыта.
@@ -491,6 +495,8 @@ public class DaoProgressionTests
         Assert.That(meditation.LastInterruption.Applied, Is.True);
         Assert.That(meditation.LastInterruption.Severity, Is.EqualTo(1));
         Assert.That(meditation.LastInterruptionMessage, Does.Contain("Срыв Ци"));
+        Assert.That(CultivationVfxBridge.ShouldPlayQiSurge(meditation), Is.True,
+            "Вне безопасной зоны прерывание сопровождается всплеском QiSurge.");
         Assert.That(debuffs.Active.Count, Is.GreaterThan(0));
         Assert.That(debuffs.IsMeditationBlocked, Is.True);
         Assert.That(cultivation.ExperienceQi, Is.LessThan(beforeUnsafe));
