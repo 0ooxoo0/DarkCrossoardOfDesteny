@@ -107,3 +107,11 @@
 - Сборка 5D: `ThirdParty`, `World`, `Runtime`, `EditModeTests` — 0 ошибок (в `Runtime` одно старое `CS0414` `PlayerController.comboQueued`). Новые `.cs` добавлены в локальные `.csproj` (`.gitignore`), у всех новых файлов есть `.meta`.
 - Коммиты 5D: `76fd99b6`, `4f07789a`, `311414a7`, `fa4bc3d0`, `d9bb4417`, docs-коммит отчёта/STATE. Unity-импорт/EditMode/Play-прогон — за оркестратором; следующий этап — 5E (Codex) по отдельному брифу.
 - Подробности, риски и чек-лист Play — в `docs/improvement/FIXER_ROUND_5D_REPORT.md`.
+
+## Раунд 5E (единая библиотека знаний Codex с hover-ссылками) — выполнен
+- [x] 5E-1 Ядро Codex: `Assets/Scripts/Codex/*` (`CodexEntry`, `CodexDatabase`, `CodexDatabaseBuilder`, `CodexRichText`, `CodexLinkBinder`, `CodexHoverTarget`, `CodexTooltipUI`, `CodexPanelUI`, `CodexPanelModel`, `CodexRuntimeBootstrap`), `Resources/Codex/CodexDatabase.asset` (контейнер, сборка из реальных данных), `CodexTests` (9 тестов); ссылка `Unity.TextMeshPro` в `DarkCrossroad.EditModeTests.asmdef` — Done (`2f541f79`).
+- [x] 5E-2 Интеграция: туториал (`TutorialContent` маркеры `[[codex:id|текст]]` + `TutorialController` Linkify/binder), «Знамения Небес» (`RetentionPanelUI`: омены/испытания/товары/недельные/серия/камни/перековка), «Скиллы»/«Древо Дао»/`CultivationUI` (техники, Дао, требования, кнопка «?» у карточек Дао, семена закрытых путей), инвентарь (`InventoryTooltipUI` имя-ссылка + эффекты, `InventoryPanelUI` кнопка «?»), алхимия (`AlchemyPanelUI` рецепт/ингредиенты/результат + «?», подсказка печи `AlchemyStation` со ссылкой), гостевое окно `DaoSettingsPanelUI` работает через те же панели — Done (`224e4c37`, `b47e10f7`).
+- Новые тесты: +16 (`CodexTests` 9, `CodexIntegrationTests` 7) → ожидается **573 EditMode-теста** (557 прежних сохранены логически; видимый текст туториала не менялся).
+- Сборка 5E: `ThirdParty`, `World`, `Runtime`, `EditModeTests` — 0 ошибок (в `Runtime` одно старое `CS0414` `PlayerController.comboQueued`). Новые `.cs` добавлены в локальные `.csproj` (`.gitignore`), у новых файлов/папок есть `.meta`.
+- Коммиты 5E: `2f541f79`, `224e4c37`, `b47e10f7`, `dbef789f`, docs-коммит отчёта/STATE. Unity-импорт/EditMode/Play-прогон — за оркестратором; следующий этап — 5F/ревью Критика.
+- Подробности, риски и что осталось — в `docs/improvement/FIXER_ROUND_5E_REPORT.md`.
