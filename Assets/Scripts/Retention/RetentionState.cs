@@ -607,10 +607,17 @@ public sealed class RetentionState
         return AddTaskProgress(FindTaskIndex(taskId), amount);
     }
 
+    private bool PrepareRegistration(string todayKey)
+    {
+        if (string.IsNullOrEmpty(todayKey)) return true;
+        Refresh(todayKey);
+        return !IsClockRollbackDetected;
+    }
+
     /// <summary>Учитывает секунды медитации (целые секунды копятся в цель meditate_60 и недельную цель).</summary>
     public bool RegisterMeditationSeconds(float seconds, string todayKey = null)
     {
-        if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
+        if (!PrepareRegistration(todayKey)) return false;
         int whole = (int)Math.Floor(seconds + 0.0001f);
         if (whole <= 0) return false;
         Data.totalMeditationSeconds = Math.Max(0, Data.totalMeditationSeconds) + whole;
@@ -621,7 +628,7 @@ public sealed class RetentionState
 
     public bool RegisterAbilityCast(string todayKey = null)
     {
-        if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
+        if (!PrepareRegistration(todayKey)) return false;
         Data.totalCasts = Math.Max(0, Data.totalCasts) + 1;
         AddTaskProgress(RetentionDailyTasks.Cast, 1);
         AddWeeklyProgress(1, 1);
@@ -631,14 +638,14 @@ public sealed class RetentionState
     /// <summary>Прибавка опыта Ци: отрицательные дельты (сброс ступени/прорыв) игнорируются.</summary>
     public bool RegisterXpDelta(int delta, string todayKey = null)
     {
-        if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
+        if (!PrepareRegistration(todayKey)) return false;
         if (delta <= 0) return false;
         return AddTaskProgress(RetentionDailyTasks.Xp, delta);
     }
 
     public bool RegisterCraft(string todayKey = null)
     {
-        if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
+        if (!PrepareRegistration(todayKey)) return false;
         Data.totalCrafts = Math.Max(0, Data.totalCrafts) + 1;
         AddTaskProgress(RetentionDailyTasks.Brew, 1);
         AddWeeklyProgress(2, 1);
@@ -660,7 +667,7 @@ public sealed class RetentionState
 
     public bool RegisterGather(int count, string todayKey = null)
     {
-        if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
+        if (!PrepareRegistration(todayKey)) return false;
         return AddGather(count);
     }
 
@@ -672,7 +679,7 @@ public sealed class RetentionState
 
     public bool RegisterHunt(int count, string todayKey = null)
     {
-        if (!string.IsNullOrEmpty(todayKey)) Refresh(todayKey);
+        if (!PrepareRegistration(todayKey)) return false;
         return AddHunt(count);
     }
 
@@ -774,7 +781,7 @@ public sealed class RetentionState
             case RetentionShopLimitKind.OncePerSave:
                 if (entry.seedIndex >= 0 && entry.seedIndex < Data.daoSeedBought.Length)
                     return Data.daoSeedBought[entry.seedIndex] == 0 ? limit : 0;
-                return Math.Max(0, limit - GetBoughtCount("once:" + entry.id));
+                return Math.Max(0, limit - GetOnceBoughtCount(entry.id));
             default:
                 return 0;
         }
@@ -899,8 +906,22 @@ public sealed class RetentionState
                 if (entry.seedIndex >= 0 && entry.seedIndex < Data.daoSeedBought.Length)
                     Data.daoSeedBought[entry.seedIndex] = 1;
                 else
-                    AddBoughtCount("once:" + entry.id, 1);
+                {
+                    if (Data.onceBought == null) Data.onceBought = new List<string>();
+                    Data.onceBought.Add(entry.id);
+                }
                 break;
         }
+    }
+
+    private int GetOnceBoughtCount(string entryId)
+    {
+        if (string.IsNullOrEmpty(entryId) || Data.onceBought == null) return 0;
+        int count = 0;
+        for (int i = 0; i < Data.onceBought.Count; i++)
+        {
+            if (Data.onceBought[i] == entryId) count++;
+        }
+        return count;
     }
 }

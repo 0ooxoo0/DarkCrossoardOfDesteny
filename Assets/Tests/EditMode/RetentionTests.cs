@@ -987,6 +987,59 @@ public class RetentionTests
     }
 
     [Test]
+    public void OncePerSaveWithoutSeedIndex_SurvivesNextDay()
+    {
+        RetentionConfig config = MakeConfig();
+        RetentionShopEntryConfig entry = config.FindShopEntry("seed_fire");
+        Assert.That(entry, Is.Not.Null);
+        entry.seedIndex = -1; // разовая покупка без seedIndex (латентный случай F8-14)
+        RetentionState state = RetentionState.CreateNew(config, 4242, "2026-01-10");
+        state.Data.stones = 100;
+        var host = Track(new GameObject("RetentionOncePerSaveInventory"));
+        Inventory inventory = host.AddComponent<Inventory>();
+
+        Assert.That(state.TryBuy("seed_fire", inventory, out string reason), Is.True, reason);
+        Assert.That(state.Stones, Is.EqualTo(40));
+        Assert.That(state.GetRemainingLimit(entry), Is.EqualTo(0));
+        Assert.That(state.Data.onceBought, Does.Contain("seed_fire"), "Разовая покупка хранится в onceBought (v2).");
+        Assert.That(state.Data.shopDailyBought, Does.Not.Contain("once:seed_fire"));
+        Assert.That(state.TryBuy("seed_fire", inventory, out reason), Is.False);
+
+        state.Refresh("2026-01-11");
+        Assert.That(state.GetRemainingLimit(entry), Is.EqualTo(0),
+            "OncePerSave без seedIndex не должен сбрасываться новым днём.");
+        Assert.That(state.TryBuy("seed_fire", inventory, out reason), Is.False);
+        Assert.That(reason, Does.Contain("куплено"));
+        Assert.That(state.Stones, Is.EqualTo(40));
+    }
+
+    [Test]
+    public void SavePolicy_ThrottlesProgressOnly()
+    {
+        Assert.That(RetentionSavePolicy.ProgressSaveIntervalSeconds, Is.EqualTo(5f));
+        Assert.That(RetentionSavePolicy.ShouldSaveProgress(10f, 15f), Is.False);
+        Assert.That(RetentionSavePolicy.ShouldSaveProgress(14.99f, 15f), Is.False);
+        Assert.That(RetentionSavePolicy.ShouldSaveProgress(15f, 15f), Is.True);
+        Assert.That(RetentionSavePolicy.ShouldSaveProgress(20f, 15f), Is.True);
+    }
+
+    [Test]
+    public void RegisterWithTodayKey_AfterClockRollback_DoesNotAccrueProgress()
+    {
+        var state = MakeState("2026-01-11");
+        int stonesBefore = state.Stones;
+        int meditationBefore = state.GetTaskProgress(0);
+        int castsBefore = state.Data.totalCasts;
+
+        Assert.That(state.RegisterMeditationSeconds(10f, "2026-01-10"), Is.False);
+        Assert.That(state.RegisterAbilityCast("2026-01-10"), Is.False);
+        Assert.That(state.IsClockRollbackDetected, Is.True);
+        Assert.That(state.GetTaskProgress(0), Is.EqualTo(meditationBefore));
+        Assert.That(state.Data.totalCasts, Is.EqualTo(castsBefore));
+        Assert.That(state.Stones, Is.EqualTo(stonesBefore));
+    }
+
+    [Test]
     public void Store_SaveLoad_RoundTrips_AndFallsBackToBackup()
     {
         string path = Path.Combine(tempDir, "retention_save.json");

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Чистый стек владельцев паузы. Не зависит от Unity: позволяет тестировать
@@ -60,7 +61,11 @@ public sealed class PauseStack
 /// </summary>
 public static class PauseCoordinator
 {
+    private const float ExternalResolveIntervalSeconds = 1f;
     private static readonly PauseStack Stack = new PauseStack();
+    private static UiManager cachedUiManager;
+    private static InventoryPanelUI cachedInventoryPanel;
+    private static float nextExternalResolveTime;
 
     public static PauseStack Owners => Stack;
     public static bool IsPaused => Stack.IsPaused;
@@ -86,6 +91,21 @@ public static class PauseCoordinator
     private static void ResetOnLoad()
     {
         Stack.Clear();
+        SceneManager.sceneLoaded -= HandleSceneLoaded;
+        SceneManager.sceneLoaded += HandleSceneLoaded;
+        ClearExternalCache();
+    }
+
+    private static void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        ClearExternalCache();
+    }
+
+    private static void ClearExternalCache()
+    {
+        cachedUiManager = null;
+        cachedInventoryPanel = null;
+        nextExternalResolveTime = 0f;
     }
 
     /// <summary>Захватывает паузу для владельца. Повторный вызов безопасен.</summary>
@@ -107,18 +127,28 @@ public static class PauseCoordinator
 
     public static bool IsExternalPauseActive()
     {
-        UiManager uiManager = Object.FindFirstObjectByType<UiManager>(FindObjectsInactive.Include);
-        if (uiManager != null && uiManager.IsOpen) return true;
-
-        InventoryPanelUI inventoryPanel = Object.FindFirstObjectByType<InventoryPanelUI>(FindObjectsInactive.Include);
-        if (inventoryPanel != null && inventoryPanel.IsOpen) return true;
-
+        EnsureExternalCache();
+        if (cachedUiManager != null && cachedUiManager.IsOpen) return true;
+        if (cachedInventoryPanel != null && cachedInventoryPanel.IsOpen) return true;
         return false;
+    }
+
+    private static void EnsureExternalCache()
+    {
+        bool uiMissing = cachedUiManager == null;
+        bool inventoryMissing = cachedInventoryPanel == null;
+        if (!uiMissing && !inventoryMissing) return;
+        if (Time.unscaledTime < nextExternalResolveTime) return;
+
+        nextExternalResolveTime = Time.unscaledTime + ExternalResolveIntervalSeconds;
+        if (uiMissing) cachedUiManager = Object.FindFirstObjectByType<UiManager>(FindObjectsInactive.Include);
+        if (inventoryMissing) cachedInventoryPanel = Object.FindFirstObjectByType<InventoryPanelUI>(FindObjectsInactive.Include);
     }
 
     /// <summary>Сброс состояния для EditMode-тестов (не трогает внешние панели).</summary>
     internal static void ResetForTests()
     {
         Stack.Clear();
+        ClearExternalCache();
     }
 }

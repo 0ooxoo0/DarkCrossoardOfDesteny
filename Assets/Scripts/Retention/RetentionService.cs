@@ -13,9 +13,8 @@ using DarkCrossroad.World;
 public class RetentionService : MonoBehaviour
 {
     private const string AutoMapSceneName = "AutoMap";
-    private const float BootstrapWaitSeconds = 5f;
+    private const float BootstrapWaitSeconds = 30f;
     private const float DateCheckInterval = 30f;
-    private const float SaveThrottleSeconds = 1f;
     private const float ReferenceRetryInterval = 2f;
 
     private static bool booted;
@@ -76,7 +75,7 @@ public class RetentionService : MonoBehaviour
 
     private static void TryBoot()
     {
-        if (booted || !IsAutoMapScene()) return;
+        if (booted || !IsAutoMapScene() || Instance != null) return;
 
         booted = true;
         var go = new GameObject("[Retention]");
@@ -217,7 +216,7 @@ public class RetentionService : MonoBehaviour
             nextReferenceRetryTime = Time.unscaledTime + ReferenceRetryInterval;
             EnsureReferences();
             Subscribe();
-            if (alchemy != null) ApplyOmenMultipliers();
+            ApplyOmenMultipliers();
         }
 
         if (Time.unscaledTime >= nextDateCheck)
@@ -243,7 +242,7 @@ public class RetentionService : MonoBehaviour
             }
         }
 
-        if (dirty && Time.unscaledTime >= nextSaveTime)
+        if (dirty && RetentionSavePolicy.ShouldSaveProgress(Time.unscaledTime, nextSaveTime))
             SaveNow();
     }
 
@@ -476,7 +475,7 @@ public class RetentionService : MonoBehaviour
     private void ScheduleSave()
     {
         dirty = true;
-        if (Time.unscaledTime >= nextSaveTime)
+        if (RetentionSavePolicy.ShouldSaveProgress(Time.unscaledTime, nextSaveTime))
             SaveNow();
     }
 
@@ -485,7 +484,7 @@ public class RetentionService : MonoBehaviour
         if (State == null) return;
         RetentionStore.Save(State.Data);
         dirty = false;
-        nextSaveTime = Time.unscaledTime + SaveThrottleSeconds;
+        nextSaveTime = Time.unscaledTime + RetentionSavePolicy.ProgressSaveIntervalSeconds;
     }
 
     /// <summary>Проверяет смену даты/недели; при изменении сохраняет и обновляет множители.</summary>
@@ -641,5 +640,20 @@ public class RetentionService : MonoBehaviour
         ApplyOmenMultipliers();
         SaveNow();
         OnChanged?.Invoke();
+    }
+}
+
+/// <summary>
+/// Чистое правило записи прогресса удержания: тик медитации/каст/варка пишутся
+/// на диск не чаще раза в 5 секунд; награды, покупки, перековка и смена дня
+/// сохраняются мгновенно через SaveNow().
+/// </summary>
+public static class RetentionSavePolicy
+{
+    public const float ProgressSaveIntervalSeconds = 5f;
+
+    public static bool ShouldSaveProgress(float now, float nextAllowed)
+    {
+        return now >= nextAllowed;
     }
 }

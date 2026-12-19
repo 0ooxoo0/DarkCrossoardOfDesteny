@@ -543,7 +543,7 @@ public static class CodexDatabaseBuilder
     {
         RetentionConfig config = context.Retention;
         int rerollCost = config != null ? config.RerollCost : 20;
-        int daySealReward = config != null ? config.DaySealReward : 12;
+        int totalDailyStones = config != null ? config.TotalDailyStones : 50;
 
         for (int i = 0; i < RetentionOmens.All.Length; i++)
         {
@@ -575,8 +575,8 @@ public static class CodexDatabaseBuilder
                 var body = new StringBuilder();
                 body.AppendLine("Цель: " + action);
                 body.AppendLine("Награда: +" + task.reward + " духовных камней.");
-                body.AppendLine("Испытание обновляется каждый день. После выполнения всех 4 испытаний открывается «Печать дня» (+" +
-                                daySealReward + " камней).");
+                body.AppendLine("Испытание обновляется каждый день (4 из 6 по ротации). После выполнения всех 4 активных испытаний открывается «Печать дня» — она дополняет награды дня до " +
+                                totalDailyStones + " камней.");
                 body.AppendLine("Испытания входят в «Знамения Небес» — вкладка «Сегодня».");
 
                 var entry = CodexEntry.Create(CodexIds.Trial(task.id), title, CodexCategory.Trials,
@@ -586,7 +586,7 @@ public static class CodexDatabaseBuilder
             }
         }
 
-        BuildWeeklyTrialEntries(entries, seen, config, daySealReward);
+        BuildWeeklyTrialEntries(entries, seen, config);
 
         if (config != null && config.ShopEntries != null)
         {
@@ -643,7 +643,7 @@ public static class CodexDatabaseBuilder
     }
 
     private static void BuildWeeklyTrialEntries(List<CodexEntry> entries, HashSet<string> seen,
-        RetentionConfig config, int daySealReward)
+        RetentionConfig config)
     {
         const int count = 3;
         for (int i = 0; i < count; i++)
@@ -769,7 +769,7 @@ public static class CodexDatabaseBuilder
         RetentionConfig retention = context.Retention;
         AlchemyConfig alchemy = context.Alchemy;
         int rerollCost = retention != null ? retention.RerollCost : 20;
-        int daySealReward = retention != null ? retention.DaySealReward : 12;
+        int totalDailyStones = retention != null ? retention.TotalDailyStones : 50;
         int maxQi = config != null ? Mathf.RoundToInt(config.MaxQi) : 100;
         float qiRegen = config != null ? config.QiRegenPerSecond : 1f;
         float meditationQi = config != null ? config.MeditationQiRestorePerSecond : 6f;
@@ -984,28 +984,31 @@ public static class CodexDatabaseBuilder
 
         AddUnique(entries, seen, CodexEntry.Create(CodexIds.StatusSpiritualStones, "Духовные камни", CodexCategory.Statuses,
             "Валюта «Знамений Небес»: за испытания, печать дня, серию и недельные цели; тратится в лавке.",
-            "Духовные камни начисляются за ежедневные «Испытания Знамения» (4 задания), «Печать дня» (+" + daySealReward + "), " +
-            "серию дней «Непрерывность Пути» и недельные «Испытания Луны».\n" +
+            "Духовные камни начисляются за ежедневные «Испытания Знамения» (4 из 6 по ротации), «Печать дня» (добор до " +
+            totalDailyStones + " камней в день), серию дней «Непрерывность Пути» и недельные «Испытания Луны».\n" +
             "Всего за день можно получить до " + DescribeDailyStoneTotal(retention) + " камней.\n" +
             "Камни тратят в «Лавке Скитальца Дао»: пилюли, травы, руды, ядра, эссенции и Семена Дао (60 камней, 1 раз за сохранение).\n" +
-            "Перековка знамения стоит " + rerollCost + " камней (1 раз в день).\n" +
+            "Перековка знамения стоит " + rerollCost + " камней (1 раз в день); Великое Знамение Небес по воскресеньям не перековывается.\n" +
             "Связанные темы: " + CodexRichText.Link(CodexIds.OmenOverview, "Знамения Небес") + ", " +
             CodexRichText.Link(CodexIds.StatusDaySeal, "Печать дня") + ", " +
             CodexRichText.Link(CodexIds.StatusStreak, "Непрерывность Пути") + ".",
             CodexIds.OmenOverview, CodexIds.StatusDaySeal, CodexIds.StatusStreak));
 
         AddUnique(entries, seen, CodexEntry.Create(CodexIds.StatusDaySeal, "Печать дня", CodexCategory.Statuses,
-            "Награда за выполнение всех 4 ежедневных испытаний Знамения: +" + daySealReward + " духовных камней.",
-            "Выполните все 4 ежедневных «Испытания Знамения» и заберите «Печать дня» на вкладке «Сегодня».\n" +
-            "Награда: +" + daySealReward + " духовных камней. Кнопка «Забрать всё» собирает готовые награды заданий и печати.\n" +
-            "Печать и задания обновляются каждый день.",
+            "Награда за выполнение всех 4 активных ежедневных испытаний Знамения: добор до " + totalDailyStones + " камней в день.",
+            "Выполните все 4 активных ежедневных «Испытания Знамения» и заберите «Печать дня» на вкладке «Сегодня».\n" +
+            "Награда: добор до " + totalDailyStones + " камней в день — сумма наград 4 активных заданий и печати всегда равна этому числу. " +
+            "Кнопка «Забрать всё» собирает готовые награды заданий и печати.\n" +
+            "Печать и задания обновляются каждый день: 4 задания выбираются из пула 6 по ротации.",
             CodexIds.OmenOverview, CodexIds.StatusSpiritualStones, CodexIds.StatusStreak));
 
         AddUnique(entries, seen, CodexEntry.Create(CodexIds.StatusStreak, "Непрерывность Пути", CodexCategory.Statuses,
-            "Серия дней: за каждый день подряд начисляются духовные камни; пропуск сбрасывает серию.",
+            "Серия дней: за каждый день подряд начисляются духовные камни; «Небесная отсрочка» закрывает один пропущенный день.",
             "Каждый день, заходя в игру, вы получаете награду серии: +" + DescribeStreakRewards(retention) +
             " духовных камней по кругу 7 дней.\n" +
-            "Если пропустить день, серия сбрасывается к первому дню.\n" +
+            "На каждом 7-м дне непрерывной серии вы получаете заряд «Небесной отсрочки» (до 2). Если пропустить ровно один день, " +
+            "отсрочка сохранит серию и потратит один заряд; пропуск двух и более дней сбрасывает серию к первому дню.\n" +
+            "После возвращения в игру «Сводка странствий» покажет, сколько дней прошло, что случилось с серией и какое новое знамение ждёт.\n" +
             "Прогресс серии виден на вкладке «Сегодня» в «Знамениях Небес».",
             CodexIds.OmenOverview, CodexIds.StatusDaySeal, CodexIds.StatusSpiritualStones));
 
