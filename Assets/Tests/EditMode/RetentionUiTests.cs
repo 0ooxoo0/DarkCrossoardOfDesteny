@@ -1,4 +1,5 @@
 using System;
+using DarkCrossroad.World;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -55,6 +56,7 @@ public class RetentionUiTests
 
             Assert.That(RetentionPanelModel.FormatHudStonesLine(state),
                 Is.EqualTo("Духовные камни: 5 · Серия: 1 дн."));
+            Assert.That(RetentionPanelModel.FormatHudTasksLine(state), Is.EqualTo("Испытания: 0 / 4"));
             Assert.That(RetentionPanelModel.FormatStreakLine(state),
                 Is.EqualTo("Серия: 1 дн. · награда сегодня +5"));
 
@@ -73,6 +75,86 @@ public class RetentionUiTests
             Assert.That(RetentionPanelModel.FormatOmenCardTitle(card), Does.StartWith("Знамение дня: "));
             Assert.That(RetentionPanelModel.FormatOmenDescription(card), Is.Not.Empty);
             Assert.That(RetentionPanelModel.FormatOmenEffect(card), Is.Not.Empty);
+        }
+        finally
+        {
+            DestroyConfig(config);
+        }
+    }
+
+    [Test]
+    public void HudLayout_DoesNotOverlapMinimap_AtResolutions()
+    {
+        float[] widths = { 1280f, 1366f, 1600f, 1920f, 1920f, 2560f, 2560f, 3840f };
+        float[] heights = { 720f, 768f, 900f, 1080f, 1200f, 1440f, 1080f, 2160f };
+        float minimapBottom = MapOverlayModel.MinimapMargin + MapOverlayModel.MinimapSize;
+
+        for (int i = 0; i < widths.Length; i++)
+        {
+            float scale = RetentionHudLayout.CanvasScaleFor(widths[i], heights[i]);
+            Vector2 position = RetentionHudLayout.ComputeAnchoredPosition(scale);
+            float chipTopPixels = -position.y * scale;
+            float gapPixels = chipTopPixels - minimapBottom;
+            Assert.That(gapPixels, Is.GreaterThanOrEqualTo(RetentionHudLayout.ChipGapPixels - 0.01f),
+                "Чип на " + widths[i] + "×" + heights[i] + " перекрывается миникартой (зазор " + gapPixels + " px).");
+            Assert.That(gapPixels, Is.EqualTo(RetentionHudLayout.ChipGapPixels).Within(0.01f),
+                "Зазор под миникартой должен быть одинаковым в пикселях на " + widths[i] + "×" + heights[i] + ".");
+            Assert.That(chipTopPixels, Is.EqualTo(220f).Within(0.01f));
+        }
+
+        // Чип целиком под миникартой: высота 92 px в единицах канваса.
+        Assert.That(RetentionHudLayout.ChipHeight, Is.EqualTo(92f));
+        Assert.That(RetentionHudLayout.ComputeAnchoredPosition(0f), Is.EqualTo(RetentionHudLayout.ComputeAnchoredPosition(1f)),
+            "Некорректный масштаб страхуется значением 1.");
+        Assert.That(RetentionHudLayout.CanvasScaleFor(0f, 0f), Is.GreaterThan(0.01f));
+    }
+
+    [Test]
+    public void HudLayout_AlignsRightMargin()
+    {
+        float[] widths = { 1280f, 1366f, 1600f, 1920f, 1920f, 2560f, 2560f, 3840f };
+        float[] heights = { 720f, 768f, 900f, 1080f, 1200f, 1440f, 1080f, 2160f };
+
+        for (int i = 0; i < widths.Length; i++)
+        {
+            float scale = RetentionHudLayout.CanvasScaleFor(widths[i], heights[i]);
+            Vector2 position = RetentionHudLayout.ComputeAnchoredPosition(scale);
+            float rightMarginPixels = -position.x * scale;
+            Assert.That(rightMarginPixels, Is.EqualTo(MapOverlayModel.MinimapMargin).Within(1f),
+                "Правый край чипа должен совпадать с отступом миникарты на " + widths[i] + "×" + heights[i] + ".");
+        }
+
+        // 1920×1080: scale = 1, отступ справа 12, верх 220 (низ миникарты 212 + зазор 8).
+        Assert.That(RetentionHudLayout.CanvasScaleFor(1920f, 1080f), Is.EqualTo(1f).Within(0.001f));
+        Vector2 fullHd = RetentionHudLayout.ComputeAnchoredPosition(1f);
+        Assert.That(fullHd, Is.EqualTo(new Vector2(-12f, -220f)));
+    }
+
+    [Test]
+    public void HudModel_FormatsTasksLine_ForProgressReadyAndClaimed()
+    {
+        RetentionConfig config = MakeConfig();
+        try
+        {
+            RetentionState state = RetentionState.CreateNew(config, 4242, "2026-01-10");
+            Assert.That(RetentionPanelModel.FormatHudTasksLine(state), Is.EqualTo("Испытания: 0 / 4"));
+            Assert.That(RetentionPanelModel.HasClaimableRewards(state), Is.False);
+
+            state.RegisterMeditationSeconds(60f);
+            Assert.That(RetentionPanelModel.FormatHudTasksLine(state), Is.EqualTo("Забрать награды: +8 камней"));
+            Assert.That(RetentionPanelModel.HasClaimableRewards(state), Is.True);
+
+            Assert.That(state.TryClaimTask(RetentionDailyTasks.Meditate), Is.True);
+            Assert.That(RetentionPanelModel.FormatHudTasksLine(state), Is.EqualTo("Испытания: 1 / 4"));
+            Assert.That(RetentionPanelModel.HasClaimableRewards(state), Is.False);
+
+            for (int i = 0; i < 8; i++) state.RegisterAbilityCast();
+            state.RegisterXpDelta(120);
+            state.RegisterCraft();
+            Assert.That(RetentionPanelModel.FormatHudTasksLine(state), Is.EqualTo("Забрать награды: +42 камней"),
+                "Готовые задания (30) + печать дня (12) = 42 камня.");
+            Assert.That(state.TryClaimAllReady(), Is.EqualTo(42));
+            Assert.That(RetentionPanelModel.FormatHudTasksLine(state), Is.EqualTo("Испытания: 4 / 4 · Печать забрана"));
         }
         finally
         {

@@ -214,6 +214,35 @@ public static class RetentionPanelModel
         return "Духовные камни: " + state.Stones + " · Серия: " + state.Streak + " дн.";
     }
 
+    /// <summary>Сумма наград готовых к получению заданий и доступной печати дня.</summary>
+    public static int GetClaimableRewardTotal(RetentionState state)
+    {
+        if (state == null) return 0;
+        int total = 0;
+        for (int i = 0; i < state.TaskCount; i++)
+        {
+            if (state.CanClaimTask(i)) total += state.GetTaskReward(i);
+        }
+        if (state.CanClaimSeal) total += state.Config.DaySealReward;
+        return total;
+    }
+
+    public static bool HasClaimableRewards(RetentionState state)
+    {
+        return GetClaimableRewardTotal(state) > 0;
+    }
+
+    /// <summary>Вторая строка HUD-чипа: прогресс заданий или готовность наград/печати.</summary>
+    public static string FormatHudTasksLine(RetentionState state)
+    {
+        if (state == null) return "Испытания: 0 / " + RetentionState.DailyTaskCount;
+        if (state.DaySealClaimed)
+            return "Испытания: " + state.TaskCount + " / " + state.TaskCount + " · Печать забрана";
+        int claimable = GetClaimableRewardTotal(state);
+        if (claimable > 0) return "Забрать награды: +" + claimable + " камней";
+        return "Испытания: " + CountCompletedTasks(state) + " / " + state.TaskCount;
+    }
+
     public static string FormatStonesLine(RetentionState state)
     {
         return "Духовные камни: " + (state != null ? state.Stones : 0);
