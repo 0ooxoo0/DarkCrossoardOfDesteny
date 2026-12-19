@@ -31,6 +31,8 @@ public sealed class TutorialController : MonoBehaviour
     private TextMeshProUGUI titleLabel;
     private TextMeshProUGUI bodyLabel;
     private TextMeshProUGUI objectiveLabel;
+    private CodexLinkBinder bodyBinder;
+    private CodexLinkBinder objectiveBinder;
     private TextMeshProUGUI statusLabel;
     private Image progressFill;
     private Button backButton;
@@ -491,6 +493,7 @@ public sealed class TutorialController : MonoBehaviour
             CultivationUIFactory.TextMain, TextAlignmentOptions.TopLeft);
         bodyLabel.lineSpacing = 4f;
         PlaceTopLeft(bodyLabel.rectTransform, 24f, 132f, 412f, 262f);
+        bodyBinder = CodexLinkBinder.Attach(bodyLabel);
 
         var separator = CultivationUIFactory.CreateImage("Separator", card, new Color(0.78f, 0.64f, 0.36f, 0.25f));
         separator.raycastTarget = false;
@@ -511,6 +514,7 @@ public sealed class TutorialController : MonoBehaviour
             CultivationUIFactory.TextMain, TextAlignmentOptions.MidlineLeft);
         CultivationUIFactory.Stretch(objectiveLabel.rectTransform);
         objectiveLabel.margin = new Vector4(12f, 4f, 12f, 4f);
+        objectiveBinder = CodexLinkBinder.Attach(objectiveLabel);
 
         statusLabel = CultivationUIFactory.CreateText("Status", card, string.Empty, 14f,
             CultivationUIFactory.TextMuted, TextAlignmentOptions.MidlineLeft);
@@ -554,8 +558,10 @@ public sealed class TutorialController : MonoBehaviour
         sectionLabel.text = step.Section.ToUpperInvariant();
         counterLabel.text = (progress.CurrentIndex + 1) + " / " + progress.StepCount;
         titleLabel.text = step.Title;
-        bodyLabel.text = step.Body;
-        objectiveLabel.text = step.Objective;
+        bodyBinder?.ClearHover();
+        objectiveBinder?.ClearHover();
+        bodyLabel.text = CodexRichText.Linkify(step.Body);
+        objectiveLabel.text = CodexRichText.Linkify(step.Objective);
 
         if (step.IsInformational)
         {

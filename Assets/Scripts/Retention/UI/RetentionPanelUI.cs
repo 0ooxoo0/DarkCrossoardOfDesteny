@@ -93,6 +93,54 @@ public class RetentionPanelUI : MonoBehaviour
 
     public bool IsOpen { get; private set; }
 
+    /// <summary>Заголовок знамения дня с TMP-ссылкой Codex.</summary>
+    public static string FormatOmenLinkTitle(RetentionState state)
+    {
+        string title = RetentionPanelModel.FormatOmenCardTitle(state);
+        return state != null ? CodexRichText.Link(CodexIds.Omen(state.Omen.Id), title) : title;
+    }
+
+    /// <summary>Название ежедневного испытания как ссылка Codex (trial.*).</summary>
+    public static string FormatTaskLinkTitle(RetentionTaskRowModel row)
+    {
+        if (row == null) return string.Empty;
+        return string.IsNullOrEmpty(row.Id) ? row.Title : CodexRichText.Link(CodexIds.Trial(row.Id), row.Title);
+    }
+
+    /// <summary>Название товара лавки как ссылка Codex (shop.*) с количеством.</summary>
+    public static string FormatShopLinkTitle(RetentionShopRowModel row)
+    {
+        if (row == null) return string.Empty;
+        string title = string.IsNullOrEmpty(row.Id) ? row.Title : CodexRichText.Link(CodexIds.Shop(row.Id), row.Title);
+        return string.IsNullOrEmpty(row.QuantityText) ? title : title + " " + row.QuantityText;
+    }
+
+    /// <summary>Название недельного испытания как ссылка Codex (trial.weekly_*).</summary>
+    public static string FormatWeeklyLinkTitle(RetentionWeeklyRowModel row)
+    {
+        if (row == null) return string.Empty;
+        return CodexRichText.Link(CodexIds.WeeklyTrial(row.Index), row.Title);
+    }
+
+    /// <summary>Строка серии дней со ссылкой Codex (status.streak).</summary>
+    public static string FormatStreakLinkLine(RetentionState state)
+    {
+        return CodexRichText.Link(CodexIds.StatusStreak, RetentionPanelModel.FormatStreakLine(state));
+    }
+
+    /// <summary>Строка духовных камней со ссылкой Codex (status.spiritual_stones).</summary>
+    public static string FormatStonesLinkLine(RetentionState state)
+    {
+        return CodexRichText.Link(CodexIds.StatusSpiritualStones, RetentionPanelModel.FormatStonesLine(state));
+    }
+
+    /// <summary>Причина/подсказка перековки со ссылкой Codex на знамения.</summary>
+    public static string FormatRerollReasonLink(RetentionState state)
+    {
+        return CodexRichText.Link(CodexIds.OmenOverview, "Перековка знамения") + " · " +
+               RetentionPanelModel.FormatRerollReason(state);
+    }
+
     public void Build(RetentionService retentionService, Transform parent)
     {
         if (built) return;
@@ -147,6 +195,7 @@ public class RetentionPanelUI : MonoBehaviour
             CultivationUIFactory.Gold, TextAlignmentOptions.TopRight);
         CultivationUIFactory.Place(headerStonesLabel.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
             new Vector2(-70f, -24f), new Vector2(420f, 30f));
+        CodexLinkBinder.Attach(headerStonesLabel);
 
         var todayRect = CultivationUIFactory.CreateRect("Today Tab", window);
         CultivationUIFactory.Place(todayRect, new Vector2(0f, 1f), new Vector2(0f, 1f),
@@ -181,6 +230,7 @@ public class RetentionPanelUI : MonoBehaviour
             CultivationUIFactory.Gold, TextAlignmentOptions.TopLeft);
         CultivationUIFactory.Place(omenNameLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(14f, -6f), new Vector2(ContentWidth - 28f, 28f));
+        CodexLinkBinder.Attach(omenNameLabel);
 
         omenDescriptionLabel = CultivationUIFactory.CreateText("Omen Description", omenCard.rectTransform,
             string.Empty, 13f, CultivationUIFactory.TextMuted, TextAlignmentOptions.TopLeft);
@@ -211,6 +261,7 @@ public class RetentionPanelUI : MonoBehaviour
                 CultivationUIFactory.TextMain, TextAlignmentOptions.MidlineLeft);
             CultivationUIFactory.Place(widgets.Title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(12f, -4f), new Vector2(270f, 22f));
+            CodexLinkBinder.Attach(widgets.Title);
 
             widgets.Bar = CultivationUIFactory.CreateBar("Progress", rowImage.rectTransform,
                 CultivationUIFactory.Gold, out _, out _);
@@ -262,6 +313,7 @@ public class RetentionPanelUI : MonoBehaviour
             CultivationUIFactory.TextMain, TextAlignmentOptions.MidlineLeft);
         CultivationUIFactory.Place(streakLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(4f, -380f), new Vector2(560f, 22f));
+        CodexLinkBinder.Attach(streakLabel);
 
         for (int i = 0; i < streakDots.Length; i++)
         {
@@ -288,6 +340,7 @@ public class RetentionPanelUI : MonoBehaviour
             CultivationUIFactory.TextMuted, TextAlignmentOptions.MidlineLeft);
         CultivationUIFactory.Place(rerollReasonLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(268f, -444f), new Vector2(660f, 26f));
+        CodexLinkBinder.Attach(rerollReasonLabel);
     }
 
     private void BuildShopTab(RectTransform parent)
@@ -296,6 +349,7 @@ public class RetentionPanelUI : MonoBehaviour
             CultivationUIFactory.Gold, TextAlignmentOptions.MidlineLeft);
         CultivationUIFactory.Place(shopStonesLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(4f, 0f), new Vector2(600f, 24f));
+        CodexLinkBinder.Attach(shopStonesLabel);
 
         shopStatusLabel = CultivationUIFactory.CreateText("Shop Status", parent, string.Empty, 13f,
             CultivationUIFactory.Danger, TextAlignmentOptions.MidlineLeft);
@@ -325,6 +379,7 @@ public class RetentionPanelUI : MonoBehaviour
             CultivationUIFactory.Place(widgets.Title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(10f, -3f), new Vector2(310f, 18f));
             widgets.Title.overflowMode = TextOverflowModes.Ellipsis;
+            CodexLinkBinder.Attach(widgets.Title);
 
             widgets.Price = CultivationUIFactory.CreateText("Price", rowImage.rectTransform, string.Empty, 12f,
                 CultivationUIFactory.Gold, TextAlignmentOptions.TopLeft);
@@ -376,6 +431,7 @@ public class RetentionPanelUI : MonoBehaviour
                 CultivationUIFactory.Gold, TextAlignmentOptions.MidlineLeft);
             CultivationUIFactory.Place(widgets.Title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(12f, -6f), new Vector2(360f, 24f));
+            CodexLinkBinder.Attach(widgets.Title);
 
             widgets.Bar = CultivationUIFactory.CreateBar("Progress", rowImage.rectTransform,
                 CultivationUIFactory.Success, out _, out _);
@@ -509,7 +565,7 @@ public class RetentionPanelUI : MonoBehaviour
         RetentionState state = service.State;
 
         if (headerStonesLabel != null)
-            headerStonesLabel.text = RetentionPanelModel.FormatStonesLine(state);
+            headerStonesLabel.text = FormatStonesLinkLine(state);
 
         if (todayTab != null) todayTab.gameObject.SetActive(currentTab == 0);
         if (shopTab != null) shopTab.gameObject.SetActive(currentTab == 1);
@@ -543,7 +599,7 @@ public class RetentionPanelUI : MonoBehaviour
             }
 
             RetentionWeeklyRowModel row = rows[i];
-            widgets.Title.text = row.Title;
+            widgets.Title.text = FormatWeeklyLinkTitle(row);
             widgets.Progress.text = row.ProgressText;
             widgets.Reward.text = row.RewardText;
             if (widgets.Bar != null) widgets.Bar.value = row.Progress01;
@@ -555,7 +611,7 @@ public class RetentionPanelUI : MonoBehaviour
     private void RefreshToday(RetentionState state)
     {
         if (omenNameLabel != null)
-            omenNameLabel.text = RetentionPanelModel.FormatOmenCardTitle(state);
+            omenNameLabel.text = FormatOmenLinkTitle(state);
         if (omenDescriptionLabel != null)
             omenDescriptionLabel.text = RetentionPanelModel.FormatOmenDescription(state);
         if (omenEffectLabel != null)
@@ -575,7 +631,7 @@ public class RetentionPanelUI : MonoBehaviour
             }
 
             RetentionTaskRowModel row = rows[i];
-            widgets.Title.text = row.Title;
+            widgets.Title.text = FormatTaskLinkTitle(row);
             widgets.Progress.text = row.ProgressText;
             widgets.Reward.text = row.RewardText;
             if (widgets.Bar != null) widgets.Bar.value = row.Progress01;
@@ -594,7 +650,7 @@ public class RetentionPanelUI : MonoBehaviour
         if (sealLabel != null)
             sealLabel.text = RetentionPanelModel.FormatSealButtonLabel(state);
         if (streakLabel != null)
-            streakLabel.text = RetentionPanelModel.FormatStreakLine(state);
+            streakLabel.text = FormatStreakLinkLine(state);
 
         int cycleDay = RetentionPanelModel.GetStreakCycleDay(state);
         for (int i = 0; i < streakDots.Length; i++)
@@ -612,13 +668,13 @@ public class RetentionPanelUI : MonoBehaviour
         if (rerollLabel != null)
             rerollLabel.text = RetentionPanelModel.FormatRerollButton(state);
         if (rerollReasonLabel != null)
-            rerollReasonLabel.text = RetentionPanelModel.FormatRerollReason(state);
+            rerollReasonLabel.text = FormatRerollReasonLink(state);
     }
 
     private void RefreshShop(RetentionState state)
     {
         if (shopStonesLabel != null)
-            shopStonesLabel.text = RetentionPanelModel.FormatStonesLine(state);
+            shopStonesLabel.text = FormatStonesLinkLine(state);
 
         RetentionShopRowModel[] rows = RetentionPanelModel.BuildShopRows(state, service.Inventory);
 
@@ -632,9 +688,7 @@ public class RetentionPanelUI : MonoBehaviour
             }
 
             RetentionShopRowModel row = rows[i];
-            widgets.Title.text = string.IsNullOrEmpty(row.QuantityText)
-                ? row.Title
-                : row.Title + " " + row.QuantityText;
+            widgets.Title.text = FormatShopLinkTitle(row);
             widgets.Price.text = row.PriceText;
             widgets.Limit.text = row.LimitText;
             if (widgets.Hint != null) widgets.Hint.text = row.Hint ?? string.Empty;
