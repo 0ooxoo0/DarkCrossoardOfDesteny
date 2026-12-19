@@ -55,8 +55,6 @@ public class InventoryPanelUI : MonoBehaviour
     private int selectedIndex = -1;
     private bool isOpen;
     private float previousTimeScale = 1f;
-    private CursorLockMode previousLockMode = CursorLockMode.None;
-    private bool previousCursorVisible;
 
     /// <summary>Открыта ли панель прямо сейчас.</summary>
     public bool IsOpen => isOpen;
@@ -164,8 +162,11 @@ public class InventoryPanelUI : MonoBehaviour
 
     private void OnDestroy()
     {
-        // Чтобы выход из сцены не оставил игру на паузе.
-        if (isOpen) RestoreGameState();
+        // Чтобы выход из сцены не оставил игру на паузе/в стеке панелей.
+        if (!isOpen) return;
+        isOpen = false;
+        RestoreGameState();
+        GameMenuController.Instance?.NotifyClosed(gameObject);
     }
 
     /// <summary>Открывает панель, если она закрыта, и наоборот.</summary>
@@ -183,8 +184,6 @@ public class InventoryPanelUI : MonoBehaviour
         GameMenuController.Instance?.OpenPanel(gameObject);
 
         previousTimeScale = Time.timeScale;
-        previousLockMode = Cursor.lockState;
-        previousCursorVisible = Cursor.visible;
 
         if (windowRoot != null) windowRoot.SetActive(true);
         Cursor.lockState = CursorLockMode.None;
@@ -203,7 +202,6 @@ public class InventoryPanelUI : MonoBehaviour
     {
         if (!isOpen) return;
         isOpen = false;
-        GameMenuController.Instance?.NotifyClosed(gameObject);
 
         dragController?.EndDrag();
         tooltip?.Hide();
@@ -212,6 +210,10 @@ public class InventoryPanelUI : MonoBehaviour
 
         if (windowRoot != null) windowRoot.SetActive(false);
         RestoreGameState();
+        GameMenuController.Instance?.NotifyClosed(gameObject);
+        // Не восстанавливаем «сырой» прежний LockMode: инвентарь могли открыть с карты
+        // или из Alt, когда курсор уже был свободен. Решает единый владелец курсора.
+        GameMenuController.Instance?.RestoreCursorIfIdle();
     }
 
     /// <summary>Выделяет слот для кнопок действий.</summary>
@@ -345,9 +347,6 @@ public class InventoryPanelUI : MonoBehaviour
         SetControlsEnabled(true);
 
         if (pauseWhileOpen) Time.timeScale = previousTimeScale;
-
-        Cursor.lockState = previousLockMode;
-        Cursor.visible = previousCursorVisible;
     }
 
     /// <summary>Отключает и возвращает управление игроком на время панели.</summary>

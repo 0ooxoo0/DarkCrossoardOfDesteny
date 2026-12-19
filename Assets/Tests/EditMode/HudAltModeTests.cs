@@ -28,6 +28,7 @@ public class HudAltModeTests
         HudAltModeController.ResetForTests();
         PauseCoordinator.ResetForTests();
         LootInteractionRules.CursorLockOverrideForTests = null;
+        GameMenuController.CursorSetterForTests = null;
     }
 
     [TearDown]
@@ -42,6 +43,7 @@ public class HudAltModeTests
         HudAltModeController.ResetForTests();
         PauseCoordinator.ResetForTests();
         LootInteractionRules.CursorLockOverrideForTests = null;
+        GameMenuController.CursorSetterForTests = null;
         Time.timeScale = savedTimeScale;
     }
 
@@ -282,6 +284,62 @@ public class HudAltModeTests
             "На открытой полной карте клики по кнопкам не должны бить.");
         HudPointerMode.SetMapOverlayActive(false);
         Assert.That(player.AttackInputBlockedForTests, Is.False);
+    }
+
+    [Test]
+    public void InventoryClose_AfterMapOrAlt_RestoresCursorOnlyWhenAltReleased()
+    {
+        var menuHost = Track(new GameObject("InventoryCursorMenuProbe"));
+        menuHost.AddComponent<GameMenuController>();
+
+        var inventoryHost = Track(new GameObject("InventoryCursorProbe"));
+        var window = new GameObject("InventoryWindowProbe");
+        window.transform.SetParent(inventoryHost.transform, false);
+        InventoryPanelUI inventory = inventoryHost.AddComponent<InventoryPanelUI>();
+        SetField(inventory, "windowRoot", window);
+        SetField(inventory, "pauseWhileOpen", false);
+
+        var applied = new List<CursorLockMode>();
+        GameMenuController.CursorSetterForTests = (mode, visible) =>
+        {
+            applied.Add(mode);
+            Assert.That(visible, Is.False, "После закрытия инвентаря курсор должен быть скрыт.");
+        };
+
+        // 1) Инвентарь открыт с полной карты/Alt (курсор уже свободен), карта закрылась,
+        // Alt не зажат: закрытие обязано вернуть захват курсора, а не старый None.
+        HudPointerMode.SetMapOverlayActive(true);
+        inventory.Open();
+        HudPointerMode.SetMapOverlayActive(false);
+        inventory.Close();
+
+        Assert.That(inventory.IsOpen, Is.False);
+        Assert.That(applied, Is.Not.Empty, "Закрытие инвентаря должно вернуть захват курсора.");
+        Assert.That(applied, Has.All.EqualTo(CursorLockMode.Locked),
+            "Без зажатого Alt курсор после инвентаря обязан стать Locked, а не None.");
+        foreach (CursorLockMode mode in applied)
+            Assert.That(mode, Is.EqualTo(CursorLockMode.Locked));
+
+        // 2) Alt всё ещё зажат: курсор остаётся свободным до отпускания Alt.
+        applied.Clear();
+        var altHost = Track(new GameObject("InventoryCursorAltProbe"));
+        HudAltModeController alt = altHost.AddComponent<HudAltModeController>();
+        alt.StepForTests(true, false, false, CursorLockMode.Locked, false);
+        Assert.That(GameMenuController.CursorRestoreBlockedByAlt, Is.True);
+
+        inventory.Open();
+        inventory.Close();
+
+        Assert.That(applied, Is.Empty,
+            "Пока Alt зажат, закрытие инвентаря не должно захватывать курсор.");
+        Assert.That(GameMenuController.CursorRestoreBlockedByAlt, Is.True);
+    }
+
+    private static void SetField(object target, string name, object value)
+    {
+        FieldInfo field = target.GetType().GetField(name, Private);
+        Assert.That(field, Is.Not.Null, "Не найдено поле " + name);
+        field.SetValue(target, value);
     }
 
     private static void Invoke(object target, string methodName, params object[] arguments)

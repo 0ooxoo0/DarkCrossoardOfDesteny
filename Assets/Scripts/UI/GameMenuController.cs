@@ -371,6 +371,9 @@ public class GameMenuController : MonoBehaviour
     internal static bool CursorRestoreBlockedByAlt =>
         HudAltModeController.IsHeld || HudPointerMode.IsActive || HudPointerMode.IsMapOverlayActive;
 
+    /// <summary>Подмена записи курсора в EditMode-тестах (в редакторе Cursor.lockState ненадёжен).</summary>
+    internal static System.Action<CursorLockMode, bool> CursorSetterForTests;
+
     /// <summary>
     /// Возвращает захват курсора, когда стек панелей опустел и меню паузы закрыто.
     /// Пока зажат Alt (или открыт экран карты/культивации), курсор не захватываем.
@@ -388,8 +391,19 @@ public class GameMenuController : MonoBehaviour
             cultivationUi.MeditationScreen.IsOpen)
             return;
 
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+        ApplyCursorLock(CursorLockMode.Locked, false);
+    }
+
+    private static void ApplyCursorLock(CursorLockMode lockMode, bool visible)
+    {
+        if (CursorSetterForTests != null)
+        {
+            CursorSetterForTests(lockMode, visible);
+            return;
+        }
+
+        Cursor.lockState = lockMode;
+        Cursor.visible = visible;
     }
 
     private void WirePauseButtons()
