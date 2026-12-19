@@ -57,7 +57,10 @@ public sealed class AudioService : MonoBehaviour
         }
 
         var go = new GameObject("AudioService");
-        go.AddComponent<AudioService>();
+        AudioService service = go.AddComponent<AudioService>();
+        // В EditMode AddComponent не вызывает Awake, поэтому назначаем Instance явно,
+        // чтобы EnsureExists() никогда не вернул null (меню/панели зовут Play сразу).
+        if (Instance == null) Instance = service;
         return Instance;
     }
 

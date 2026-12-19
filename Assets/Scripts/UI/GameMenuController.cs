@@ -169,7 +169,7 @@ public class GameMenuController : MonoBehaviour
         if (TryCloseGuardedPanel(panel)) return;
 
         if (panel.activeSelf)
-            panel.SendMessage("Close", SendMessageOptions.DontRequireReceiver);
+            InvokeClose(panel);
         if (panel.activeSelf) panel.SetActive(false);
 
         if (openPanels.Contains(panel))
@@ -215,6 +215,39 @@ public class GameMenuController : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Вызывает Close() у компонента панели напрямую (без SendMessage):
+    /// так закрытие работает и в Play Mode, и в EditMode-тестах, и на неактивных объектах.
+    /// </summary>
+    private static void InvokeClose(GameObject panel)
+    {
+        if (panel == null) return;
+
+        MonoBehaviour[] behaviours = panel.GetComponents<MonoBehaviour>();
+        for (int i = 0; i < behaviours.Length; i++)
+        {
+            MonoBehaviour behaviour = behaviours[i];
+            if (behaviour == null) continue;
+
+            System.Reflection.MethodInfo close = behaviour.GetType().GetMethod(
+                "Close",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
+                null, System.Type.EmptyTypes, null);
+            if (close == null || close.DeclaringType == typeof(MonoBehaviour)) continue;
+
+            try
+            {
+                close.Invoke(behaviour, null);
+            }
+            catch (System.Exception exception)
+            {
+                Debug.LogException(exception, behaviour);
+            }
+
+            return;
+        }
+    }
+
     /// <summary>Закрывает верхнюю панель стека.</summary>
     public void CloseTopPanel()
     {
@@ -234,7 +267,7 @@ public class GameMenuController : MonoBehaviour
         if (TryCloseGuardedPanel(panel)) return;
 
         // У панелей разный Close (инвентарь, культивация, скиллы, алхимия, настройки).
-        panel.SendMessage("Close", SendMessageOptions.DontRequireReceiver);
+        InvokeClose(panel);
         if (panel != null && panel.activeSelf) panel.SetActive(false);
 
         // Если у панели не было Close(), NotifyClosed снимает её со стеком,
