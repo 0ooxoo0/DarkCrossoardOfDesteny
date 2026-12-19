@@ -233,9 +233,9 @@ public class RetentionService : MonoBehaviour
                 if (whole > 0)
                 {
                     meditationAccumulator -= whole;
-                    int before = CountCompletedTasks();
+                    int maskBefore = CompletedTaskMask();
                     if (State.RegisterMeditationSeconds(whole))
-                        AfterProgressChanged(before);
+                        AfterProgressChanged(maskBefore);
                 }
             }
         }
@@ -343,17 +343,6 @@ public class RetentionService : MonoBehaviour
             alchemy.ExternalSuccessBonus = 0f;
     }
 
-    private int CountCompletedTasks()
-    {
-        if (State == null) return 0;
-        int count = 0;
-        for (int i = 0; i < State.TaskCount; i++)
-        {
-            if (State.IsTaskComplete(i)) count++;
-        }
-        return count;
-    }
-
     private void HandleExperienceQiChanged(int current, int max)
     {
         if (State == null) return;
@@ -368,25 +357,25 @@ public class RetentionService : MonoBehaviour
         lastExperienceQi = current;
         if (delta <= 0) return;
 
-        int before = CountCompletedTasks();
+        int maskBefore = CompletedTaskMask();
         if (State.RegisterXpDelta(delta))
-            AfterProgressChanged(before);
+            AfterProgressChanged(maskBefore);
     }
 
     private void HandleAbilityActivated(int slot, AbilityData ability)
     {
         if (State == null) return;
-        int before = CountCompletedTasks();
+        int maskBefore = CompletedTaskMask();
         if (State.RegisterAbilityCast())
-            AfterProgressChanged(before);
+            AfterProgressChanged(maskBefore);
     }
 
     private void HandleCrafted(AlchemyResult result)
     {
         if (State == null) return;
-        int before = CountCompletedTasks();
+        int maskBefore = CompletedTaskMask();
         if (State.RegisterCraft())
-            AfterProgressChanged(before);
+            AfterProgressChanged(maskBefore);
     }
 
     /// <summary>Травы, которые засчитываются в «Дар земли».</summary>
@@ -408,18 +397,63 @@ public class RetentionService : MonoBehaviour
         // 2×herb_mortal = 12 камней → 4 травы → награда 10, net −2 (невыгодно).
         if (IsGatherItemId(item.itemId))
         {
-            int before = CountCompletedTasks();
-            if (State.RegisterGather(count)) AfterProgressChanged(before);
+            int maskBefore = CompletedTaskMask();
+            if (State.RegisterGather(count)) AfterProgressChanged(maskBefore);
         }
         else if (IsHuntItemId(item.itemId))
         {
-            int before = CountCompletedTasks();
-            if (State.RegisterHunt(count)) AfterProgressChanged(before);
+            int maskBefore = CompletedTaskMask();
+            if (State.RegisterHunt(count)) AfterProgressChanged(maskBefore);
         }
     }
 
-    private void AfterProgressChanged(int completedBefore)
+    private int CompletedTaskMask()
     {
+        if (State == null) return 0;
+        int mask = 0;
+        for (int i = 0; i < State.TaskCount; i++)
+        {
+            if (State.IsTaskComplete(i)) mask |= 1 << i;
+        }
+        return mask;
+    }
+
+    private static int CountBits(int mask)
+    {
+        int count = 0;
+        while (mask != 0)
+        {
+            count += mask & 1;
+            mask >>= 1;
+        }
+        return count;
+    }
+
+    private static void ShowToast(string text, float duration)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        CultivationUIRoot uiRoot = CultivationUIRoot.Instance;
+        if (uiRoot != null) uiRoot.ShowToast(text, duration);
+    }
+
+    private void AfterProgressChanged(int completedMaskBefore)
+    {
+        if (State != null)
+        {
+            int afterMask = CompletedTaskMask();
+            int newlyCompleted = afterMask & ~completedMaskBefore;
+            if (newlyCompleted != 0)
+            {
+                for (int i = 0; i < State.TaskCount; i++)
+                {
+                    if ((newlyCompleted & (1 << i)) == 0) continue;
+                    ShowToast(RetentionPanelModel.FormatTaskCompletedToast(State, i), 5f);
+                }
+            }
+            if (CountBits(afterMask) == State.TaskCount && State.TaskCount > 0 && !State.DaySealClaimed)
+                ShowToast(RetentionPanelModel.FormatAllTasksToast(State), 5f);
+        }
+
         // Прогресс сохраняется с троттлингом не чаще 1 раза в секунду;
         // завершение задания тоже проходит через него (SaveNow сработает сразу,
         // если с прошлой записи прошла секунда).
@@ -469,8 +503,7 @@ public class RetentionService : MonoBehaviour
         string text = RetentionPanelModel.FormatReturnSummary(State);
         if (string.IsNullOrEmpty(text)) return;
         lastReturnToastDayKey = State.DayKey;
-        CultivationUIRoot uiRoot = CultivationUIRoot.Instance;
-        if (uiRoot != null) uiRoot.ShowToast(text, 10f);
+        ShowToast(text, 10f);
     }
 
     /// <summary>Скрывает «Сводку странствий» до следующего дня и сразу сохраняет состояние.</summary>

@@ -21,6 +21,7 @@ public sealed class RetentionTaskRowModel
     public string ProgressText;
     public string RewardText;
     public string ButtonLabel;
+    public string Hint;
     public bool CanClaim;
     public RetentionTaskRowState State;
 }
@@ -148,6 +149,43 @@ public static class RetentionPanelModel
     public static string FormatWeeklyLegend()
     {
         return "Испытания Луны сбрасываются в понедельник в 00:00. Редкий товар недели ждёт в лавке.";
+    }
+
+    /// <summary>Короткая подсказка действия в строке ежедневного испытания.</summary>
+    public static string GetTaskHint(string taskId, int target)
+    {
+        int safeTarget = Mathf.Max(1, target);
+        switch (taskId)
+        {
+            case RetentionDailyTasks.Meditate:
+                return "Медитируйте " + safeTarget + " с (B)";
+            case RetentionDailyTasks.Cast:
+                return "Примените способности " + safeTarget + " раз (1–5)";
+            case RetentionDailyTasks.Xp:
+                return "Получите " + safeTarget + " опыта Ци";
+            case RetentionDailyTasks.Brew:
+                return "Сварите пилюлю у печи (E) или в походном крафте (мясо — с манекенов/охоты)";
+            case RetentionDailyTasks.Gather:
+                return "Соберите " + safeTarget + " травы в мире";
+            case RetentionDailyTasks.Hunt:
+                return "Добудьте " + safeTarget + " материалов зверя (охота/манекены)";
+            default:
+                return string.Empty;
+        }
+    }
+
+    public static string FormatTaskCompletedToast(RetentionState state, int index)
+    {
+        if (state == null || index < 0 || index >= state.TaskCount) return string.Empty;
+        return "Испытание выполнено: «" + state.GetTaskTitle(index) + "» — награда +" +
+               state.GetTaskReward(index) + " камней ждёт в «Знамениях»";
+    }
+
+    public static string FormatAllTasksToast(RetentionState state)
+    {
+        if (state == null) return "Все испытания выполнены — Печать дня доступна в «Знамениях»";
+        return "Все испытания выполнены — Печать дня (+" + state.DaySealRewardNow +
+               ") доступна в «Знамениях»";
     }
 
     public static RetentionWeeklyRowModel[] BuildWeeklyRows(RetentionState state)
@@ -353,6 +391,7 @@ public static class RetentionPanelModel
         for (int i = 0; i < count; i++)
         {
             var task = state.GetTask(i);
+            string taskId = task != null ? task.id : string.Empty;
             int target = state.GetTaskTarget(i);
             int progress = state.GetTaskProgress(i);
             bool complete = state.IsTaskComplete(i);
@@ -361,7 +400,7 @@ public static class RetentionPanelModel
             var row = new RetentionTaskRowModel
             {
                 Index = i,
-                Id = task != null ? task.id : string.Empty,
+                Id = taskId,
                 Title = state.GetTaskTitle(i),
                 Progress = progress,
                 Target = target,
@@ -369,6 +408,7 @@ public static class RetentionPanelModel
                 Progress01 = target > 0 ? Mathf.Clamp01((float)progress / target) : 0f,
                 ProgressText = progress + " / " + target,
                 RewardText = "+" + state.GetTaskReward(i) + " камней",
+                Hint = GetTaskHint(taskId, target),
                 State = claimed ? RetentionTaskRowState.Claimed
                     : complete ? RetentionTaskRowState.Ready
                     : RetentionTaskRowState.InProgress

@@ -172,8 +172,12 @@ public class TutorialPersistenceTests
     {
         IReadOnlyList<TutorialStepDefinition> steps = TutorialContent.CreateSteps();
         string allText = string.Empty;
+        int retentionIndex = -1;
         for (int i = 0; i < steps.Count; i++)
+        {
             allText += steps[i].Body + "\n" + steps[i].Objective + "\n";
+            if (steps[i].Title == "Знамения Небес") retentionIndex = i;
+        }
 
         Assert.That(allText, Does.Contain("Знамения"));
         Assert.That(allText, Does.Contain("Знамение дня"));
@@ -183,5 +187,13 @@ public class TutorialPersistenceTests
         Assert.That(allText, Does.Contain("Лавке Скитальца Дао"));
         Assert.That(allText, Does.Contain("Непрерывность Пути"));
         Assert.That(allText, Does.Contain("20 духовных камней"));
+
+        Assert.That(retentionIndex, Is.GreaterThanOrEqualTo(0), "Карточка «Знамения Небес» должна существовать.");
+        Assert.That(retentionIndex, Is.LessThan(14), "Карточка «Знамения Небес» переносится в начало обучения (13-я).");
+        Assert.That(steps[retentionIndex - 1].Title, Is.EqualTo("Меню паузы"),
+            "Карточка «Знамения Небес» идёт сразу после «Меню паузы».");
+        Assert.That(steps[retentionIndex].Body, Does.Contain("чип"));
+        Assert.That(steps[retentionIndex].Body, Does.Contain("Alt"));
+        Assert.That(steps[retentionIndex].Body, Does.Contain("кнопка «Знамения»"));
     }
 }

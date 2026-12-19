@@ -25,6 +25,7 @@ public class RetentionPanelUI : MonoBehaviour
         public Slider Bar;
         public TextMeshProUGUI Progress;
         public TextMeshProUGUI Reward;
+        public TextMeshProUGUI Hint;
         public Button ClaimButton;
         public TextMeshProUGUI ClaimLabel;
     }
@@ -321,6 +322,12 @@ public class RetentionPanelUI : MonoBehaviour
             CultivationUIFactory.Place(widgets.Reward.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(640f, -4f), new Vector2(160f, 22f));
 
+            widgets.Hint = CultivationUIFactory.CreateText("Hint", rowImage.rectTransform, string.Empty, 11f,
+                CultivationUIFactory.TextMuted, TextAlignmentOptions.MidlineLeft);
+            CultivationUIFactory.Place(widgets.Hint.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(12f, -34f), new Vector2(560f, 14f));
+            widgets.Hint.overflowMode = TextOverflowModes.Ellipsis;
+
             widgets.ClaimButton = CultivationUIFactory.CreateButton("Claim", rowImage.rectTransform, "Забрать",
                 new Vector2(110f, 36f), () => OnClaimTask(index), CultivationUIFactory.Gold, 14f);
             CultivationUIFactory.Place((RectTransform)widgets.ClaimButton.transform, new Vector2(1f, 0.5f),
@@ -540,6 +547,7 @@ public class RetentionPanelUI : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         nextTimerRefreshTime = Time.unscaledTime + TimerRefreshIntervalSeconds;
+        if (service != null) service.RefreshNow();
         Refresh();
     }
 
@@ -690,6 +698,7 @@ public class RetentionPanelUI : MonoBehaviour
             widgets.Title.text = FormatTaskLinkTitle(row);
             widgets.Progress.text = row.ProgressText;
             widgets.Reward.text = row.RewardText;
+            if (widgets.Hint != null) widgets.Hint.text = row.Hint ?? string.Empty;
             if (widgets.Bar != null) widgets.Bar.value = row.Progress01;
             widgets.ClaimButton.interactable = row.CanClaim;
             if (widgets.ClaimLabel != null) widgets.ClaimLabel.text = row.ButtonLabel;

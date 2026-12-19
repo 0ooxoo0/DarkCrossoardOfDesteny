@@ -201,6 +201,90 @@ public class RetentionUiTests
     }
 
     [Test]
+    public void TaskHints_CoverAllSixPoolTasks()
+    {
+        RetentionConfig config = MakeConfig();
+        try
+        {
+            Assert.That(RetentionPanelModel.GetTaskHint(RetentionDailyTasks.Meditate, 60),
+                Is.EqualTo("Медитируйте 60 с (B)"));
+            Assert.That(RetentionPanelModel.GetTaskHint(RetentionDailyTasks.Cast, 8),
+                Is.EqualTo("Примените способности 8 раз (1–5)"));
+            Assert.That(RetentionPanelModel.GetTaskHint(RetentionDailyTasks.Xp, 120),
+                Is.EqualTo("Получите 120 опыта Ци"));
+            string brewHint = RetentionPanelModel.GetTaskHint(RetentionDailyTasks.Brew, 1);
+            Assert.That(brewHint, Does.Contain("Сварите пилюлю у печи (E) или в походном крафте"));
+            Assert.That(brewHint, Does.Contain("мясо"), "Подсказка закрывает скрытую зависимость лечебной пилюли от мяса.");
+            Assert.That(RetentionPanelModel.GetTaskHint(RetentionDailyTasks.Gather, 3),
+                Is.EqualTo("Соберите 3 травы в мире"));
+            Assert.That(RetentionPanelModel.GetTaskHint(RetentionDailyTasks.Hunt, 2),
+                Is.EqualTo("Добудьте 2 материалов зверя (охота/манекены)"));
+            Assert.That(RetentionPanelModel.GetTaskHint("unknown", 1), Is.Empty);
+
+            for (int i = 0; i < config.Tasks.Count; i++)
+            {
+                RetentionTaskConfig task = config.Tasks[i];
+                string hint = RetentionPanelModel.GetTaskHint(task.id, task.target);
+                Assert.That(hint, Is.Not.Null.And.Not.Empty, "Нет подсказки для " + task.id);
+            }
+        }
+        finally
+        {
+            DestroyConfig(config);
+        }
+    }
+
+    [Test]
+    public void FormatTaskCompletedToast_AndAllTasksToast()
+    {
+        RetentionConfig config = MakeConfig();
+        try
+        {
+            RetentionState state = RetentionState.CreateNew(config, 4242, "2026-01-10");
+            Assert.That(RetentionPanelModel.FormatTaskCompletedToast(state, 0),
+                Is.EqualTo("Испытание выполнено: «Дыхание Небес» — награда +8 камней ждёт в «Знамениях»"));
+            Assert.That(RetentionPanelModel.FormatTaskCompletedToast(state, -1), Is.Empty);
+            Assert.That(RetentionPanelModel.FormatTaskCompletedToast(state, 99), Is.Empty);
+            Assert.That(RetentionPanelModel.FormatTaskCompletedToast(null, 0), Is.Empty);
+
+            CompleteAllActiveTasksForUi(state);
+            string allToast = RetentionPanelModel.FormatAllTasksToast(state);
+            Assert.That(allToast, Is.EqualTo("Все испытания выполнены — Печать дня (+" + state.DaySealRewardNow +
+                                             ") доступна в «Знамениях»"));
+            Assert.That(allToast, Does.Contain("Печать дня (+" + state.DaySealRewardNow + ")"));
+            Assert.That(RetentionPanelModel.FormatAllTasksToast(null), Does.Contain("Печать дня"));
+        }
+        finally
+        {
+            DestroyConfig(config);
+        }
+    }
+
+    [Test]
+    public void RowModel_IncludesHint()
+    {
+        RetentionConfig config = MakeConfig();
+        try
+        {
+            RetentionState state = RetentionState.CreateNew(config, 4242, "2026-01-10");
+            RetentionTaskRowModel[] rows = RetentionPanelModel.BuildTaskRows(state);
+            Assert.That(rows, Has.Length.EqualTo(4));
+            for (int i = 0; i < rows.Length; i++)
+            {
+                Assert.That(rows[i].Hint, Is.Not.Null.And.Not.Empty, "Строка задания должна содержать подсказку: " + rows[i].Id);
+                Assert.That(rows[i].Hint, Is.EqualTo(RetentionPanelModel.GetTaskHint(rows[i].Id, rows[i].Target)));
+            }
+            RetentionTaskRowModel meditate = FindTaskRow(rows, RetentionDailyTasks.Meditate);
+            Assert.That(meditate, Is.Not.Null);
+            Assert.That(meditate.Hint, Does.Contain("Медитируйте 60 с (B)"));
+        }
+        finally
+        {
+            DestroyConfig(config);
+        }
+    }
+
+    [Test]
     public void TaskRows_ShowProgressReadyAndClaimedStates()
     {
         RetentionConfig config = MakeConfig();
