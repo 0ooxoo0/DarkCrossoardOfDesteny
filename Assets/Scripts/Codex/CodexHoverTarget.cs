@@ -34,10 +34,12 @@ public class CodexHoverTarget : MonoBehaviour, IPointerEnterHandler, IPointerExi
     {
         string id = CodexRichText.ResolveLinkId(codexId);
         if (string.IsNullOrEmpty(id)) return;
+        if (!CodexLinkBinder.IsPointerAvailable() || !CodexLinkBinder.IsGameObjectOnTopLayer(gameObject))
+            return;
 
         IsHovered = true;
         Vector2 position = eventData != null ? eventData.position : ReadPointerPosition();
-        CodexTooltipUI.Show(id, position);
+        CodexTooltipUI.Show(id, position, gameObject);
     }
 
     public void OnPointerExit(PointerEventData eventData)
@@ -51,6 +53,7 @@ public class CodexHoverTarget : MonoBehaviour, IPointerEnterHandler, IPointerExi
     {
         if (!openOnClick) return;
         if (eventData != null && eventData.button != PointerEventData.InputButton.Left) return;
+        if (!CodexLinkBinder.IsGameObjectOnTopLayer(gameObject)) return;
 
         string id = CodexRichText.ResolveLinkId(codexId);
         if (string.IsNullOrEmpty(id)) return;
@@ -63,7 +66,7 @@ public class CodexHoverTarget : MonoBehaviour, IPointerEnterHandler, IPointerExi
     private void Update()
     {
         if (!IsHovered) return;
-        if (!CodexLinkBinder.IsPointerAvailable())
+        if (!CodexLinkBinder.IsPointerAvailable() || !CodexLinkBinder.IsGameObjectOnTopLayer(gameObject))
         {
             IsHovered = false;
             CodexTooltipUI.Hide();

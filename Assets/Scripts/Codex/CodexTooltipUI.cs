@@ -27,13 +27,14 @@ public class CodexTooltipUI : MonoBehaviour
     private bool built;
     private bool visible;
     private CodexEntry current;
+    private GameObject owner;
 
     public static CodexTooltipUI Instance => instance;
     public static bool IsVisible => instance != null && instance.visible;
     public CodexEntry CurrentEntry => current;
 
-    /// <summary>Показывает тултип статьи; null — скрывает.</summary>
-    public static void Show(CodexEntry entry, Vector2 screenPosition)
+    /// <summary>Показывает тултип статьи; null — скрывает. owner — объект-ссылка, чей слой проверяется.</summary>
+    public static void Show(CodexEntry entry, Vector2 screenPosition, GameObject owner = null)
     {
         if (entry == null)
         {
@@ -43,15 +44,16 @@ public class CodexTooltipUI : MonoBehaviour
 
         CodexTooltipUI ui = EnsureInstance();
         if (ui == null) return;
+        ui.owner = owner;
         ui.ShowInternal(entry, screenPosition);
     }
 
     /// <summary>Показывает тултип по id статьи; если статьи нет — скрывает.</summary>
-    public static void Show(string codexId, Vector2 screenPosition)
+    public static void Show(string codexId, Vector2 screenPosition, GameObject owner = null)
     {
         CodexDatabase database = CodexDatabase.Load();
         CodexEntry entry = database != null ? database.Find(codexId) : null;
-        Show(entry, screenPosition);
+        Show(entry, screenPosition, owner);
     }
 
     /// <summary>Двигает видимый тултип за курсором.</summary>
@@ -179,8 +181,21 @@ public class CodexTooltipUI : MonoBehaviour
     {
         visible = false;
         current = null;
+        owner = null;
         if (group != null) group.alpha = 0f;
         if (root != null && root.gameObject.activeSelf) root.gameObject.SetActive(false);
+    }
+
+    private void Update()
+    {
+        if (!visible) return;
+        if (!CodexLinkBinder.IsPointerAvailable())
+        {
+            HideInternal();
+            return;
+        }
+        if (owner != null && !CodexLinkBinder.IsGameObjectOnTopLayer(owner))
+            HideInternal();
     }
 
     private void Position(Vector2 screenPosition)

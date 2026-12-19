@@ -36,6 +36,21 @@ public class GameMenuController : MonoBehaviour
     /// <summary>Открыта ли хотя бы одна панель стека.</summary>
     public bool IsAnyPanelOpen => openPanels.Count > 0;
 
+    /// <summary>Стек открытых панелей (последняя — верхняя).</summary>
+    public IReadOnlyList<GameObject> OpenPanels => openPanels;
+
+    /// <summary>Является ли панель верхней в стеке Esc.</summary>
+    public bool IsTopPanel(GameObject panel)
+    {
+        if (panel == null) return false;
+        for (int i = openPanels.Count - 1; i >= 0; i--)
+        {
+            if (openPanels[i] != null) return openPanels[i] == panel;
+        }
+
+        return false;
+    }
+
     /// <summary>Открыта ли сейчас пауза (корневое меню UiManager).</summary>
     public bool IsPauseOpen
     {

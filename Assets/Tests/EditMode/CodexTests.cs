@@ -353,4 +353,58 @@ public class CodexTests
             Object.DestroyImmediate(host);
         }
     }
+
+    [Test]
+    public void CodexLinkLayer_TopModalPanel_BlocksUnderlyingBinders()
+    {
+        var host = new GameObject("CodexLayerProbe");
+        var under = new GameObject("UnderPanel");
+        var underText = new GameObject("UnderText");
+        var codex = new GameObject("CodexPanel");
+        var codexText = new GameObject("CodexText");
+        try
+        {
+            under.transform.SetParent(host.transform, false);
+            underText.transform.SetParent(under.transform, false);
+            codex.transform.SetParent(host.transform, false);
+            codexText.transform.SetParent(codex.transform, false);
+
+            var stack = new List<GameObject> { under, codex };
+
+            // Codex открыт поверх подложки: активны только ссылки Codex.
+            Assert.That(CodexLinkBinder.IsOnTopInteractiveLayer(codexText.transform, stack, true, codex),
+                Is.True);
+            Assert.That(CodexLinkBinder.IsOnTopInteractiveLayer(underText.transform, stack, true, codex),
+                Is.False, "Ссылки подложки под Codex не должны ловить hover/клик.");
+
+            // Codex закрыли: активна подложка, ссылки Codex больше не активны.
+            stack.Remove(codex);
+            Assert.That(CodexLinkBinder.IsOnTopInteractiveLayer(underText.transform, stack, false, codex),
+                Is.True, "После закрытия Codex ссылки подложки снова работают.");
+            Assert.That(CodexLinkBinder.IsOnTopInteractiveLayer(codexText.transform, stack, false, codex),
+                Is.False);
+
+            // Codex открыт без записи в стеке (защитный случай): подложка всё равно заблокирована.
+            Assert.That(CodexLinkBinder.IsOnTopInteractiveLayer(underText.transform, null, true, codex),
+                Is.False);
+            Assert.That(CodexLinkBinder.IsOnTopInteractiveLayer(codexText.transform, null, true, codex),
+                Is.True);
+
+            // Без модалок ссылки активны (Alt/туториал).
+            Assert.That(CodexLinkBinder.IsOnTopInteractiveLayer(underText.transform, null, false, null),
+                Is.True);
+            Assert.That(CodexLinkBinder.IsOnTopInteractiveLayer(null, stack, false, null), Is.False);
+
+            // CanvasGroup.interactable=false у предка блокирует слой.
+            var group = under.AddComponent<CanvasGroup>();
+            group.interactable = false;
+            Assert.That(CodexLinkBinder.HasInteractableCanvasGroup(underText.transform), Is.False);
+            group.interactable = true;
+            Assert.That(CodexLinkBinder.HasInteractableCanvasGroup(underText.transform), Is.True);
+        }
+        finally
+        {
+            if (host != null) Object.DestroyImmediate(host);
+        }
+    }
 }
