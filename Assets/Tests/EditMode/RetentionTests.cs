@@ -457,8 +457,8 @@ public class RetentionTests
         }
 
         var sunday = MakeState("2026-01-11", 4242);
-        string hudLine = RetentionPanelModel.FormatHudOmenLine(sunday, new DateTime(2026, 1, 11, 12, 0, 60));
-        Assert.That(hudLine, Is.EqualTo("Знамение: Великое Знамение · до 11:59"),
+        string hudLine = RetentionPanelModel.FormatHudOmenLine(sunday, new DateTime(2026, 1, 11, 12, 0, 0));
+        Assert.That(hudLine, Is.EqualTo("Знамение: Великое Знамение · до 12:00"),
             "В HUD используется короткое имя, чтобы строка не обрезалась в 360 px.");
     }
 
