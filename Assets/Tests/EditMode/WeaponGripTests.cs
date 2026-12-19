@@ -169,6 +169,95 @@ public class WeaponGripTests
         Assert.That(Vector3.Angle(secondBlade, hand.transform.forward), Is.LessThan(1f));
     }
 
+    [Test]
+    public void WeaponGripMath_ComputeModelPoseForHand_WithRotatedHandAndParent_KeepsWorldBlade()
+    {
+        WeaponData sword = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Combat/Weapons/Sword.asset");
+        Assert.That(sword, Is.Not.Null);
+
+        var parent = Track(new GameObject("GripParentProbe"));
+        parent.transform.localRotation = Quaternion.Euler(12f, 38f, -9f);
+        var hand = new GameObject("RotatedHandProbe");
+        hand.transform.SetParent(parent.transform, false);
+        hand.transform.localPosition = new Vector3(0.25f, 1.35f, -0.1f);
+        hand.transform.localRotation = Quaternion.Euler(35f, 70f, -25f);
+
+        // Мировое направление лезвия = линия кисть → костяшка (MiddleProximal - RightHand),
+        // гарда — линия костяшек. Задаём их в мире, как это делает Humanoid-риг.
+        Vector3 handWorld = hand.transform.position;
+        Vector3 knuckleWorld = handWorld + (parent.transform.rotation * Quaternion.Euler(15f, -50f, 20f)) * Vector3.up * 0.09f;
+        Vector3 worldBlade = (knuckleWorld - handWorld).normalized;
+        Vector3 worldGuard = Vector3.Cross(worldBlade, parent.transform.up).normalized;
+        Assert.That(worldBlade.sqrMagnitude, Is.GreaterThan(0.9f));
+
+        WeaponGripMath.ComputeModelPoseForHand(sword, hand.transform, worldBlade, worldGuard,
+            out Vector3 localPosition, out Quaternion localRotation, out Vector3 localScale);
+        var model = new GameObject("RotatedSwordModelProbe");
+        model.transform.SetParent(hand.transform, false);
+        model.transform.localPosition = localPosition;
+        model.transform.localRotation = localRotation;
+        model.transform.localScale = localScale;
+
+        Vector3 bladeWorld = model.transform.TransformDirection(WeaponGripMath.ResolveBladeAxis(sword));
+        Vector3 guardWorld = model.transform.TransformDirection(
+            WeaponGripMath.ResolveGuardAxis(sword, WeaponGripMath.ResolveBladeAxis(sword)));
+        Assert.That(Vector3.Angle(bladeWorld, worldBlade), Is.LessThan(0.5f),
+            "Мировая ось лезвия должна совпадать с линией кисть → костяшка при повёрнутой кисти и родителе.");
+        Assert.That(Vector3.Angle(guardWorld, worldGuard), Is.LessThan(0.5f),
+            "Гарда должна идти по линии костяшек в мире.");
+        Vector3 gripWorld = model.transform.TransformPoint(sword.gripPointLocal);
+        Assert.That(Vector3.Distance(gripWorld, handWorld), Is.LessThan(0.001f),
+            "Рукоять остаётся в ладони (origin кисти) при любом повороте кисти/родителя.");
+    }
+
+    [Test]
+    public void WeaponManager_CreateSword_RotatedHandAndParent_WorldBladeAndHitboxFollowHand()
+    {
+        WeaponData sword = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Combat/Weapons/Sword.asset");
+        WeaponData fists = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/Combat/Weapons/Fists.asset");
+        Assert.That(sword, Is.Not.Null);
+        Assert.That(fists, Is.Not.Null);
+
+        var host = Track(new GameObject("RotatedWeaponGripProbe"));
+        host.transform.localRotation = Quaternion.Euler(-8f, 24f, 6f);
+        var hand = new GameObject("R_wrist_joint");
+        hand.transform.SetParent(host.transform, false);
+        hand.transform.localPosition = new Vector3(0.3f, 1.2f, 0.1f);
+        hand.transform.localRotation = Quaternion.Euler(35f, 70f, -25f);
+
+        WeaponManager manager = host.AddComponent<WeaponManager>();
+        SetField(manager, "rightHand", hand.transform);
+
+        manager.EquipWeapon(sword);
+        GameObject model = manager.WeaponModelInstance;
+        Assert.That(model, Is.Not.Null);
+        Assert.That(model.transform.parent, Is.EqualTo(hand.transform));
+
+        Vector3 expectedBlade = hand.transform.forward.normalized;
+        Vector3 bladeWorld = model.transform.TransformDirection(WeaponGripMath.ResolveBladeAxis(sword));
+        Assert.That(Vector3.Angle(bladeWorld, expectedBlade), Is.LessThan(1f),
+            "Без Animator fallback-лезвие должно идти вдоль мировой forward-оси повёрнутой кисти.");
+        Vector3 gripWorld = model.transform.TransformPoint(sword.gripPointLocal);
+        Assert.That(Vector3.Distance(gripWorld, hand.transform.position), Is.LessThan(0.02f),
+            "Рукоять должна находиться в ладони кисти с нетривиальным поворотом.");
+
+        CombatHitbox hitbox = manager.SwordHitbox;
+        Assert.That(hitbox, Is.Not.Null);
+        Vector3 expectedCenter = model.transform.TransformPoint(WeaponGripMath.ComputeBladeCenterLocal(sword));
+        Assert.That(Vector3.Distance(hitbox.transform.position, expectedCenter), Is.LessThan(0.001f));
+        Assert.That(Vector3.Angle(hitbox.transform.forward, bladeWorld), Is.LessThan(0.5f),
+            "Хитбокс должен совпадать с лезвием и при повёрнутой кисти.");
+
+        // Смена оружия на кулаки и обратно с повёрнутой кистью не ломает модель.
+        Assert.DoesNotThrow(() => manager.EquipWeapon(fists));
+        Assert.That(manager.WeaponModelInstance, Is.Null);
+        manager.EquipWeapon(sword);
+        Assert.That(manager.WeaponModelInstance, Is.Not.Null);
+        Vector3 secondBlade = manager.WeaponModelInstance.transform.TransformDirection(
+            WeaponGripMath.ResolveBladeAxis(sword));
+        Assert.That(Vector3.Angle(secondBlade, expectedBlade), Is.LessThan(1f));
+    }
+
     private static void SetField(object target, string name, object value)
     {
         FieldInfo field = target.GetType().GetField(name, Private);

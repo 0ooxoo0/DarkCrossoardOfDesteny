@@ -117,6 +117,27 @@ public static class WeaponGripMath
     }
 
     /// <summary>
+    /// Итоговая локальная поза модели под кистью, когда направления лезвия/гарды заданы
+    /// в мировом пространстве (например, по костям Humanoid-рига). Перед расчётом
+    /// переводит их в локальное пространство кисти, иначе поворот кисти/родителя
+    /// накладывался бы на модель дважды.
+    /// </summary>
+    public static void ComputeModelPoseForHand(WeaponData weapon, Transform hand,
+        Vector3 worldBladeDirection, Vector3 worldGuardDirection,
+        out Vector3 localPosition, out Quaternion localRotation, out Vector3 localScale)
+    {
+        Vector3 localBlade = worldBladeDirection;
+        Vector3 localGuard = worldGuardDirection;
+        if (hand != null)
+        {
+            localBlade = hand.InverseTransformDirection(worldBladeDirection);
+            localGuard = hand.InverseTransformDirection(worldGuardDirection);
+        }
+
+        ComputeModelPose(weapon, localBlade, localGuard, out localPosition, out localRotation, out localScale);
+    }
+
+    /// <summary>
     /// Оценка хвата/лезвия по bounds модели: длинная ось = ось лезвия,
     /// конец ближе к pivot — рукоять, дальний — острие.
     /// </summary>

@@ -408,7 +408,9 @@ public class WeaponManager : MonoBehaviour
             // рукоять ложится в ладонь, клинок смотрит по направлению удара.
             Vector3 bladeDirection = ResolveHandBladeDirection(rightHand);
             Vector3 guardDirection = ResolveHandGuardDirection(rightHand, bladeDirection);
-            WeaponGripMath.ComputeModelPose(weapon, bladeDirection, guardDirection,
+            // Направления кисти — мировые; модель же дочерняя к rightHand, поэтому
+            // переводим их в локальное пространство кисти до расчёта позы.
+            WeaponGripMath.ComputeModelPoseForHand(weapon, rightHand, bladeDirection, guardDirection,
                 out Vector3 localPosition, out Quaternion localRotation, out Vector3 localScale);
             weaponModelInstance.transform.localPosition = localPosition;
             weaponModelInstance.transform.localRotation = localRotation;
