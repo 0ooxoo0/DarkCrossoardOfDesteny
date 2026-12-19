@@ -24,6 +24,9 @@ public static class HudPointerMode
     /// <summary>Клики сейчас принадлежат HUD/карте, а не бою (Alt-режим или полная карта).</summary>
     public static bool BlocksCombatInput => active || mapOverlayActive;
 
+    /// <summary>В Alt-режиме/на карте небоевые хоткеи (Tab/B/I) не обрабатываются.</summary>
+    public static bool GameplayHotkeysBlocked => BlocksCombatInput;
+
     /// <summary>Включает/выключает Alt-режим. Возвращает true, если состояние изменилось.</summary>
     public static bool SetActive(bool value)
     {

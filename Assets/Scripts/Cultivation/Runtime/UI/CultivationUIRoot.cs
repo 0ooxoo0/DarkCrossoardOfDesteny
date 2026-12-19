@@ -190,6 +190,14 @@ public class CultivationUIRoot : MonoBehaviour
             return;
         }
 
+        // C6-10/C6-17: окно медитации модально, а в Alt-режиме (и на карте) мышь
+        // принадлежит HUD — Tab/B/I не должны открывать/закрывать панели.
+        if (MeditationScreenUI.AnyOpen || HudPointerMode.GameplayHotkeysBlocked)
+        {
+            UpdateQuickBarVisibility();
+            return;
+        }
+
         bool panelPressed = CultivationInput.Pressed(InputActionIds.TechniquePanel, Key.Tab, KeyCode.Tab) ||
                             (InputRemapManager.Instance == null && CultivationInput.Pressed(Key.C, KeyCode.C));
         if (panelPressed)

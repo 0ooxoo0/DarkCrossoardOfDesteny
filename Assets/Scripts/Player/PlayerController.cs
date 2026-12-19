@@ -278,7 +278,8 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     }
 
     internal bool AttackInputBlockedForTests =>
-        SuppressAttackInput || meditationLocked || HudPointerMode.BlocksCombatInput;
+        SuppressAttackInput || meditationLocked || HudPointerMode.BlocksCombatInput ||
+        MeditationScreenUI.AnyOpen;
 
     private void HandleAttackPressed()
     {
@@ -420,6 +421,14 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
     private void HandleMovement()
     {
+        // Модальное окно медитации блокирует движение, даже если FrameDelta в паузе
+        // подставляет фиксированный шаг (EditMode/нулевой timeScale).
+        if (MeditationScreenUI.AnyOpen)
+        {
+            StopVelocity();
+            return;
+        }
+
         // Стрелки в карте ввода привязаны и к Move, и к выбору в меню лута.
         // На время выбора гасим только их — WASD остаётся полностью рабочим.
         frameInput = suppressArrowMove ? WasdOnly() : moveInput;
@@ -770,7 +779,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     /// </summary>
     public bool TryJump()
     {
-        if (isDead || meditationLocked || isJumping || isDodging) return false;
+        if (isDead || meditationLocked || MeditationScreenUI.AnyOpen || isJumping || isDodging) return false;
         if (isAttacking && !CanCancelAttack) return false;
         if (blockController.IsBlocking) return false;
         if (mover == null || !mover.IsGrounded) return false;
@@ -894,7 +903,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
     /// </summary>
     public bool TryDodge()
     {
-        if (isDead || meditationLocked || isDodging || isJumping) return false;
+        if (isDead || meditationLocked || MeditationScreenUI.AnyOpen || isDodging || isJumping) return false;
         if (blockController.IsBlocking) return false;
         if (mover == null) return false;
         if (Time.time < nextDodgeTime) return false;
@@ -1043,7 +1052,7 @@ public class PlayerController : MonoBehaviour, ICombatAnimationReceiver
 
     public bool TryAttack()
     {
-        if (isDead || meditationLocked) return false;
+        if (isDead || meditationLocked || MeditationScreenUI.AnyOpen) return false;
         if (blockController.IsBlocking) return false;
         if (animator == null) return false;
 

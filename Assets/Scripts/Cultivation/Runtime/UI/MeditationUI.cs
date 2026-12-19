@@ -129,10 +129,10 @@ public class MeditationUI : MonoBehaviour
             new Vector2(0f, 112f), new Vector2(260f, 58f));
 
         var hint = CultivationUIFactory.CreateText("Hint", root,
-            "Урон прерывает медитацию · у Алтаря ×2 и безопасная зона: без штрафа за остановку и урон", 14f,
-            new Color(0.7f, 0.68f, 0.62f, 0.8f), TextAlignmentOptions.Bottom);
+            "B — прервать · удерживайте Alt, чтобы нажать кнопку · у Алтаря ×2 и безопасная зона: без штрафа", 14f,
+            new Color(0.78f, 0.76f, 0.7f, 0.9f), TextAlignmentOptions.Bottom);
         CultivationUIFactory.Place(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0f, 78f), new Vector2(820f, 24f));
+            new Vector2(0f, 78f), new Vector2(960f, 24f));
     }
 
     private static void ConfigurePassiveBar(Slider bar, Image background, Image fill)

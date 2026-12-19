@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Reflection;
 using DarkCrossroad.World;
 using NUnit.Framework;
 using UnityEngine;
@@ -160,6 +162,132 @@ public class UiPauseStackTests
             "В безопасной зоне ручная остановка мягкая.");
         Assert.That(MeditationController.ManualStopAppliesPenalty(false), Is.True,
             "Вне зоны ручная остановка (B/кнопка) даёт штраф.");
+    }
+
+    [Test]
+    public void MeditationScreenUI_IsModalPauseOwner_BlocksPlayerInput_AndReleasesOnClose()
+    {
+        const BindingFlags privateInstance = BindingFlags.NonPublic | BindingFlags.Instance;
+        Time.timeScale = 1f;
+        PauseCoordinator.ResetForTests();
+        var menuHost = new GameObject("MeditationModalMenuProbe");
+        var screenHost = new GameObject("MeditationModalScreenProbe");
+        var playerHost = new GameObject("MeditationModalPlayerProbe");
+        try
+        {
+            GameMenuController menu = menuHost.AddComponent<GameMenuController>();
+            MethodInfo awake = typeof(GameMenuController).GetMethod("Awake", privateInstance);
+            Assert.That(awake, Is.Not.Null);
+            awake.Invoke(menu, null);
+
+            MeditationScreenUI screen = screenHost.AddComponent<MeditationScreenUI>();
+            PlayerController player = playerHost.AddComponent<PlayerController>();
+            PlayerBlockController block = playerHost.AddComponent<PlayerBlockController>();
+            FieldInfo blockField = typeof(PlayerController).GetField("blockController", privateInstance);
+            Assert.That(blockField, Is.Not.Null);
+            blockField.SetValue(player, block);
+
+            Assert.That(MeditationScreenUI.AnyOpen, Is.False);
+            player.SetMoveInputForTests(new Vector2(0f, 1f));
+            player.HandleMovementForTests();
+            Assert.That(player.CurrentSpeedForTests, Is.GreaterThan(0f), "Без окна игрок набирает скорость.");
+
+            screen.Open();
+            Assert.That(screen.IsOpen, Is.True);
+            Assert.That(MeditationScreenUI.AnyOpen, Is.True);
+            Assert.That(PauseCoordinator.IsPaused, Is.True);
+            Assert.That(PauseCoordinator.Owners.Contains("MeditationScreenUI"), Is.True);
+            Assert.That(Time.timeScale, Is.EqualTo(0f), "Окно медитации ставит паузу.");
+            Assert.That(menu.IsAnyPanelOpen, Is.True, "Окно входит в стек Esc.");
+            Assert.That(menu.IsTopPanel(screenHost), Is.True);
+            Assert.That(player.AttackInputBlockedForTests, Is.True, "Атака заблокирована окном.");
+            Assert.That(player.TryJump(), Is.False);
+            Assert.That(player.TryDodge(), Is.False);
+            Assert.That(player.TryAttack(), Is.False);
+
+            player.SetMoveInputForTests(new Vector2(0f, 1f));
+            player.HandleMovementForTests();
+            Assert.That(player.CurrentSpeedForTests, Is.EqualTo(0f), "Движение заблокировано окном медитации.");
+
+            // Esc-путь (закрытие верхней панели) снимает окно, паузу и стек.
+            menu.CloseTopPanel();
+            Assert.That(screen.IsOpen, Is.False);
+            Assert.That(MeditationScreenUI.AnyOpen, Is.False);
+            Assert.That(PauseCoordinator.IsPaused, Is.False);
+            Assert.That(Time.timeScale, Is.EqualTo(1f));
+            Assert.That(menu.IsAnyPanelOpen, Is.False);
+            Assert.That(player.AttackInputBlockedForTests, Is.False);
+        }
+        finally
+        {
+            Object.DestroyImmediate(menuHost);
+            Object.DestroyImmediate(screenHost);
+            Object.DestroyImmediate(playerHost);
+            PauseCoordinator.ResetForTests();
+            Time.timeScale = 1f;
+        }
+    }
+
+    [Test]
+    public void MeditationScreen_StartButton_ClosesModalThenStartsMeditation()
+    {
+        const BindingFlags privateInstance = BindingFlags.NonPublic | BindingFlags.Instance;
+        Time.timeScale = 1f;
+        PauseCoordinator.ResetForTests();
+
+        var host = new GameObject("MeditationActionProbe");
+        var realmObject = ScriptableObject.CreateInstance<CultivationRealm>();
+        var pathObject = ScriptableObject.CreateInstance<DaoPath>();
+        var screenHost = new GameObject("MeditationActionScreenProbe");
+        var menuHost = new GameObject("MeditationActionMenuProbe");
+        try
+        {
+            CultivationSystem cultivation = host.AddComponent<CultivationSystem>();
+            realmObject.Setup("Смертное тело", string.Empty, string.Empty, 0, 3, 0f, 0f, 0f, 0, 0.35f,
+                new List<string>());
+            cultivation.Initialize(new List<CultivationRealm> { realmObject }, 0, 1, 100, 1.45f, 0.35f);
+            QiComponent qi = host.AddComponent<QiComponent>();
+            qi.Configure(100f, 1f, true);
+            DaoSystem dao = host.AddComponent<DaoSystem>();
+            pathObject.Setup(DaoType.Sword, "Путь Меча", string.Empty, string.Empty, Color.white, 4, null,
+                new List<TechniqueData>());
+            dao.Initialize(new List<DaoPath> { pathObject }, cultivation, true,
+                new List<DaoType> { DaoType.Sword }, 10, 1);
+            MeditationController meditation = host.AddComponent<MeditationController>();
+            meditation.Initialize(cultivation, dao, qi, 1f, 15, 2, 6f, 3f);
+
+            GameMenuController menu = menuHost.AddComponent<GameMenuController>();
+            typeof(GameMenuController).GetMethod("Awake", privateInstance).Invoke(menu, null);
+
+            MeditationScreenUI screen = screenHost.AddComponent<MeditationScreenUI>();
+            typeof(MeditationScreenUI).GetField("meditation", privateInstance).SetValue(screen, meditation);
+            typeof(MeditationScreenUI).GetField("cultivation", privateInstance).SetValue(screen, cultivation);
+
+            screen.Open();
+            Assert.That(PauseCoordinator.IsPaused, Is.True);
+            Assert.That(Time.timeScale, Is.EqualTo(0f));
+
+            MethodInfo toggle = typeof(MeditationScreenUI).GetMethod("ToggleMeditation", privateInstance);
+            Assert.That(toggle, Is.Not.Null);
+            toggle.Invoke(screen, null);
+
+            Assert.That(screen.IsOpen, Is.False, "Кнопка «Медитировать» закрывает окно.");
+            Assert.That(MeditationScreenUI.AnyOpen, Is.False);
+            Assert.That(PauseCoordinator.IsPaused, Is.False, "Пауза окна снимается перед медитацией.");
+            Assert.That(Time.timeScale, Is.EqualTo(1f));
+            Assert.That(meditation.IsMeditating, Is.True, "После закрытия окна медитация запускается.");
+            meditation.ExitMeditation();
+        }
+        finally
+        {
+            Object.DestroyImmediate(screenHost);
+            Object.DestroyImmediate(menuHost);
+            Object.DestroyImmediate(host);
+            Object.DestroyImmediate(realmObject);
+            Object.DestroyImmediate(pathObject);
+            PauseCoordinator.ResetForTests();
+            Time.timeScale = 1f;
+        }
     }
 
     [Test]

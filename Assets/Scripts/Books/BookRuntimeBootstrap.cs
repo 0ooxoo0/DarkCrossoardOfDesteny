@@ -28,6 +28,7 @@ public class BookRuntimeBootstrap : MonoBehaviour
 
     private PlayerController player;
     private PlayerHealth playerHealth;
+    private MeditationController meditation;
     private Inventory subscribedInventory;
     private BookWorldHintUI worldHint;
     private BookPickup highlightedBook;
@@ -207,7 +208,7 @@ public class BookRuntimeBootstrap : MonoBehaviour
         }
     }
 
-    private bool IsWorldInteractBlocked()
+    internal bool IsWorldInteractBlocked()
     {
         if (PauseCoordinator.IsPaused) return true;
 
@@ -220,6 +221,12 @@ public class BookRuntimeBootstrap : MonoBehaviour
             if (cultivationUi.IsInputBlocked) return true;
             if (cultivationUi.MeditationScreen != null && cultivationUi.MeditationScreen.IsOpen) return true;
         }
+
+        // Во время медитации подсказка книги не должна висеть поверх оверлея/кнопки «ПРЕРВАТЬ».
+        if (meditation == null)
+            meditation = FindFirstObjectByType<MeditationController>(FindObjectsInactive.Include);
+        if (meditation != null && meditation.IsMeditating) return true;
+        if (MeditationScreenUI.AnyOpen) return true;
 
         if (playerHealth != null && playerHealth.IsDead) return true;
 

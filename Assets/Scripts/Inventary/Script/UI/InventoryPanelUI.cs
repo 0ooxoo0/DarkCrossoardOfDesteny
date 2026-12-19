@@ -133,6 +133,19 @@ public class InventoryPanelUI : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Чистое правило хоткея инвентаря: в Alt-режиме/на карте, под модальным окном
+    /// медитации и под другой панелью I не открывает/не закрывает инвентарь.
+    /// Инвентарь можно закрыть по I, только если он верхняя панель стека.
+    /// </summary>
+    public static bool CanProcessHotkey(bool isOpen, bool pointerModeBlocks, bool meditationScreenOpen,
+        bool cultivationInputBlocked, bool anyPanelOpen, bool inventoryIsTopPanel)
+    {
+        if (pointerModeBlocks || meditationScreenOpen) return false;
+        if (isOpen) return !anyPanelOpen || inventoryIsTopPanel;
+        return !anyPanelOpen && !cultivationInputBlocked;
+    }
+
     private void Update()
     {
         InputRemapManager remap = InputRemapManager.Instance;
@@ -149,9 +162,19 @@ public class InventoryPanelUI : MonoBehaviour
 
         if (!pressed) return;
 
+        GameMenuController menu = GameMenuController.Instance;
+        CultivationUIRoot cultivationUi = CultivationUIRoot.Instance;
+        bool pointerBlocks = HudPointerMode.GameplayHotkeysBlocked;
+        bool meditationOpen = MeditationScreenUI.AnyOpen;
+        bool cultivationBlocked = cultivationUi != null && cultivationUi.IsInputBlocked;
+        bool anyPanel = menu != null && menu.IsAnyPanelOpen;
+        bool topSelf = menu != null && menu.IsTopPanel(gameObject);
+        if (!CanProcessHotkey(isOpen, pointerBlocks, meditationOpen, cultivationBlocked, anyPanel, topSelf))
+            return;
+
         // Из открытой паузы инвентарь открывается тем же путём, что и кнопкой:
         // пауза закрывается, инвентарь становится отдельной панелью со своим стеком Esc.
-        if (!isOpen && GameMenuController.Instance != null && GameMenuController.Instance.IsPauseOpen)
+        if (!isOpen && menu != null && menu.IsPauseOpen)
         {
             GameMenuController.Instance.OpenInventory();
             return;

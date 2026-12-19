@@ -5,12 +5,19 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Экран медитации: реалм, опыт, Прозрение, безопасность места, накопления сессии,
-/// дебафы и кнопка «Медитировать»/«Прервать». Паузу не ставит, в стек меню не входит.
-/// Esc закрывает экран через <see cref="GameMenuController"/>.
+/// дебафы и кнопка «Медитировать»/«Прервать». Модальное окно: держит паузу через
+/// <see cref="PauseCoordinator"/>, входит в стек Esc <see cref="GameMenuController"/>,
+/// блокирует ввод игрока и закрывается перед запуском медитации.
 /// </summary>
 [DisallowMultipleComponent]
 public class MeditationScreenUI : MonoBehaviour
 {
+    private const string PauseOwner = "MeditationScreenUI";
+    private static bool anyOpen;
+
+    /// <summary>Открыт ли экран медитации в сцене (блокирует ввод движения/атаки/хоткеев).</summary>
+    public static bool AnyOpen => anyOpen;
+
     [Header("Размеры")]
     [SerializeField] private Vector2 windowSize = new Vector2(880f, 700f);
     [SerializeField, Min(3f)] private float refreshInterval = 0.2f;
@@ -118,6 +125,13 @@ public class MeditationScreenUI : MonoBehaviour
     private void OnDestroy()
     {
         Unsubscribe();
+        if (IsOpen)
+        {
+            IsOpen = false;
+            anyOpen = false;
+            GameMenuController.Instance?.NotifyClosed(gameObject);
+        }
+        PauseCoordinator.Release(PauseOwner);
     }
 
     public void Open()
@@ -126,8 +140,11 @@ public class MeditationScreenUI : MonoBehaviour
 
         manualReason = string.Empty;
         IsOpen = true;
+        anyOpen = true;
         gameObject.SetActive(true);
         transform.SetAsLastSibling();
+        GameMenuController.Instance?.OpenPanel(gameObject);
+        PauseCoordinator.Acquire(PauseOwner);
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         AudioService service = AudioService.Instance;
@@ -140,9 +157,12 @@ public class MeditationScreenUI : MonoBehaviour
         if (!IsOpen) return;
 
         IsOpen = false;
+        anyOpen = false;
         gameObject.SetActive(false);
         AudioService service = AudioService.Instance;
         if (service != null) service.Play("ui.close");
+        GameMenuController.Instance?.NotifyClosed(gameObject);
+        PauseCoordinator.Release(PauseOwner);
         GameMenuController.Instance?.RestoreCursorIfIdle();
     }
 
@@ -154,7 +174,17 @@ public class MeditationScreenUI : MonoBehaviour
 
     private void OnDisable()
     {
+        if (!IsOpen) return;
         IsOpen = false;
+        anyOpen = false;
+        GameMenuController.Instance?.NotifyClosed(gameObject);
+        PauseCoordinator.Release(PauseOwner);
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        anyOpen = false;
     }
 
     private TextMeshProUGUI CreateLine(RectTransform parent, string name, float fontSize, Color color, float y)
@@ -304,6 +334,8 @@ public class MeditationScreenUI : MonoBehaviour
             return;
         }
 
+        // Сначала закрываем модальное окно (снимаем паузу/курсор/стек), затем стартуем медитацию.
+        Close();
         if (!meditation.EnterMeditation(out string reason))
         {
             string message = string.IsNullOrEmpty(reason) ? "Не удалось начать медитацию" : reason;

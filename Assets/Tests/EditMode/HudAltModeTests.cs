@@ -63,6 +63,8 @@ public class HudAltModeTests
         Assert.That(HudPointerMode.IsActive, Is.True);
         Assert.That(HudPointerMode.WasActivatedThisFrame, Is.True);
         Assert.That(HudPointerMode.BlocksCombatInput, Is.True);
+        Assert.That(HudPointerMode.GameplayHotkeysBlocked, Is.True,
+            "В Alt-режиме B/Tab/I не должны обрабатываться.");
         Assert.That(HudPointerMode.SetActive(true), Is.False, "Повторная активация — no-op.");
 
         Assert.That(HudPointerMode.SetActive(false), Is.True);
@@ -73,6 +75,7 @@ public class HudAltModeTests
         Assert.That(HudPointerMode.IsMapOverlayActive, Is.True);
         Assert.That(HudPointerMode.BlocksCombatInput, Is.True,
             "Открытая полная карта тоже блокирует боевой ввод.");
+        Assert.That(HudPointerMode.GameplayHotkeysBlocked, Is.True);
 
         HudPointerMode.ResetForTests();
         Assert.That(HudPointerMode.IsActive, Is.False);
@@ -290,7 +293,8 @@ public class HudAltModeTests
     public void InventoryClose_AfterMapOrAlt_RestoresCursorOnlyWhenAltReleased()
     {
         var menuHost = Track(new GameObject("InventoryCursorMenuProbe"));
-        menuHost.AddComponent<GameMenuController>();
+        GameMenuController menu = menuHost.AddComponent<GameMenuController>();
+        Invoke(menu, "Awake");
 
         var inventoryHost = Track(new GameObject("InventoryCursorProbe"));
         var window = new GameObject("InventoryWindowProbe");
@@ -333,6 +337,46 @@ public class HudAltModeTests
         Assert.That(applied, Is.Empty,
             "Пока Alt зажат, закрытие инвентаря не должно захватывать курсор.");
         Assert.That(GameMenuController.CursorRestoreBlockedByAlt, Is.True);
+    }
+
+    [Test]
+    public void InventoryHotkey_IsBlockedInAltAndModals_ButAllowedForTopInventoryAndPause()
+    {
+        // Alt/карта и окно медитации блокируют I.
+        Assert.That(InventoryPanelUI.CanProcessHotkey(false, true, false, false, false, false), Is.False);
+        Assert.That(InventoryPanelUI.CanProcessHotkey(false, false, true, false, false, false), Is.False);
+        // Другая модальная панель/культивация не даёт открыть инвентарь по I.
+        Assert.That(InventoryPanelUI.CanProcessHotkey(false, false, false, true, false, false), Is.False);
+        Assert.That(InventoryPanelUI.CanProcessHotkey(false, false, false, false, true, false), Is.False);
+        // Обычная игра и открытие из паузы (пауза не входит в anyPanel/cultivationBlocked) разрешены.
+        Assert.That(InventoryPanelUI.CanProcessHotkey(false, false, false, false, false, false), Is.True);
+        // Закрыть инвентарь по I можно, только когда он верхняя панель.
+        Assert.That(InventoryPanelUI.CanProcessHotkey(true, false, false, false, true, true), Is.True);
+        Assert.That(InventoryPanelUI.CanProcessHotkey(true, false, false, false, true, false), Is.False);
+        Assert.That(InventoryPanelUI.CanProcessHotkey(true, true, false, false, true, true), Is.False);
+    }
+
+    [Test]
+    public void BookWorldInteractBlocked_WhenMeditating_AndReturnsAfterExit()
+    {
+        var bookHost = Track(new GameObject("BookBlockProbe"));
+        BookRuntimeBootstrap book = bookHost.AddComponent<BookRuntimeBootstrap>();
+        var meditationHost = Track(new GameObject("BookBlockMeditationProbe"));
+        MeditationController meditation = meditationHost.AddComponent<MeditationController>();
+        var backing = typeof(MeditationController).GetField("<IsMeditating>k__BackingField", Private);
+        Assert.That(backing, Is.Not.Null);
+
+        PauseCoordinator.ResetForTests();
+        backing.SetValue(meditation, false);
+        Assert.That(book.IsWorldInteractBlocked(), Is.False,
+            "Без медитации/меню подсказка книги не блокируется.");
+
+        backing.SetValue(meditation, true);
+        Assert.That(book.IsWorldInteractBlocked(), Is.True,
+            "Во время медитации подсказка книги обязана скрываться.");
+        backing.SetValue(meditation, false);
+        Assert.That(book.IsWorldInteractBlocked(), Is.False,
+            "После выхода из медитации подсказка снова доступна.");
     }
 
     private static void SetField(object target, string name, object value)
