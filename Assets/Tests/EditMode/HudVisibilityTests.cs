@@ -160,6 +160,29 @@ public class HudVisibilityTests
     }
 
     [Test]
+    public void Controller_HidesLootPanel_WhenHudHiddenByMenu()
+    {
+        var panelHost = Track(new GameObject("HudLootPanelProbe", typeof(RectTransform)));
+        LootPanelUI panel = panelHost.AddComponent<LootPanelUI>();
+        var containerHost = Track(new GameObject("HudLootContainerProbe"));
+        containerHost.layer = LootLayer.Index;
+        WorldLootContainer container = containerHost.AddComponent<WorldLootContainer>();
+        ItemData item = Track(ScriptableObject.CreateInstance<ItemData>());
+        item.name = "HudLootItem";
+        container.Add(item, 1);
+        panel.Show(container, Vector2.zero);
+        Assert.That(panel.IsVisible, Is.True);
+
+        var controllerHost = Track(new GameObject("HudVisibilityLootProbe"));
+        HudVisibilityController controller = controllerHost.AddComponent<HudVisibilityController>();
+        PauseCoordinator.Acquire("HudVisibilityLootTest");
+        controller.TickForTests();
+        Assert.That(HudVisibilityController.CurrentHudHidden, Is.True);
+        Assert.That(panel.IsVisible, Is.False, "При скрытом HUD панель лута обязана скрыться.");
+        PauseCoordinator.Release("HudVisibilityLootTest");
+    }
+
+    [Test]
     public void AbilityBar_SetHudHidden_WithoutBuiltPanel_IsSafe()
     {
         var host = Track(new GameObject("AbilityBarHudProbe"));

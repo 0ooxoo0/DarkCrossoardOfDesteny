@@ -14,16 +14,23 @@ public class LootOwnershipTests
     private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
 
     private readonly List<Object> created = new List<Object>();
+    private float savedTimeScale;
 
     [SetUp]
     public void SetUp()
     {
+        savedTimeScale = Time.timeScale;
         LootInteractionRules.CursorLockOverrideForTests = CursorLockMode.None;
+        PauseCoordinator.ResetForTests();
+        HudVisibilityController.ResetForTests();
     }
 
     [TearDown]
     public void TearDown()
     {
+        PauseCoordinator.ResetForTests();
+        HudVisibilityController.ResetForTests();
+        Time.timeScale = savedTimeScale;
         LootInteractionRules.CursorLockOverrideForTests = null;
         for (int i = created.Count - 1; i >= 0; i--)
         {
@@ -115,6 +122,51 @@ public class LootOwnershipTests
         LootInteractionRules.CursorLockOverrideForTests = CursorLockMode.Locked;
         Assert.That(keyboard.IsKeyboardActive, Is.True,
             "В Locked-курсоре клавиатурный подбор основной.");
+    }
+
+    [Test]
+    public void LootPanel_IsHiddenByModals_ButNotInAltWithoutMenu()
+    {
+        Assert.That(LootInteractionRules.IsPanelBlockedByModal(false, false, false, false), Is.False,
+            "Alt-режим без открытого меню не скрывает панель лута.");
+        Assert.That(LootInteractionRules.IsPanelBlockedByModal(true, false, false, false), Is.True,
+            "Скрытый HUD (меню/карта/книга) скрывает и панель лута.");
+        Assert.That(LootInteractionRules.IsPanelBlockedByModal(false, true, false, false), Is.True,
+            "Пауза скрывает панель лута.");
+        Assert.That(LootInteractionRules.IsPanelBlockedByModal(false, false, true, false), Is.True,
+            "Любая модальная панель скрывает панель лута.");
+        Assert.That(LootInteractionRules.IsPanelBlockedByModal(false, false, false, true), Is.True,
+            "Окно медитации скрывает панель лута.");
+    }
+
+    [Test]
+    public void Pointer_HidesPanel_UnderModalPause_WithoutWaitingForDeltaTime()
+    {
+        var cameraHost = Track(new GameObject("LootModalCamera"));
+        Camera camera = cameraHost.AddComponent<Camera>();
+        cameraHost.transform.position = new Vector3(0f, 1f, -5f);
+
+        ItemData item = Track(ScriptableObject.CreateInstance<ItemData>());
+        item.name = "LootModalItem";
+        var containerHost = Track(new GameObject("LootModalContainer"));
+        containerHost.layer = LootLayer.Index;
+        WorldLootContainer container = containerHost.AddComponent<WorldLootContainer>();
+        container.Add(item, 1);
+
+        var panelHost = Track(new GameObject("LootModalPanel", typeof(RectTransform)));
+        LootPanelUI panel = panelHost.AddComponent<LootPanelUI>();
+        var playerHost = Track(new GameObject("LootModalPlayer"));
+        LootPointerController pointer = playerHost.AddComponent<LootPointerController>();
+        pointer.Configure(camera, panel, null, null, null);
+
+        panel.Show(container, Vector2.zero);
+        Assert.That(panel.IsVisible, Is.True);
+
+        PauseCoordinator.Acquire("LootModalTest");
+        Invoke(pointer, "Update");
+        Assert.That(panel.IsVisible, Is.False,
+            "Под модальной паузой панель лута скрывается сразу, не дожидаясь hideTimer.");
+        PauseCoordinator.Release("LootModalTest");
     }
 
     [Test]

@@ -97,6 +97,12 @@ public class LootKeyboardController : MonoBehaviour
         UpdateAutoShowSuppression();
         TrackMouse();
 
+        if (LootInteractionRules.IsModalActiveNow())
+        {
+            ReleaseSelection();
+            return;
+        }
+
         if (!IsKeyboardActive)
         {
             ReleaseSelection();

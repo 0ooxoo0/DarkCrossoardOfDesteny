@@ -26,11 +26,21 @@ public class LootViewArea : MonoBehaviour
     [Header("Слои")]
     [SerializeField] private LayerMask containerMask = LootLayer.FallbackMask;
 
+    private const float RefreshInterval = 0.35f;
+
     private static readonly Collider[] Buffer = new Collider[64];
     private readonly List<WorldLootContainer> visible = new List<WorldLootContainer>();
+    private readonly List<WorldLootContainer> cachedContainers = new List<WorldLootContainer>(32);
+    private float nextRefreshTime;
+    private bool hasRefreshed;
+    private int cacheRebuildCount;
 
     /// <summary>Контейнеры в области, ближайшие первыми.</summary>
     public IReadOnlyList<WorldLootContainer> Visible => visible;
+
+    internal float RefreshIntervalSeconds => RefreshInterval;
+    /// <summary>Сколько раз список контейнеров пересобирался через FindObjectsByType (для тестов).</summary>
+    internal int CacheRebuildCount => cacheRebuildCount;
 
     /// <summary>Камера, по которой строится область.</summary>
     public Camera ViewCamera => viewCamera;
@@ -51,8 +61,55 @@ public class LootViewArea : MonoBehaviour
     /// <summary>Эффективная маска контейнеров: всегда слой Loot.</summary>
     public LayerMask ContainerMask => LootLayer.ResolveMask(containerMask);
 
-    /// <summary>Пересобирает список. Вызывается владельцем, а не каждым Update.</summary>
+    /// <summary>
+    /// Обновляет список не чаще раза в 0.35 с (C6-15): FindObjectsByType и сортировка
+    /// больше не выполняются каждый кадр. Внутри интервала только дешёвая чистка
+    /// исчезнувших/опустевших контейнеров.
+    /// </summary>
     public void Refresh()
+    {
+        float now = Time.unscaledTime;
+        if (hasRefreshed && now < nextRefreshTime)
+        {
+            PruneVisible();
+            return;
+        }
+
+        hasRefreshed = true;
+        nextRefreshTime = now + RefreshInterval;
+        RebuildCache();
+        RebuildVisible();
+    }
+
+    /// <summary>Принудительно пересобрать кэш (например, после телепорта/смены сцены).</summary>
+    public void ForceRefresh()
+    {
+        hasRefreshed = false;
+        Refresh();
+    }
+
+    private void RebuildCache()
+    {
+        cachedContainers.Clear();
+        cacheRebuildCount++;
+        WorldLootContainer[] all = FindObjectsByType<WorldLootContainer>(
+            FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (all[i] != null) cachedContainers.Add(all[i]);
+        }
+    }
+
+    private void PruneVisible()
+    {
+        for (int i = visible.Count - 1; i >= 0; i--)
+        {
+            WorldLootContainer container = visible[i];
+            if (container == null || container.IsEmpty) visible.RemoveAt(i);
+        }
+    }
+
+    private void RebuildVisible()
     {
         visible.Clear();
 
@@ -64,9 +121,6 @@ public class LootViewArea : MonoBehaviour
 
         // Призмы физики нет: проверяем попадание точки в усечённую пирамиду обзора.
         // Контейнер — небольшой объект, проверки центра достаточно и это дешевле коллайдеров.
-        WorldLootContainer[] all = FindObjectsByType<WorldLootContainer>(
-            FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-
         Transform camTransform = viewCamera.transform;
         Vector3 origin = camTransform.position;
         Vector3 forward = camTransform.forward;
@@ -75,9 +129,9 @@ public class LootViewArea : MonoBehaviour
 
         LayerMask mask = ContainerMask;
 
-        for (int i = 0; i < all.Length; i++)
+        for (int i = 0; i < cachedContainers.Count; i++)
         {
-            WorldLootContainer container = all[i];
+            WorldLootContainer container = cachedContainers[i];
             if (container == null || container.IsEmpty) continue;
             if ((mask.value & (1 << container.gameObject.layer)) == 0) continue;
 

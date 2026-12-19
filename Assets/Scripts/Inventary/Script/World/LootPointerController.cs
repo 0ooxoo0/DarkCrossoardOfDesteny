@@ -91,6 +91,15 @@ public class LootPointerController : MonoBehaviour
 
     private void Update()
     {
+        // Под любым модальным меню/паузой/медитацией панель лута скрывается сразу,
+        // не дожидаясь hideTimer (при timeScale=0 Time.deltaTime равен нулю).
+        if (LootInteractionRules.IsModalActiveNow())
+        {
+            HideCurrent();
+            PointerGuard.IsBlockingAttack = false;
+            return;
+        }
+
         // Пока открыт инвентарь, луч не нужен: он только мешал бы панели.
         if (inventoryPanel != null && inventoryPanel.IsOpen)
         {

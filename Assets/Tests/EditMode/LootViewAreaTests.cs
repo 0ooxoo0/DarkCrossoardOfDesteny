@@ -1,3 +1,4 @@
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -148,6 +149,35 @@ public class LootViewAreaTests
         {
             Object.DestroyImmediate(nearHost);
         }
+    }
+
+    [Test]
+    public void Refresh_ThrottlesContainerSearch_AndForceRefreshRebuilds()
+    {
+        containerHost.transform.position = new Vector3(0f, 0f, 3f);
+        AddLoot();
+
+        area.Refresh();
+        Assert.That(area.Visible.Count, Is.EqualTo(1));
+        Assert.That(area.CacheRebuildCount, Is.EqualTo(1));
+        Assert.That(area.RefreshIntervalSeconds, Is.InRange(0.2f, 0.5f),
+            "Кэш контейнеров обновляется по таймеру 0.2–0.5 с, а не каждый кадр.");
+
+        // Сдвигаем таймер вперёд: повторные Refresh внутри интервала не вызывают FindObjectsByType.
+        FieldInfo nextField = typeof(LootViewArea).GetField("nextRefreshTime",
+            BindingFlags.NonPublic | BindingFlags.Instance);
+        Assert.That(nextField, Is.Not.Null);
+        nextField.SetValue(area, Time.unscaledTime + 100f);
+
+        area.Refresh();
+        area.Refresh();
+        Assert.That(area.CacheRebuildCount, Is.EqualTo(1),
+            "Повторный Refresh в том же интервале не должен пересобирать кэш контейнеров.");
+
+        area.ForceRefresh();
+        Assert.That(area.CacheRebuildCount, Is.EqualTo(2),
+            "ForceRefresh пересобирает кэш по требованию.");
+        Assert.That(area.Visible.Count, Is.EqualTo(1));
     }
 
     private void AddLoot(GameObject target = null)

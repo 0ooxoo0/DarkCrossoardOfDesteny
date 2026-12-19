@@ -27,6 +27,7 @@ public class HudVisibilityController : MonoBehaviour
     private InventoryPanelUI inventoryPanel;
     private BookReaderUI bookReader;
     private BookWorldHintUI bookWorldHint;
+    private LootPanelUI lootPanel;
     private WorldMapOverlay worldMap;
     private MeditationController meditation;
 
@@ -132,6 +133,7 @@ public class HudVisibilityController : MonoBehaviour
         if (inventoryPanel == null) inventoryPanel = FindFirstObjectByType<InventoryPanelUI>(FindObjectsInactive.Include);
         if (bookReader == null) bookReader = FindFirstObjectByType<BookReaderUI>(FindObjectsInactive.Include);
         if (bookWorldHint == null) bookWorldHint = FindFirstObjectByType<BookWorldHintUI>(FindObjectsInactive.Include);
+        if (lootPanel == null) lootPanel = FindFirstObjectByType<LootPanelUI>(FindObjectsInactive.Include);
         if (worldMap == null) worldMap = FindFirstObjectByType<WorldMapOverlay>(FindObjectsInactive.Include);
         if (meditation == null) meditation = FindFirstObjectByType<MeditationController>(FindObjectsInactive.Include);
         if (abilityBar == null) abilityBar = FindFirstObjectByType<AbilityBarUI>(FindObjectsInactive.Include);
@@ -190,8 +192,12 @@ public class HudVisibilityController : MonoBehaviour
         }
 
         if (worldMap != null) worldMap.SetHudHidden(!showMinimap);
-        // Контекстная подсказка книги не должна оставаться поверх медитации/модалок.
-        if (hidden && bookWorldHint != null) bookWorldHint.Hide();
+        // Контекстная подсказка книги и панель лута не должны оставаться поверх медитации/модалок.
+        if (hidden)
+        {
+            if (bookWorldHint != null) bookWorldHint.Hide();
+            if (lootPanel != null) lootPanel.Hide();
+        }
     }
 
     private static void SetElementActive(Component component, bool active)

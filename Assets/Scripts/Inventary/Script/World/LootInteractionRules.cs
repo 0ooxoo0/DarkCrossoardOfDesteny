@@ -107,6 +107,29 @@ public static class LootInteractionRules
     }
 
     /// <summary>
+    /// C6-15: панель лута скрывается под любым модальным меню/медитацией/паузой,
+    /// но не в Alt-режиме без открытого меню.
+    /// </summary>
+    public static bool IsPanelBlockedByModal(bool hudHidden, bool pauseOrMenuActive,
+        bool gameMenuPanelOpen, bool meditationScreenOpen)
+    {
+        return hudHidden || pauseOrMenuActive || gameMenuPanelOpen || meditationScreenOpen;
+    }
+
+    /// <summary>Текущее состояние модальных экранов для лута (без опоры на Time.deltaTime).</summary>
+    public static bool IsModalActiveNow()
+    {
+        if (HudVisibilityController.CurrentHudHidden) return true;
+        if (PauseCoordinator.IsPauseActive()) return true;
+        if (MeditationScreenUI.AnyOpen) return true;
+
+        GameMenuController menu = GameMenuController.Instance;
+        if (menu != null && (menu.IsAnyPanelOpen || menu.IsPauseOpen)) return true;
+
+        return false;
+    }
+
+    /// <summary>
     /// Подавление автопоказа панели после подхода/подбора: только для того же контейнера
     /// и только до истечения reopenDelay. На hover не влияет.
     /// </summary>
