@@ -55,14 +55,9 @@ public class InventoryTooltipUI : MonoBehaviour
             return;
         }
 
-        if (nameText != null) nameText.text = item.DisplayName;
+        if (nameText != null) nameText.text = FormatName(item);
         if (typeText != null) typeText.text = FormatType(item);
-        if (descriptionText != null)
-        {
-            descriptionText.text = string.IsNullOrEmpty(item.description)
-                ? "Без описания."
-                : item.description;
-        }
+        if (descriptionText != null) descriptionText.text = FormatDescription(item);
         if (priceText != null) priceText.text = FormatPrice(item);
 
         gameObject.SetActive(true);
@@ -131,6 +126,34 @@ public class InventoryTooltipUI : MonoBehaviour
         if (typeText != null) typeText.font = font;
         if (descriptionText != null) descriptionText.font = font;
         if (priceText != null) priceText.font = font;
+    }
+
+    /// <summary>Имя предмета в тултипе со ссылкой-стилем Codex (item.*).</summary>
+    public static string FormatName(ItemData item)
+    {
+        if (item == null) return string.Empty;
+        string displayName = CodexDatabaseBuilder.GetItemDisplayName(item);
+        if (string.IsNullOrWhiteSpace(item.itemId)) return displayName;
+        return CodexRichText.Link(CodexIds.Item(item.itemId), displayName);
+    }
+
+    /// <summary>Описание предмета с понятным эффектом для семян/свитков/пилюль.</summary>
+    public static string FormatDescription(ItemData item)
+    {
+        if (item == null) return string.Empty;
+        string description = string.IsNullOrEmpty(item.description) ? "Без описания." : item.description.Trim();
+        string effects = CodexDatabaseBuilder.DescribeItemEffects(item);
+        if (string.IsNullOrEmpty(effects) || description.Contains(effects)) return description;
+        if (description == "Без описания.") return effects;
+
+        // Семена, свитки, книги и материалы прорыва уже объясняют смысл в описании:
+        // не дублируем текст, чтобы не переполнять компактный тултип.
+        bool alreadyExplains = item.useKind == ItemUseKind.DaoSeed ||
+                               item.useKind == ItemUseKind.Scroll ||
+                               item.technique != null ||
+                               item.IsBook ||
+                               item.useKind == ItemUseKind.BreakthroughMaterial;
+        return alreadyExplains ? description : description + "\n\n" + effects;
     }
 
     private static string FormatType(ItemData item)

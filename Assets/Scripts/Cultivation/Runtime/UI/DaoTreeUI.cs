@@ -25,6 +25,8 @@ public class DaoTreeUI : MonoBehaviour
     private DaoSettingsPanelUI host;
     private TextMeshProUGUI headerLabel;
     private TextMeshProUGUI hintLabel;
+    private CodexLinkBinder headerBinder;
+    private CodexLinkBinder hintBinder;
     private Image[] daoBackgrounds;
     private Button[] daoButtons;
     private Button activeButton;
@@ -73,6 +75,7 @@ public class DaoTreeUI : MonoBehaviour
         CultivationUIFactory.Place(headerLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(180f, -24f), new Vector2(680f, 22f));
         headerLabel.overflowMode = TextOverflowModes.Ellipsis;
+        headerBinder = CodexLinkBinder.Attach(headerLabel);
 
         activeButton = CultivationUIFactory.CreateButton("MakeActive", windowRect, "Сделать активным",
             new Vector2(178f, 28f), MakeActive, CultivationUIFactory.Success, 13f);
@@ -92,6 +95,7 @@ public class DaoTreeUI : MonoBehaviour
             CultivationUIFactory.Gold, TextAlignmentOptions.Center);
         CultivationUIFactory.Place(hintLabel.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0f, 10f), new Vector2(windowSize.x - 60f, 26f));
+        hintBinder = CodexLinkBinder.Attach(hintLabel);
 
         gameObject.SetActive(false);
         Subscribe();
@@ -312,7 +316,11 @@ public class DaoTreeUI : MonoBehaviour
         }
 
         if (headerLabel != null)
-            headerLabel.text = DaoProgressionModel.DescribeTreeHeader(dao, selectedDao, realNodeCount);
+        {
+            headerBinder?.ClearHover();
+            string header = DaoProgressionModel.DescribeTreeHeader(dao, selectedDao, realNodeCount);
+            headerLabel.text = DecorateTreeHeader(header, DaoProgressionModel.GetPathName(dao, selectedDao), selectedDao);
+        }
 
         if (experimentalLabel != null)
         {
@@ -417,11 +425,13 @@ public class DaoTreeUI : MonoBehaviour
         CultivationUIFactory.Place(rankLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(10f, -6f), new Vector2(120f, 18f));
 
-        var name = CultivationUIFactory.CreateText("Name", card.rectTransform, technique.DisplayName, 16f,
+        var name = CultivationUIFactory.CreateText("Name", card.rectTransform,
+            CodexRichText.Link(CodexIds.Technique(technique.TechniqueId), technique.DisplayName), 16f,
             learned ? CultivationUIFactory.TextMain : accent, TextAlignmentOptions.TopLeft);
         CultivationUIFactory.Place(name.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(10f, -24f), new Vector2(nodeWidth - 20f, 24f));
         name.overflowMode = TextOverflowModes.Ellipsis;
+        CodexLinkBinder.Attach(name);
 
         string costText = learned ? "Изучено"
             : technique.UnlockCost <= 0 ? "Стартовая · бесплатно"
@@ -477,8 +487,61 @@ public class DaoTreeUI : MonoBehaviour
     private void ShowHint(string message)
     {
         if (hintLabel == null) return;
-        hintLabel.text = message;
+        hintBinder?.ClearHover();
+        hintLabel.text = DecorateTreeHint(message, selectedDao);
         hintTimer = 4f;
+    }
+
+    /// <summary>
+    /// Заголовок дерева с TMP-ссылками Codex: путь Дао, очки, медитация, Алтарь,
+    /// а для закрытого пути — ссылка на Семя Дао.
+    /// </summary>
+    public static string DecorateTreeHeader(string header, string pathName, DaoType selectedDao)
+    {
+        if (string.IsNullOrEmpty(header)) return string.Empty;
+        string result = header;
+
+        if (!string.IsNullOrEmpty(pathName))
+        {
+            string pathLink = CodexRichText.Link(CodexIds.Dao(selectedDao), pathName);
+            if (result.StartsWith(pathName, System.StringComparison.Ordinal))
+                result = pathLink + result.Substring(pathName.Length);
+            else
+                result = pathLink + " · " + result;
+        }
+
+        result = DecorateSeedName(result, selectedDao);
+        result = ReplaceOnce(result, "свободно очков", "свободно " + CodexRichText.Link(CodexIds.StatusDaoPoints, "очков"));
+        result = ReplaceOnce(result, "Медитация (B)", CodexRichText.Link(CodexIds.StatusMeditation, "Медитация") + " (B)");
+        result = ReplaceOnce(result, "у Алтаря", "у " + CodexRichText.Link(CodexIds.StationAltar, "Алтаря"));
+        return CodexRichText.Linkify(result);
+    }
+
+    /// <summary>Подсказка дерева с TMP-ссылкой на Семя Дао / Алтарь Codex.</summary>
+    public static string DecorateTreeHint(string message, DaoType selectedDao)
+    {
+        if (string.IsNullOrEmpty(message)) return string.Empty;
+        string result = DecorateSeedName(message, selectedDao);
+        result = ReplaceOnce(result, "у Алтаря", "у " + CodexRichText.Link(CodexIds.StationAltar, "Алтаря"));
+        return CodexRichText.Linkify(result);
+    }
+
+    private static string DecorateSeedName(string text, DaoType type)
+    {
+        string seedName = DaoProgressionModel.GetSeedName(type);
+        if (string.IsNullOrEmpty(seedName) || string.IsNullOrEmpty(text)) return text;
+        string seedId = CodexIds.Seed(type);
+        if (text.Contains("codex:" + seedId)) return text;
+        if (!text.Contains(seedName)) return text;
+        return ReplaceOnce(text, seedName, CodexRichText.Link(seedId, seedName));
+    }
+
+    private static string ReplaceOnce(string text, string search, string replacement)
+    {
+        if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(search)) return text;
+        int index = text.IndexOf(search, System.StringComparison.Ordinal);
+        if (index < 0) return text;
+        return text.Substring(0, index) + replacement + text.Substring(index + search.Length);
     }
 
     private void RefreshDaoTabs()

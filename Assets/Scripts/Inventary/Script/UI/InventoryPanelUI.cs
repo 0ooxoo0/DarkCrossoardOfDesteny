@@ -50,6 +50,7 @@ public class InventoryPanelUI : MonoBehaviour
     [SerializeField] private bool dropWholeStack = true;
 
     private readonly List<bool> disablePreviousStates = new List<bool>();
+    private Button codexButton;
 
     private int selectedIndex = -1;
     private bool isOpen;
@@ -76,7 +77,42 @@ public class InventoryPanelUI : MonoBehaviour
 
         if (windowRoot != null) windowRoot.SetActive(false);
         ApplyTheme();
+        EnsureCodexButton();
         UpdateButtons();
+    }
+
+    /// <summary>Кнопка «?» рядом с закрытием: открывает статью Codex выбранного предмета.</summary>
+    private void EnsureCodexButton()
+    {
+        if (codexButton != null || closeButton == null) return;
+        Transform parent = closeButton.transform.parent;
+        if (parent == null) return;
+
+        const float size = 40f;
+        codexButton = CultivationUIFactory.CreateButton("CodexHelp", parent, "?",
+            new Vector2(size, size), OpenSelectedCodex, CultivationUIFactory.Gold, 18f);
+
+        RectTransform closeRect = (RectTransform)closeButton.transform;
+        RectTransform rect = (RectTransform)codexButton.transform;
+        rect.anchorMin = closeRect.anchorMin;
+        rect.anchorMax = closeRect.anchorMax;
+        rect.pivot = closeRect.pivot;
+        float pivotX = closeRect.pivot.x;
+        Vector2 closePosition = closeRect.anchoredPosition;
+        rect.anchoredPosition = new Vector2(
+            closePosition.x - 8f - size - pivotX * (closeRect.sizeDelta.x - size), closePosition.y);
+        rect.sizeDelta = new Vector2(size, size);
+        rect.SetAsLastSibling();
+    }
+
+    /// <summary>Открывает статью Codex для выбранного в инвентаре предмета.</summary>
+    public void OpenSelectedCodex()
+    {
+        if (inventory == null || selectedIndex < 0) return;
+        InventorySlot slot = inventory.GetSlot(selectedIndex);
+        if (slot == null || slot.IsEmpty || slot.itemData == null) return;
+        if (string.IsNullOrWhiteSpace(slot.itemData.itemId)) return;
+        CodexPanelUI.Open(CodexIds.Item(slot.itemData.itemId));
     }
 
     private void OnEnable()
@@ -395,6 +431,7 @@ public class InventoryPanelUI : MonoBehaviour
         if (dropButton != null) dropButton.interactable = hasSelection;
         if (deleteButton != null) deleteButton.interactable = hasSelection;
         if (useButton != null) useButton.interactable = hasSelection;
+        if (codexButton != null) codexButton.interactable = hasSelection;
         if (sortButton != null) sortButton.interactable = inventory != null;
 
         UpdateFooter();

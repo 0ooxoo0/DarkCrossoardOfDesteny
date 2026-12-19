@@ -31,6 +31,10 @@ public class CultivationUI : MonoBehaviour
     private TextMeshProUGUI comprehensionLabel;
     private TextMeshProUGUI bonusLabel;
     private TextMeshProUGUI hintLabel;
+    private CodexLinkBinder realmBinder;
+    private CodexLinkBinder comprehensionBinder;
+    private CodexLinkBinder bonusBinder;
+    private CodexLinkBinder hintBinder;
     private TextMeshProUGUI breakthroughLabel;
     private Slider xpBar;
     private Image portraitGlow;
@@ -110,6 +114,7 @@ public class CultivationUI : MonoBehaviour
             TextAlignmentOptions.Center);
         CultivationUIFactory.Place(hintLabel.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0f, 24f), new Vector2(1200f, 26f));
+        hintBinder = CodexLinkBinder.Attach(hintLabel);
     }
 
     private void AddInkTexture(RectTransform window)
@@ -149,17 +154,20 @@ public class CultivationUI : MonoBehaviour
             TextAlignmentOptions.TopLeft);
         CultivationUIFactory.Place(realmLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(56f, -500f), new Vector2(460f, 44f));
+        realmBinder = CodexLinkBinder.Attach(realmLabel);
 
         stageLabel = CultivationUIFactory.CreateText("Stage", window, "—", 17f, CultivationUIFactory.TextMuted,
             TextAlignmentOptions.TopLeft);
         CultivationUIFactory.Place(stageLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(58f, -544f), new Vector2(460f, 26f));
 
-        var xpCaption = CultivationUIFactory.CreateText("XpCaption", window, "ОПЫТ ЦИ", 13f, CultivationUIFactory.GoldDim,
+        var xpCaption = CultivationUIFactory.CreateText("XpCaption", window,
+            CodexRichText.Link(CodexIds.StatusRealm, "ОПЫТ ЦИ"), 13f, CultivationUIFactory.GoldDim,
             TextAlignmentOptions.TopLeft);
         CultivationUIFactory.Place(xpCaption.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(58f, -588f), new Vector2(300f, 22f));
         xpCaption.characterSpacing = 4f;
+        CodexLinkBinder.Attach(xpCaption);
 
         xpBar = CultivationUIFactory.CreateBar("XpBar", window, CultivationUIFactory.Gold, out _, out _);
         CultivationUIFactory.Place((RectTransform)xpBar.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
@@ -174,20 +182,24 @@ public class CultivationUI : MonoBehaviour
             CultivationUIFactory.TextMain, TextAlignmentOptions.TopLeft);
         CultivationUIFactory.Place(comprehensionLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(58f, -690f), new Vector2(460f, 26f));
+        comprehensionBinder = CodexLinkBinder.Attach(comprehensionLabel);
 
         bonusLabel = CultivationUIFactory.CreateText("Bonuses", window, string.Empty, 14f, CultivationUIFactory.TextMuted,
             TextAlignmentOptions.TopLeft);
         CultivationUIFactory.Place(bonusLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(58f, -722f), new Vector2(460f, 48f));
+        bonusBinder = CodexLinkBinder.Attach(bonusLabel);
     }
 
     private void BuildDaoCards(RectTransform window)
     {
-        var header = CultivationUIFactory.CreateText("DaoHeader", window, "СОЗВЕЗДИЯ ДАО", 13f, CultivationUIFactory.GoldDim,
+        var header = CultivationUIFactory.CreateText("DaoHeader", window,
+            CodexRichText.Link(CodexIds.DaoOverview, "СОЗВЕЗДИЯ ДАО"), 13f, CultivationUIFactory.GoldDim,
             TextAlignmentOptions.TopLeft);
         CultivationUIFactory.Place(header.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(520f, -120f), new Vector2(400f, 20f));
         header.characterSpacing = 6f;
+        CodexLinkBinder.Attach(header);
 
         for (int i = 0; i < DaoCount; i++)
         {
@@ -210,6 +222,12 @@ public class CultivationUI : MonoBehaviour
             cardButton.navigation = new Navigation { mode = Navigation.Mode.None };
             DaoType captured = type;
             cardButton.onClick.AddListener(() => TryActivateDao(captured));
+
+            Button codexButton = CultivationUIFactory.CreateButton("Codex " + type, card.rectTransform, "?",
+                new Vector2(22f, 22f), () => CodexPanelUI.Open(CodexIds.Dao(captured)),
+                CultivationUIFactory.GoldDim, 12f);
+            CultivationUIFactory.Place((RectTransform)codexButton.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-6f, -6f), new Vector2(22f, 22f));
 
             var name = CultivationUIFactory.CreateText("Name", card.rectTransform, GetDaoName(type), 15f, color,
                 TextAlignmentOptions.Top);
@@ -410,7 +428,13 @@ public class CultivationUI : MonoBehaviour
         if (cultivation == null || dao == null) return;
 
         var realm = cultivation.CurrentRealm;
-        if (realmLabel != null) realmLabel.text = realm != null ? realm.RealmName : "—";
+        if (realmLabel != null)
+        {
+            realmBinder?.ClearHover();
+            realmLabel.text = realm != null
+                ? CodexRichText.Link(CodexIds.StatusRealm, realm.RealmName)
+                : "—";
+        }
 
         if (stageLabel != null)
         {
@@ -426,13 +450,16 @@ public class CultivationUI : MonoBehaviour
 
         if (comprehensionLabel != null)
         {
-            comprehensionLabel.text = "Прозрение: " + cultivation.Comprehension +
+            comprehensionBinder?.ClearHover();
+            comprehensionLabel.text = CodexRichText.Link(CodexIds.StatusComprehension, "Прозрение") + ": " +
+                                      cultivation.Comprehension +
                                       "   ·   шанс прорыва " + Mathf.RoundToInt(cultivation.ComputeSuccessChance() * 100f) + "%";
         }
 
         if (bonusLabel != null)
         {
-            bonusLabel.text = "Бонусы реалма: Ци +" + cultivation.TotalQiBonus +
+            bonusBinder?.ClearHover();
+            bonusLabel.text = CodexRichText.Link(CodexIds.StatusRealm, "Бонусы реалма") + ": Ци +" + cultivation.TotalQiBonus +
                               "   ·   HP +" + cultivation.TotalHpBonus +
                               "   ·   Реген +" + cultivation.TotalRegenBonus.ToString("0.0");
         }
@@ -590,7 +617,7 @@ public class CultivationUI : MonoBehaviour
 
         if (!dao.IsDaoUnlocked(type))
         {
-            ShowHint(DaoProgressionModel.GetSeedUnlockHint(type));
+            ShowHint(DecorateSeedHint(DaoProgressionModel.GetSeedUnlockHint(type), type));
             return;
         }
 
@@ -610,8 +637,30 @@ public class CultivationUI : MonoBehaviour
     private void ShowHint(string message)
     {
         if (hintLabel == null) return;
-        hintLabel.text = message;
+        hintBinder?.ClearHover();
+        string decorated = message ?? string.Empty;
+        int altarIndex = decorated.IndexOf("у Алтаря", System.StringComparison.Ordinal);
+        if (altarIndex >= 0)
+        {
+            decorated = decorated.Substring(0, altarIndex) + "у " +
+                        CodexRichText.Link(CodexIds.StationAltar, "Алтаря") +
+                        decorated.Substring(altarIndex + "у Алтаря".Length);
+        }
+        hintLabel.text = CodexRichText.Linkify(decorated);
         hintTimer = 2.5f;
+    }
+
+    /// <summary>Оборачивает название Семени Дао в подсказке в TMP-ссылку Codex.</summary>
+    public static string DecorateSeedHint(string message, DaoType type)
+    {
+        if (string.IsNullOrEmpty(message)) return string.Empty;
+        string seedName = DaoProgressionModel.GetSeedName(type);
+        string seedId = CodexIds.Seed(type);
+        if (string.IsNullOrEmpty(seedName) || message.Contains("codex:" + seedId)) return message;
+        int index = message.IndexOf(seedName, System.StringComparison.Ordinal);
+        if (index < 0) return message;
+        return message.Substring(0, index) + CodexRichText.Link(seedId, seedName) +
+               message.Substring(index + seedName.Length);
     }
 
     private string GetDaoName(DaoType type)

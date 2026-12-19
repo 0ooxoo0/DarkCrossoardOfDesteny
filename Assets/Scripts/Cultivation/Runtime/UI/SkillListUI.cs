@@ -479,16 +479,20 @@ public class SkillListUI : MonoBehaviour
         CultivationUIFactory.Place(icon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
             new Vector2(12f, 0f), new Vector2(64f, 64f));
 
-        var name = CultivationUIFactory.CreateText("Name", rowRect, technique.DisplayName, 19f,
+        string techniqueLink = CodexRichText.Link(CodexIds.Technique(technique.TechniqueId), technique.DisplayName);
+        var name = CultivationUIFactory.CreateText("Name", rowRect, techniqueLink, 19f,
             CultivationUIFactory.TextMain);
         CultivationUIFactory.Place(name.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(88f, -10f), new Vector2(380f, 26f));
+        CodexLinkBinder.Attach(name);
 
         string school = DaoTypeInfo.GetDisplayName(technique.DaoType) + " · " + technique.GetKindName();
-        var sub = CultivationUIFactory.CreateText("School", rowRect, school, 13f,
+        var sub = CultivationUIFactory.CreateText("School", rowRect,
+            CodexRichText.Link(CodexIds.Dao(technique.DaoType), school), 13f,
             CultivationUIFactory.TextMuted);
         CultivationUIFactory.Place(sub.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(88f, -34f), new Vector2(380f, 20f));
+        CodexLinkBinder.Attach(sub);
 
         string foreignDao = BuildForeignDaoWarning(technique);
         string descriptionText = string.IsNullOrEmpty(foreignDao)

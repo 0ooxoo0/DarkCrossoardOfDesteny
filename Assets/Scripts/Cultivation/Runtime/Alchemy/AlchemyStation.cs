@@ -16,7 +16,7 @@ public class AlchemyStation : MonoBehaviour
     [Header("Взаимодействие")]
     [SerializeField, Min(0.5f)] private float interactRadius = 3f;
     [Tooltip("Подсказка у печи. Пусто — стандартная.")]
-    [SerializeField] private string hintText = "E — алхимия";
+    [SerializeField] private string hintText = "E — алхимия · [[codex:station.alchemy|подробнее о Печи]]";
 
     private Transform player;
     private bool playerInside;

@@ -35,6 +35,9 @@ public class AlchemyPanelUI : MonoBehaviour
     private bool detachedForStation;
     private TextMeshProUGUI titleLabel;
     private TextMeshProUGUI detailsLabel;
+    private CodexLinkBinder titleBinder;
+    private CodexLinkBinder detailsBinder;
+    private CodexLinkBinder hintBinder;
     private TextMeshProUGUI chanceLabel;
     private TextMeshProUGUI reasonLabel;
     private TextMeshProUGUI logLabel;
@@ -96,6 +99,11 @@ public class AlchemyPanelUI : MonoBehaviour
         CultivationUIFactory.Place((RectTransform)closeButton.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
             new Vector2(-16f, -14f), new Vector2(36f, 36f));
 
+        Button codexButton = CultivationUIFactory.CreateButton("CodexHelp", windowRect, "?",
+            new Vector2(32f, 32f), OpenSelectedCodex, CultivationUIFactory.Gold, 16f);
+        CultivationUIFactory.Place((RectTransform)codexButton.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+            new Vector2(-60f, -16f), new Vector2(32f, 32f));
+
         var listPanel = CultivationUIFactory.CreatePanel("Recipe List", windowRect,
             new Color(0.05f, 0.06f, 0.08f, 0.9f));
         CultivationUIFactory.Place(listPanel.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 1f),
@@ -106,11 +114,13 @@ public class AlchemyPanelUI : MonoBehaviour
             CultivationUIFactory.TextMain);
         CultivationUIFactory.Place(titleLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(listWidth + 56f, -70f), new Vector2(windowSize.x - listWidth - 96f, 30f));
+        titleBinder = CodexLinkBinder.Attach(titleLabel);
 
         detailsLabel = CultivationUIFactory.CreateText("Details", windowRect, string.Empty, 16f,
             CultivationUIFactory.TextMain, TextAlignmentOptions.TopLeft);
         CultivationUIFactory.Place(detailsLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(listWidth + 56f, -112f), new Vector2(windowSize.x - listWidth - 96f, 190f));
+        detailsBinder = CodexLinkBinder.Attach(detailsLabel);
 
         chanceLabel = CultivationUIFactory.CreateText("Chance", windowRect, string.Empty, 15f,
             CultivationUIFactory.TextMuted, TextAlignmentOptions.TopLeft);
@@ -136,6 +146,7 @@ public class AlchemyPanelUI : MonoBehaviour
             CultivationUIFactory.Gold, TextAlignmentOptions.Center);
         CultivationUIFactory.Place(hintLabel.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0f, 48f), new Vector2(620f, 36f));
+        hintBinder = CodexLinkBinder.Attach(hintLabel);
 
         gameObject.SetActive(false);
     }
@@ -289,7 +300,28 @@ public class AlchemyPanelUI : MonoBehaviour
         if (hintLabel == null) return;
 
         bool visible = !string.IsNullOrEmpty(text);
-        hintLabel.text = visible ? text : string.Empty;
+        hintBinder?.ClearHover();
+        hintLabel.text = visible ? CodexRichText.Linkify(text) : string.Empty;
+    }
+
+    /// <summary>Заголовок выбранного рецепта как ссылка Codex (recipe.*).</summary>
+    public static string FormatRecipeLinkTitle(AlchemyRecipe recipe)
+    {
+        if (recipe == null) return string.Empty;
+        string recipeId = string.IsNullOrWhiteSpace(recipe.RecipeId) ? recipe.name : recipe.RecipeId;
+        return CodexRichText.Link(CodexIds.Recipe(recipeId), recipe.DisplayName);
+    }
+
+    /// <summary>Открывает статью Codex выбранного рецепта (или печи, если рецепт не выбран).</summary>
+    public void OpenSelectedCodex()
+    {
+        if (selected == null)
+        {
+            CodexPanelUI.Open(CodexIds.StationAlchemy);
+            return;
+        }
+        string recipeId = string.IsNullOrWhiteSpace(selected.RecipeId) ? selected.name : selected.RecipeId;
+        CodexPanelUI.Open(CodexIds.Recipe(recipeId));
     }
 
     private void OpenStandalone(IReadOnlyList<AlchemyRecipe> recipes)
@@ -386,6 +418,8 @@ public class AlchemyPanelUI : MonoBehaviour
     {
         if (titleLabel == null) return;
 
+        titleBinder?.ClearHover();
+        detailsBinder?.ClearHover();
         if (selected == null)
         {
             titleLabel.text = "Рецепт не выбран";
@@ -396,7 +430,7 @@ public class AlchemyPanelUI : MonoBehaviour
             return;
         }
 
-        titleLabel.text = selected.DisplayName;
+        titleLabel.text = FormatRecipeLinkTitle(selected);
         detailsLabel.text = BuildDetails(selected);
         chanceLabel.text = BuildChanceText(selected);
 
@@ -423,16 +457,28 @@ public class AlchemyPanelUI : MonoBehaviour
 
                 int have = inventory != null ? inventory.GetItemCount(ingredient.Item) : 0;
                 string mark = have >= ingredient.Count ? "✓" : "×";
-                builder.AppendLine("  " + mark + " " + ingredient.Item.DisplayName +
+                builder.AppendLine("  " + mark + " " + ItemLink(ingredient.Item) +
                                    "  " + have + "/" + ingredient.Count);
             }
         }
 
         builder.AppendLine();
+        if (recipe.Output != null)
+        {
+            builder.AppendLine("Результат: " + ItemLink(recipe.Output) +
+                               (recipe.OutputCount > 1 ? " ×" + recipe.OutputCount : string.Empty));
+        }
         builder.AppendLine("Требуется грейд: " + recipe.RequiredGrade.DisplayName);
         builder.AppendLine("Требуется Дао: " + recipe.RequiredDaoLevel +
                            "   Реалм: " + (recipe.RequiredRealmIndex + 1));
         return builder.ToString();
+    }
+
+    private static string ItemLink(ItemData item)
+    {
+        if (item == null) return string.Empty;
+        if (string.IsNullOrWhiteSpace(item.itemId)) return item.DisplayName;
+        return CodexRichText.Link(CodexIds.Item(item.itemId), item.DisplayName);
     }
 
     private string BuildChanceText(AlchemyRecipe recipe)
