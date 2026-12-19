@@ -49,6 +49,49 @@ public class MagicAimPolicyTests
         Assert.That(MagicAimPreviewPolicy.RingVisibility(MagicAimMode.GroundArea, false, 0f), Is.False,
             "В небе/над пропастью наземная зона не рисуется.");
         Assert.That(MagicAimPreviewPolicy.RingVisibility(MagicAimMode.None, true, 0f), Is.False);
+
+        // C6-09: цель (манекен/враг) на 1.2 м над землёй — кольцо под ногами цели.
+        Assert.That(MagicAimPreviewPolicy.RingVisibility(MagicAimMode.Crosshair, true, 1.2f, true), Is.True,
+            "Кольцо под целью на высоте 1.2 м должно показываться на земле.");
+        Assert.That(MagicAimPreviewPolicy.RingVisibility(MagicAimMode.Arc, true, 1.3f, true), Is.True);
+        Assert.That(MagicAimPreviewPolicy.RingVisibility(MagicAimMode.Crosshair, true, 1.2f, false), Is.False,
+            "Без цели высокая точка в воздухе по-прежнему без кольца.");
+        Assert.That(MagicAimPreviewPolicy.RingVisibility(MagicAimMode.Crosshair, true, 3.5f, true), Is.False,
+            "Слишком высоко над землёй цель не проецирует кольцо.");
+        Assert.That(MagicAimPreviewPolicy.IsGroundSupportComplete(12, 12), Is.True);
+        Assert.That(MagicAimPreviewPolicy.IsGroundSupportComplete(11, 12), Is.False,
+            "При отсутствии опоры хотя бы под одним сегментом радиуса кольцо скрывается.");
+        Assert.That(MagicAimPreviewPolicy.IsGroundSupportComplete(4, 0), Is.False);
+    }
+
+    [Test]
+    public void RingGroundSupport_SnapsUnderRaisedTarget_AndRequiresFullRadiusSupport()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+        var plane = Track(GameObject.CreatePrimitive(PrimitiveType.Plane));
+        plane.transform.position = Vector3.zero;
+        plane.transform.localScale = Vector3.one; // 10×10 м
+        Physics.SyncTransforms();
+
+        // Точка попадания в цель на высоте 1.2 м проецируется на землю под ней.
+        Vector3 impact = new Vector3(0f, 1.2f, 0f);
+        bool snapped = AimResolver.TrySnapToGround(impact, 6f, ~0, null, out Vector3 groundPoint);
+        Assert.That(snapped, Is.True);
+        Assert.That(groundPoint.y, Is.EqualTo(0f).Within(0.05f));
+        Assert.That(MagicAimPreviewPolicy.RingVisibility(MagicAimMode.Crosshair, true,
+            Mathf.Abs(groundPoint.y - impact.y), true), Is.True);
+
+        // Полная опора по радиусу: в центре плоскости — да, у края (часть окружности вне плоскости) — нет.
+        var previewHost = Track(new GameObject("RingSupportProbe"));
+        var preview = previewHost.AddComponent<MagicAimPreview>();
+        Assert.That(preview, Is.Not.Null);
+        bool centerSupport = (bool)Invoke(preview, "HasGroundSupport",
+            new Vector3(0f, 0f, 0f), 1f, (LayerMask)~0, new Vector3(0f, 0f, 0f));
+        Assert.That(centerSupport, Is.True, "На ровной земле вся окружность радиуса имеет опору.");
+        bool edgeSupport = (bool)Invoke(preview, "HasGroundSupport",
+            new Vector3(4.8f, 0f, 0f), 1f, (LayerMask)~0, new Vector3(0f, 0f, 0f));
+        Assert.That(edgeSupport, Is.False, "У края обрыва кольцо не должно висеть в воздухе.");
     }
 
     [Test]
@@ -132,10 +175,10 @@ public class MagicAimPolicyTests
         field.SetValue(target, value);
     }
 
-    private static void Invoke(object target, string methodName, params object[] arguments)
+    private static object Invoke(object target, string methodName, params object[] arguments)
     {
         MethodInfo method = target.GetType().GetMethod(methodName, Private);
         Assert.That(method, Is.Not.Null, "Не найден метод " + methodName);
-        method.Invoke(target, arguments);
+        return method.Invoke(target, arguments);
     }
 }

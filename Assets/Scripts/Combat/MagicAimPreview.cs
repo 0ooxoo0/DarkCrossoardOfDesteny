@@ -11,6 +11,8 @@ public class MagicAimPreview : MonoBehaviour
 {
     private const int ArcSamples = 36;
     private const int RingSamples = 32;
+    private const float TargetProbeRadius = 0.75f;
+    private const float GroundSupportTolerance = 2f;
 
     private Canvas canvas;
     private RectTransform crosshairRoot;
@@ -21,6 +23,7 @@ public class MagicAimPreview : MonoBehaviour
     private Material lineMaterial;
     private readonly Vector3[] arcPoints = new Vector3[ArcSamples];
     private readonly Vector3[] ringPoints = new Vector3[RingSamples];
+    private readonly Collider[] targetOverlapBuffer = new Collider[16];
     private AbilityData labelAbility;
     private string labelAction;
     private bool labelCanCast;
@@ -105,12 +108,16 @@ public class MagicAimPreview : MonoBehaviour
         pathLine.gameObject.SetActive(showPath);
         if (showPath) DrawPath(spec, color, impact, impactTime);
 
-        // Кольцо наземной зоны рисуем только при честной опоре под точкой попадания:
-        // в небе/над пропастью зона отключается, путь и крестик остаются.
+        // Кольцо рисуем только при честной опоре под всей зоной: в небе/над пропастью
+        // и на обрыве зона отключается, путь и крестик остаются. Попадание в цель
+        // (IDamageable) на земле показывает кольцо на земле под ногами цели, даже
+        // если точка попадания на груди выше 0.9 м.
         LayerMask groundMask = spec.ResolveCollisionLayers;
         Vector3 groundPoint = impact;
         bool hasGround = false;
         float heightDelta = 0f;
+        bool impactOnTarget = false;
+        float ringRadius = Mathf.Max(0.25f, spec.Radius);
         if (showRing)
         {
             hasGround = AimResolver.TrySnapToGround(impact, RingGroundProbeHeight, groundMask,
@@ -118,36 +125,62 @@ public class MagicAimPreview : MonoBehaviour
             if (hasGround)
             {
                 heightDelta = Mathf.Abs(groundPoint.y - impact.y);
-                if (mode == MagicAimMode.GroundArea)
-                    hasGround = HasGroundSupport(impact, Mathf.Max(0.25f, spec.Radius), groundMask, groundPoint);
+                impactOnTarget = IsImpactOnTarget(impact, groundMask);
+                hasGround = HasGroundSupport(impact, ringRadius, groundMask, groundPoint);
             }
         }
 
-        bool ringVisible = showRing && MagicAimPreviewPolicy.RingVisibility(mode, hasGround, heightDelta);
-        ringLine.gameObject.SetActive(ringVisible);
+        bool ringVisible = showRing &&
+            MagicAimPreviewPolicy.RingVisibility(mode, hasGround, heightDelta, impactOnTarget);
         if (ringVisible)
-            DrawRing(impact, Mathf.Max(0.25f, spec.Radius), color, groundMask, true, groundPoint);
+            ringVisible = DrawRing(impact, ringRadius, color, groundMask, true, groundPoint);
+        ringLine.gameObject.SetActive(ringVisible);
 
         UpdateLabel(ability, status, canCast, blocked, color);
     }
 
     private const float RingGroundProbeHeight = 6f;
 
-    /// <summary>Под зоной GroundArea должна быть опора не только в центре, но и в радиусе.</summary>
-    private bool HasGroundSupport(Vector3 center, float radius, LayerMask mask, Vector3 centerGround)
+    /// <summary>Попадание пришлось в живую цель (IDamageable), а не в стену/воздух.</summary>
+    private bool IsImpactOnTarget(Vector3 impact, LayerMask mask)
     {
-        int support = 1;
-        for (int i = 0; i < 4; i++)
+        int count = Physics.OverlapSphereNonAlloc(impact, TargetProbeRadius, targetOverlapBuffer, mask,
+            QueryTriggerInteraction.Collide);
+        for (int i = 0; i < count; i++)
         {
-            float angle = Mathf.PI * 0.5f * i;
-            Vector3 sample = center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (radius * 0.5f);
-            if (!AimResolver.TrySnapToGround(sample, RingGroundProbeHeight, mask, transform.root,
-                    out Vector3 snapped)) continue;
-            if (Mathf.Abs(snapped.y - centerGround.y) > 2f) continue;
-            support++;
+            Collider collider = targetOverlapBuffer[i];
+            targetOverlapBuffer[i] = null;
+            if (collider == null) continue;
+            if (transform.root != null && collider.transform.root == transform.root) continue;
+            IDamageable damageable = collider.GetComponentInParent<IDamageable>();
+            if (damageable != null && !damageable.IsDead) return true;
         }
 
-        return support >= 2;
+        return false;
+    }
+
+    /// <summary>Под всей зоной должна быть опора: проверяем 12 точек по окружности радиуса.</summary>
+    private bool HasGroundSupport(Vector3 center, float radius, LayerMask mask, Vector3 centerGround)
+    {
+        bool[] samples = new bool[MagicAimPreviewPolicy.GroundSupportSamples];
+        for (int i = 0; i < MagicAimPreviewPolicy.GroundSupportSamples; i++)
+        {
+            float angle = Mathf.PI * 2f * i / MagicAimPreviewPolicy.GroundSupportSamples;
+            Vector3 sample = new Vector3(
+                center.x + Mathf.Cos(angle) * radius,
+                centerGround.y,
+                center.z + Mathf.Sin(angle) * radius);
+            if (!AimResolver.TrySnapToGround(sample, RingGroundProbeHeight, mask, transform.root,
+                    out Vector3 snapped))
+                continue;
+            if (Mathf.Abs(snapped.y - centerGround.y) > GroundSupportTolerance) continue;
+            samples[i] = true;
+        }
+
+        int supported = 0;
+        for (int i = 0; i < samples.Length; i++)
+            if (samples[i]) supported++;
+        return MagicAimPreviewPolicy.IsGroundSupportComplete(supported, samples.Length);
     }
 
     private void EnsureBuilt()
@@ -353,10 +386,10 @@ public class MagicAimPreview : MonoBehaviour
         }
     }
 
-    private void DrawRing(Vector3 center, float radius, Color color, LayerMask groundMask,
+    private bool DrawRing(Vector3 center, float radius, Color color, LayerMask groundMask,
         bool projectToGround, Vector3 groundPoint)
     {
-        if (ringLine == null) return;
+        if (ringLine == null) return false;
 
         ApplyLineColor(ringLine, color);
         Vector3 flatCenter = projectToGround ? groundPoint : center;
@@ -369,19 +402,13 @@ public class MagicAimPreview : MonoBehaviour
 
             if (projectToGround)
             {
-                if (AimResolver.TrySnapToGround(point, 4f, groundMask, transform.root, out Vector3 snapped))
-                {
-                    // Не даём кольцу заползать на высокие стены: это уже не земля.
-                    if (Mathf.Abs(snapped.y - flatCenter.y) > 3f)
-                        snapped = new Vector3(snapped.x, flatCenter.y, snapped.z);
-
-                    point = snapped;
-                }
-                else
-                {
-                    // Нет опоры под сегментом — не рисуем кольцо в воздухе.
-                    point = new Vector3(point.x, flatCenter.y, point.z);
-                }
+                Vector3 probe = new Vector3(point.x, groundPoint.y, point.z);
+                if (!AimResolver.TrySnapToGround(probe, RingGroundProbeHeight, groundMask, transform.root,
+                        out Vector3 snapped))
+                    return false;
+                if (Mathf.Abs(snapped.y - groundPoint.y) > GroundSupportTolerance)
+                    return false;
+                point = snapped;
             }
 
             ringPoints[i] = point + Vector3.up * 0.03f;
@@ -389,6 +416,7 @@ public class MagicAimPreview : MonoBehaviour
 
         ringLine.positionCount = RingSamples;
         ringLine.SetPositions(ringPoints);
+        return true;
     }
 
     private void ApplyLineColor(LineRenderer line, Color color)
@@ -448,14 +476,18 @@ public class MagicAimPreview : MonoBehaviour
 
 /// <summary>
 /// Чистая политика видимости кольца прицела: кольцо рисуется только при наличии
-/// опоры; для Crosshair/Arc точка взрыва должна быть у земли (|ΔY| ≤ 0.9 м),
-/// для GroundArea достаточно найденной опоры в радиусе зоны.
+/// опоры по всей зоне; для Crosshair/Arc по земле точка взрыва должна быть у земли
+/// (|ΔY| ≤ 0.9 м), а при попадании в цель на земле (IDamageable) допускается высота
+/// цели до 2.5 м — кольцо ложится на землю под ногами цели.
 /// </summary>
 public static class MagicAimPreviewPolicy
 {
     public const float NearGroundTolerance = 0.9f;
+    public const float NearTargetHeightTolerance = 2.5f;
+    public const int GroundSupportSamples = 12;
 
-    public static bool RingVisibility(MagicAimMode mode, bool hasGround, float heightDelta)
+    public static bool RingVisibility(MagicAimMode mode, bool hasGround, float heightDelta,
+        bool impactOnTarget = false)
     {
         if (!hasGround) return false;
         switch (mode)
@@ -464,9 +496,17 @@ public static class MagicAimPreviewPolicy
                 return true;
             case MagicAimMode.Crosshair:
             case MagicAimMode.Arc:
+                if (impactOnTarget)
+                    return Mathf.Abs(heightDelta) <= NearTargetHeightTolerance;
                 return Mathf.Abs(heightDelta) <= NearGroundTolerance;
             default:
                 return false;
         }
+    }
+
+    /// <summary>Опора считается полной, только если подтверждены все сэмплы радиуса.</summary>
+    public static bool IsGroundSupportComplete(int supportedSamples, int totalSamples)
+    {
+        return totalSamples > 0 && supportedSamples >= totalSamples;
     }
 }
