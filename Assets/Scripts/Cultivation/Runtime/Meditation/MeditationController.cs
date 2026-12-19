@@ -92,6 +92,7 @@ public class MeditationController : MonoBehaviour
     private Quaternion[] poseBaseWorldRotations;
     private Quaternion[] poseBaseParentWorldRotations;
     private Vector3[] poseBaseChildDirections;
+    private Vector3[] poseBaseWorldPositions;
     private Quaternion[] poseTargetLocalRotations;
     private Quaternion[] poseTargetWorldRotations;
     private int[] poseParentJointIndices;
@@ -99,6 +100,8 @@ public class MeditationController : MonoBehaviour
     private bool poseBaseCaptured;
     private float meditationPoseWeight;
     private bool weaponHiddenByMeditation;
+    private Animator poseFrozenAnimator;
+    private float poseSavedAnimatorSpeed = 1f;
 
     public event Action OnMeditationStarted;
     public event Action OnMeditationStopped;
@@ -190,6 +193,7 @@ public class MeditationController : MonoBehaviour
     {
         if (IsMeditating) ExitMeditation();
         if (meditationPoseWeight > 0f || poseBaseCaptured) RestorePoseBase();
+        RestorePoseAnimator();
         if (weaponHiddenByMeditation) SetWeaponHidden(false);
 
         SubscribeInterrupters(false);
@@ -330,7 +334,11 @@ public class MeditationController : MonoBehaviour
         if (poseBaseCaptured) RestorePoseBase();
         ResolvePoseBones();
         meditationPoseWeight = 0f;
-        if (poseBonesResolved) CapturePoseBase();
+        if (poseBonesResolved)
+        {
+            CapturePoseBase();
+            FreezePoseAnimator();
+        }
         SetWeaponHidden(true);
 
         if (qi != null)
@@ -369,7 +377,17 @@ public class MeditationController : MonoBehaviour
 
         // Поза плавно возвращается в LateUpdate (weight → 0), оружие показываем сразу.
         SetWeaponHidden(false);
-        if (!Application.isPlaying || !poseBaseCaptured) RestorePoseBase();
+        if (!Application.isPlaying || !poseBaseCaptured)
+        {
+            RestorePoseBase();
+            RestorePoseAnimator();
+        }
+        else
+        {
+            // Animator снова может писать кости: дальше его обновления перекроют
+            // плавный возврат позы, как только вес дойдёт до нуля.
+            RestorePoseAnimator();
+        }
 
         StopMeditationVfx();
         ApplyAnimatorTrigger(false);
@@ -600,15 +618,57 @@ public class MeditationController : MonoBehaviour
 
         if (meditationVfxPrefab != null)
         {
-            meditationVfx = Instantiate(meditationVfxPrefab, transform);
-            meditationVfx.transform.localPosition = Vector3.zero;
-            PlayParticles(meditationVfx);
-            return;
+            if (IsMeditationVfxPrefabAllowed(meditationVfxPrefab))
+            {
+                GameObject instance = Instantiate(meditationVfxPrefab, transform);
+                if (!IsMeditationVfxTooLarge(instance))
+                {
+                    meditationVfx = instance;
+                    meditationVfx.transform.localPosition = Vector3.zero;
+                    PlayParticles(meditationVfx);
+                    return;
+                }
+
+                Debug.LogWarning("[Meditation] Префаб эффекта медитации слишком большой — заменён локальными частицами.");
+                if (Application.isPlaying) Destroy(instance);
+                else DestroyImmediate(instance);
+            }
+            else
+            {
+                Debug.LogWarning("[Meditation] Префаб эффекта медитации содержит MeshRenderer — заменён локальными частицами.");
+            }
         }
 
         ParticleSystem motes = CultivationVfxFactory.CreateMeditationMotes(transform, ResolveDaoColor());
         meditationVfx = motes.gameObject;
         motes.Play();
+    }
+
+    /// <summary>Защита от тяжёлых/мешевых префабов (например, Green Area) в слоте эффекта медитации.</summary>
+    public static bool IsMeditationVfxPrefabAllowed(GameObject prefab)
+    {
+        if (prefab == null) return false;
+        if (prefab.GetComponentInChildren<MeshRenderer>(true) != null) return false;
+        if (prefab.GetComponentInChildren<SkinnedMeshRenderer>(true) != null) return false;
+        return prefab.GetComponentInChildren<ParticleSystem>(true) != null;
+    }
+
+    /// <summary>Габарит инстанса эффекта не должен превышать ~3 м (иначе он перекрывает экран/UI).</summary>
+    public static bool IsMeditationVfxTooLarge(GameObject instance, float maxSize = 3f)
+    {
+        if (instance == null) return false;
+        Renderer[] renderers = instance.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0) return false;
+
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
+        {
+            if (renderers[i] != null) bounds.Encapsulate(renderers[i].bounds);
+        }
+
+        Vector3 size = bounds.size;
+        float limit = Mathf.Max(0.1f, maxSize);
+        return size.x > limit || size.y > limit || size.z > limit;
     }
 
     /// <summary>Запускает все частицы префаба: у мешевых эффектов их может не быть.</summary>
@@ -832,14 +892,15 @@ public class MeditationController : MonoBehaviour
         poseJoints[JointRightHand] = FindBone(poseAnimator, HumanBodyBones.RightHand, root, "R_wrist_joint");
         poseJoints[JointLeftFoot] = FindBone(poseAnimator, HumanBodyBones.LeftFoot, root, "L_ankle_joint");
         poseJoints[JointRightFoot] = FindBone(poseAnimator, HumanBodyBones.RightFoot, root, "R_ankle_joint");
-        poseJoints[JointLeftToes] = FindBone(poseAnimator, HumanBodyBones.LeftToes, root, "L_toes_joint");
-        poseJoints[JointRightToes] = FindBone(poseAnimator, HumanBodyBones.RightToes, root, "R_toes_joint");
+        poseJoints[JointLeftToes] = FindBone(poseAnimator, HumanBodyBones.LeftToes, root, "L_toes_joint", "L_ball_joint");
+        poseJoints[JointRightToes] = FindBone(poseAnimator, HumanBodyBones.RightToes, root, "R_toes_joint", "R_ball_joint");
 
         poseBaseRotations = new Quaternion[PoseJointCount];
         poseBasePositions = new Vector3[PoseJointCount];
         poseBaseWorldRotations = new Quaternion[PoseJointCount];
         poseBaseParentWorldRotations = new Quaternion[PoseJointCount];
         poseBaseChildDirections = new Vector3[PoseJointCount];
+        poseBaseWorldPositions = new Vector3[PoseJointCount];
         poseTargetLocalRotations = new Quaternion[PoseJointCount];
         poseTargetWorldRotations = new Quaternion[PoseJointCount];
         poseParentJointIndices = new int[PoseJointCount];
@@ -923,6 +984,7 @@ public class MeditationController : MonoBehaviour
             poseBaseRotations[i] = bone.localRotation;
             poseBasePositions[i] = bone.localPosition;
             poseBaseWorldRotations[i] = bone.rotation;
+            poseBaseWorldPositions[i] = bone.position;
             poseBaseParentWorldRotations[i] = bone.parent != null ? bone.parent.rotation : Quaternion.identity;
 
             Vector3 childDirection = Vector3.zero;
@@ -961,135 +1023,97 @@ public class MeditationController : MonoBehaviour
         meditationPoseWeight = 0f;
     }
 
+    /// <summary>
+    /// Детерминированная лотос-поза: целевые точки ног/рук в локальных осях
+    /// персонажа, двухзвенная IK для коленей и локтей, посадка таза на
+    /// ground + SeatHeight, дыхание корпуса, плавное смешивание 0..1.
+    /// </summary>
     private void ApplyMeditationPose(float weight)
     {
         if (!poseBaseCaptured || poseJoints == null || poseBaseRotations == null) return;
 
         weight = Mathf.Clamp01(weight);
         float breath = MeditationPoseMath.ComputeBreathAngle(Time.unscaledTime);
-        Vector3 right = transform.right;
+        Vector3 right = Vector3.ProjectOnPlane(transform.right, Vector3.up);
+        if (right.sqrMagnitude < 0.000001f) right = Vector3.right;
+        right.Normalize();
 
-        // 1) Целевая поза в bone-local осях: бёдра/голени/стопы/руки направляются
-        // по анатомическим векторам относительно rest-позы, без yaw-«штопора».
-        for (int i = 0; i < PoseJointCount; i++)
+        // 1) Корпус: вертикально, лёгкий наклон вперёд + дыхание.
+        Quaternion hipsWorld = Quaternion.AngleAxis(MeditationPoseMath.HipLeanDegrees, right) *
+                               poseBaseWorldRotations[JointHips];
+        Quaternion spineWorld = Quaternion.AngleAxis(
+            MeditationPoseMath.SpineLeanDegrees + breath * MeditationPoseMath.BreathSpineDegrees, right) *
+            poseBaseWorldRotations[JointSpine];
+        Quaternion chestWorld = Quaternion.AngleAxis(
+            MeditationPoseMath.ChestLeanDegrees + breath * MeditationPoseMath.BreathChestDegrees, right) *
+            poseBaseWorldRotations[JointChest];
+        Quaternion neckWorld = Quaternion.AngleAxis(MeditationPoseMath.NeckLeanDegrees, right) *
+                               poseBaseWorldRotations[JointNeck];
+        Quaternion headWorld = Quaternion.AngleAxis(
+            MeditationPoseMath.HeadLeanDegrees - breath * MeditationPoseMath.BreathHeadDegrees, right) *
+            poseBaseWorldRotations[JointHead];
+
+        SetWorldRotation(JointHips, hipsWorld, poseBaseParentWorldRotations[JointHips]);
+        SetWorldRotation(JointSpine, spineWorld, hipsWorld);
+        SetWorldRotation(JointChest, chestWorld, spineWorld);
+        SetWorldRotation(JointNeck, neckWorld, chestWorld);
+        SetWorldRotation(JointHead, headWorld, neckWorld);
+
+        // 2) Посадка: применяем повороты корпуса и ставим таз на ground + SeatHeight,
+        // затем читаем фактические позиции суставов для IK (с учётом наклона таза).
+        for (int i = JointHips; i <= JointHead; i++)
         {
-            Transform bone = poseJoints[i];
-            if (bone == null)
-            {
-                poseTargetLocalRotations[i] = poseBaseRotations[i];
-                poseTargetWorldRotations[i] = poseBaseWorldRotations[i];
-                continue;
-            }
-
-            int parentIndex = poseParentJointIndices[i];
-            Quaternion parentWorld = parentIndex >= 0
-                ? poseTargetWorldRotations[parentIndex]
-                : poseBaseParentWorldRotations[i];
-
-            Quaternion targetWorld;
-            bool inheritLocal = false;
-            switch (i)
-            {
-                case JointHips:
-                    targetWorld = Quaternion.AngleAxis(5f, right) * poseBaseWorldRotations[i];
-                    break;
-                case JointSpine:
-                    targetWorld = Quaternion.AngleAxis(3f + breath * MeditationPoseMath.BreathSpineDegrees, right) *
-                                  poseBaseWorldRotations[i];
-                    break;
-                case JointChest:
-                    targetWorld = Quaternion.AngleAxis(1f + breath * MeditationPoseMath.BreathChestDegrees, right) *
-                                  poseBaseWorldRotations[i];
-                    break;
-                case JointNeck:
-                    targetWorld = Quaternion.AngleAxis(-2f, right) * poseBaseWorldRotations[i];
-                    break;
-                case JointHead:
-                    targetWorld = Quaternion.AngleAxis(-2f - breath * MeditationPoseMath.BreathHeadDegrees, right) *
-                                  poseBaseWorldRotations[i];
-                    break;
-                case JointLeftUpperLeg:
-                    targetWorld = AimWorldRotation(i, MeditationPoseMath.ThighDirection(true));
-                    break;
-                case JointRightUpperLeg:
-                    targetWorld = AimWorldRotation(i, MeditationPoseMath.ThighDirection(false));
-                    break;
-                case JointLeftLowerLeg:
-                    targetWorld = AimWorldRotation(i, MeditationPoseMath.ShinDirection(true));
-                    break;
-                case JointRightLowerLeg:
-                    targetWorld = AimWorldRotation(i, MeditationPoseMath.ShinDirection(false));
-                    break;
-                case JointLeftFoot:
-                    targetWorld = AimWorldRotation(i, MeditationPoseMath.FootDirection(true));
-                    break;
-                case JointRightFoot:
-                    targetWorld = AimWorldRotation(i, MeditationPoseMath.FootDirection(false));
-                    break;
-                case JointLeftUpperArm:
-                    targetWorld = AimWorldRotation(i, MeditationPoseMath.UpperArmDirection(true));
-                    break;
-                case JointRightUpperArm:
-                    targetWorld = AimWorldRotation(i, MeditationPoseMath.UpperArmDirection(false));
-                    break;
-                case JointLeftLowerArm:
-                    targetWorld = AimWorldRotation(i, MeditationPoseMath.LowerArmDirection(true));
-                    break;
-                case JointRightLowerArm:
-                    targetWorld = AimWorldRotation(i, MeditationPoseMath.LowerArmDirection(false));
-                    break;
-                default:
-                    // Кисти и пальцы наследуют локальный поворот родителя (без скручивания).
-                    inheritLocal = true;
-                    targetWorld = parentWorld * poseBaseRotations[i];
-                    break;
-            }
-
-            poseTargetWorldRotations[i] = inheritLocal
-                ? targetWorld
-                : targetWorld;
-            poseTargetLocalRotations[i] = inheritLocal
-                ? poseBaseRotations[i]
-                : Quaternion.Inverse(parentWorld) * targetWorld;
-        }
-
-        // 2) Посадка на землю: временно применяем полную позу, находим самую низкую
-        // кость и опускаем/поднимаем таз так, чтобы минимум был на groundY + зазор.
-        for (int i = 0; i < PoseJointCount; i++)
-        {
-            Transform bone = poseJoints[i];
-            if (bone != null) bone.localRotation = poseTargetLocalRotations[i];
+            Transform trunkBone = poseJoints[i];
+            if (trunkBone != null) trunkBone.localRotation = poseTargetLocalRotations[i];
         }
 
         Transform hips = poseJoints[JointHips];
         Vector3 targetHipsLocal = poseBasePositions[JointHips];
+        float groundY = ResolveGroundY();
         if (hips != null)
         {
             hips.localPosition = poseBasePositions[JointHips];
-            float minY = float.PositiveInfinity;
-            int[] seatJoints =
-            {
-                JointHips, JointLeftLowerLeg, JointRightLowerLeg,
-                JointLeftFoot, JointRightFoot, JointLeftToes, JointRightToes
-            };
-            for (int i = 0; i < seatJoints.Length; i++)
-            {
-                Transform joint = poseJoints[seatJoints[i]];
-                if (joint != null) minY = Mathf.Min(minY, joint.position.y);
-            }
-
-            if (!float.IsInfinity(minY))
-            {
-                float groundY = ResolveGroundY();
-                float seatDrop = MeditationPoseMath.ComputeSeatDrop(minY, groundY, hipGroundClearance);
-                seatDrop = MeditationPoseMath.ClampSeatDropForHipHeight(seatDrop, hips.position.y, groundY);
-                targetHipsLocal += hips.parent != null
-                    ? hips.parent.InverseTransformVector(Vector3.up * seatDrop)
-                    : Vector3.up * seatDrop;
-            }
+            float seatHeight = Mathf.Max(MeditationPoseMath.LotusSeatHeight,
+                Mathf.Max(hipGroundClearance, MeditationPoseMath.HipMinHeightAboveGround));
+            Vector3 shiftWorld = Vector3.up * (groundY + seatHeight - hips.position.y);
+            targetHipsLocal += hips.parent != null
+                ? hips.parent.InverseTransformVector(shiftWorld)
+                : shiftWorld;
+            hips.localPosition = targetHipsLocal;
         }
 
-        // 3) Плавное смешивание из сохранённой rest-позы в целевую (0..1).
+        Vector3 groundOrigin = new Vector3(transform.position.x, groundY, transform.position.z);
+        Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.000001f) forward = Vector3.forward;
+        forward.Normalize();
+
+        // 3) Ноги: колени разведены в стороны-вперёд, стопы скрещены перед тазом.
+        ApplyLegIk(true, groundOrigin, right, forward);
+        ApplyLegIk(false, groundOrigin, right, forward);
+
+        // 4) Стопы: носки направлены к противоположному бедру/голени.
+        Quaternion leftKneeWorld = poseTargetWorldRotations[JointLeftLowerLeg];
+        Quaternion rightKneeWorld = poseTargetWorldRotations[JointRightLowerLeg];
+        Vector3 leftFootDirection = DirectionInBasis(MeditationPoseMath.FootDirection(true), right, forward);
+        Vector3 rightFootDirection = DirectionInBasis(MeditationPoseMath.FootDirection(false), right, forward);
+        SetWorldRotation(JointLeftFoot, AimWorldRotationTowards(JointLeftFoot, leftFootDirection), leftKneeWorld);
+        SetWorldRotation(JointRightFoot, AimWorldRotationTowards(JointRightFoot, rightFootDirection), rightKneeWorld);
+
+        // 5) Руки: кисти около коленей (мудра), локти чуть согнуты и разведены.
+        Quaternion chestDelta = chestWorld * Quaternion.Inverse(poseBaseWorldRotations[JointChest]);
+        ApplyArmIk(true, groundOrigin, right, forward, chestDelta);
+        ApplyArmIk(false, groundOrigin, right, forward, chestDelta);
+
+        // 6) Кисти и пальцы наследуют локальный поворот родителя.
+        for (int i = 0; i < PoseJointCount; i++)
+        {
+            if (IsExplicitPoseJoint(i)) continue;
+            Quaternion parentWorld = ResolveInheritedParentWorld(i);
+            poseTargetLocalRotations[i] = poseBaseRotations[i];
+            poseTargetWorldRotations[i] = parentWorld * poseBaseRotations[i];
+        }
+
+        // 7) Плавное смешивание из сохранённой rest-позы в целевую (0..1).
         for (int i = 0; i < PoseJointCount; i++)
         {
             Transform bone = poseJoints[i];
@@ -1104,15 +1128,134 @@ public class MeditationController : MonoBehaviour
             hips.localPosition = Vector3.LerpUnclamped(poseBasePositions[JointHips], targetHipsLocal, weight);
     }
 
-    private Quaternion AimWorldRotation(int jointIndex, Vector3 localDirection)
+    private static bool IsExplicitPoseJoint(int index)
+    {
+        return index <= JointRightLowerArm || index == JointLeftFoot || index == JointRightFoot;
+    }
+
+    private void SetWorldRotation(int jointIndex, Quaternion targetWorld, Quaternion parentWorld)
+    {
+        poseTargetWorldRotations[jointIndex] = targetWorld;
+        poseTargetLocalRotations[jointIndex] = Quaternion.Inverse(parentWorld) * targetWorld;
+    }
+
+    private static Vector3 DirectionInBasis(Vector3 localDirection, Vector3 right, Vector3 forward)
+    {
+        Vector3 world = right * localDirection.x + Vector3.up * localDirection.y + forward * localDirection.z;
+        return world.sqrMagnitude > 0.000001f ? world.normalized : forward;
+    }
+
+    private static Vector3 BasisPoint(Vector3 origin, Vector3 right, Vector3 forward, Vector3 offset)
+    {
+        return origin + right * offset.x + Vector3.up * offset.y + forward * offset.z;
+    }
+
+    private void ApplyLegIk(bool left, Vector3 groundOrigin, Vector3 right, Vector3 forward)
+    {
+        int thighIndex = left ? JointLeftUpperLeg : JointRightUpperLeg;
+        int kneeIndex = left ? JointLeftLowerLeg : JointRightLowerLeg;
+        int footIndex = left ? JointLeftFoot : JointRightFoot;
+
+        Transform thighBone = poseJoints[thighIndex];
+        Transform kneeBone = poseJoints[kneeIndex];
+        if (thighBone == null || kneeBone == null)
+        {
+            poseTargetLocalRotations[thighIndex] = poseBaseRotations[thighIndex];
+            poseTargetWorldRotations[thighIndex] = poseBaseWorldRotations[thighIndex];
+            poseTargetLocalRotations[kneeIndex] = poseBaseRotations[kneeIndex];
+            poseTargetWorldRotations[kneeIndex] = poseBaseWorldRotations[kneeIndex];
+            return;
+        }
+
+        float thighLength = Vector3.Distance(poseBaseWorldPositions[kneeIndex], poseBaseWorldPositions[thighIndex]);
+        float shinLength = Vector3.Distance(poseBaseWorldPositions[footIndex], poseBaseWorldPositions[kneeIndex]);
+        if (thighLength < 0.01f) thighLength = 0.45f;
+        if (shinLength < 0.01f) shinLength = 0.4f;
+
+        Vector3 hipPosition = thighBone.position;
+        Vector3 ankleRequested = BasisPoint(groundOrigin, right, forward, MeditationPoseMath.AnkleTargetOffset(left));
+        Vector3 ankleTarget = MeditationPoseMath.ClampTwoBoneTarget(hipPosition, ankleRequested, thighLength, shinLength);
+        Vector3 poleWorld = DirectionInBasis(MeditationPoseMath.KneePole(left), right, forward);
+        Vector3 kneeTarget = MeditationPoseMath.SolveTwoBoneJoint(hipPosition, ankleTarget, poleWorld,
+            thighLength, shinLength);
+
+        Vector3 thighDirection = (kneeTarget - hipPosition).normalized;
+        Vector3 shinDirection = (ankleTarget - kneeTarget).normalized;
+
+        Quaternion thighWorld = AimWorldRotationTowards(thighIndex, thighDirection);
+        Quaternion kneeWorld = AimWorldRotationTowards(kneeIndex, shinDirection);
+        SetWorldRotation(thighIndex, thighWorld, poseTargetWorldRotations[JointHips]);
+        SetWorldRotation(kneeIndex, kneeWorld, thighWorld);
+    }
+
+    private void ApplyArmIk(bool left, Vector3 groundOrigin, Vector3 right, Vector3 forward, Quaternion chestDelta)
+    {
+        int shoulderIndex = left ? JointLeftUpperArm : JointRightUpperArm;
+        int elbowIndex = left ? JointLeftLowerArm : JointRightLowerArm;
+        int handIndex = left ? JointLeftHand : JointRightHand;
+
+        Transform shoulderBone = poseJoints[shoulderIndex];
+        Transform elbowBone = poseJoints[elbowIndex];
+        if (shoulderBone == null || elbowBone == null)
+        {
+            poseTargetLocalRotations[shoulderIndex] = poseBaseRotations[shoulderIndex];
+            poseTargetWorldRotations[shoulderIndex] = poseBaseWorldRotations[shoulderIndex];
+            poseTargetLocalRotations[elbowIndex] = poseBaseRotations[elbowIndex];
+            poseTargetWorldRotations[elbowIndex] = poseBaseWorldRotations[elbowIndex];
+            return;
+        }
+
+        float upperLength = Vector3.Distance(poseBaseWorldPositions[elbowIndex], poseBaseWorldPositions[shoulderIndex]);
+        float lowerLength = Vector3.Distance(poseBaseWorldPositions[handIndex], poseBaseWorldPositions[elbowIndex]);
+        if (upperLength < 0.01f) upperLength = 0.3f;
+        if (lowerLength < 0.01f) lowerLength = 0.3f;
+
+        Vector3 shoulderPosition = shoulderBone.position;
+        Vector3 handRequested = BasisPoint(groundOrigin, right, forward, MeditationPoseMath.HandTargetOffset(left));
+        Vector3 handTarget = MeditationPoseMath.ClampTwoBoneTarget(shoulderPosition, handRequested, upperLength, lowerLength);
+        Vector3 poleWorld = DirectionInBasis(MeditationPoseMath.ElbowPole(left), right, forward);
+        Vector3 elbowTarget = MeditationPoseMath.SolveTwoBoneJoint(shoulderPosition, handTarget, poleWorld,
+            upperLength, lowerLength);
+
+        Quaternion shoulderWorld = AimWorldRotationTowards(shoulderIndex, (elbowTarget - shoulderPosition).normalized);
+        Quaternion elbowWorld = AimWorldRotationTowards(elbowIndex, (handTarget - elbowTarget).normalized);
+        // Плечо — ребёнок ключицы, которая наследует поворот груди.
+        Quaternion shoulderParentWorld = chestDelta * poseBaseParentWorldRotations[shoulderIndex];
+        SetWorldRotation(shoulderIndex, shoulderWorld, shoulderParentWorld);
+        SetWorldRotation(elbowIndex, elbowWorld, shoulderWorld);
+    }
+
+    private Quaternion ResolveInheritedParentWorld(int jointIndex)
+    {
+        int parentIndex = poseParentJointIndices != null ? poseParentJointIndices[jointIndex] : -1;
+        if (parentIndex >= 0) return poseTargetWorldRotations[parentIndex];
+        return poseBaseParentWorldRotations[jointIndex];
+    }
+
+    private Quaternion AimWorldRotationTowards(int jointIndex, Vector3 worldDirection)
     {
         Vector3 baseDirection = poseBaseChildDirections[jointIndex];
-        if (baseDirection.sqrMagnitude < 0.0000001f) return poseBaseWorldRotations[jointIndex];
+        if (baseDirection.sqrMagnitude < 0.0000001f || worldDirection.sqrMagnitude < 0.0000001f)
+            return poseBaseWorldRotations[jointIndex];
 
-        Vector3 worldDirection = MeditationPoseMath.ToWorldDirection(localDirection, transform);
-        if (worldDirection.sqrMagnitude < 0.0000001f) return poseBaseWorldRotations[jointIndex];
+        return Quaternion.FromToRotation(baseDirection, worldDirection.normalized) *
+               poseBaseWorldRotations[jointIndex];
+    }
 
-        return Quaternion.FromToRotation(baseDirection, worldDirection) * poseBaseWorldRotations[jointIndex];
+    private void FreezePoseAnimator()
+    {
+        if (poseAnimator == null) poseAnimator = GetComponentInChildren<Animator>();
+        if (poseAnimator == null) return;
+        poseSavedAnimatorSpeed = poseAnimator.speed;
+        poseFrozenAnimator = poseAnimator;
+        poseFrozenAnimator.speed = 0f;
+    }
+
+    private void RestorePoseAnimator()
+    {
+        if (poseFrozenAnimator == null) return;
+        if (poseFrozenAnimator != null) poseFrozenAnimator.speed = poseSavedAnimatorSpeed;
+        poseFrozenAnimator = null;
     }
 
     private float ResolveGroundY()

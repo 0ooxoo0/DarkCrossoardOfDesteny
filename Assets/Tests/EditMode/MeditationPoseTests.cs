@@ -257,6 +257,112 @@ public class MeditationPoseTests
         Assert.That(weapons.WeaponModelInstance.activeSelf, Is.True);
     }
 
+    [Test]
+    public void RealBaseMale_LotusPose_SpreadsKnees_CrossesFeet_SeatsOnGround()
+    {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+            "Assets/Prefabs/Characters/FantasyHeros/BaseCharacters/prefabs/BaseMale.prefab");
+        Assert.That(prefab, Is.Not.Null, "Не найден префаб BaseMale.");
+
+        var instance = Track(Object.Instantiate(prefab));
+        instance.transform.position = Vector3.zero;
+        instance.transform.rotation = Quaternion.identity;
+        var controller = instance.AddComponent<MeditationController>();
+
+        controller.ResolveAndCapturePoseForTests();
+        Assert.That(controller.PoseBonesResolvedForTests, Is.True, "Кости BaseMale должны найтись.");
+        Assert.That(controller.PoseBaseCapturedForTests, Is.True);
+
+        Transform hips = controller.GetPoseJointForTests(MeditationController.JointHips);
+        Transform leftThigh = controller.GetPoseJointForTests(MeditationController.JointLeftUpperLeg);
+        Transform rightThigh = controller.GetPoseJointForTests(MeditationController.JointRightUpperLeg);
+        Transform leftKnee = controller.GetPoseJointForTests(MeditationController.JointLeftLowerLeg);
+        Transform rightKnee = controller.GetPoseJointForTests(MeditationController.JointRightLowerLeg);
+        Transform leftFoot = controller.GetPoseJointForTests(MeditationController.JointLeftFoot);
+        Transform rightFoot = controller.GetPoseJointForTests(MeditationController.JointRightFoot);
+        Assert.That(hips, Is.Not.Null);
+        Assert.That(leftThigh, Is.Not.Null);
+        Assert.That(rightThigh, Is.Not.Null);
+        Assert.That(leftKnee, Is.Not.Null);
+        Assert.That(rightKnee, Is.Not.Null);
+        Assert.That(leftFoot, Is.Not.Null);
+        Assert.That(rightFoot, Is.Not.Null);
+
+        controller.ApplyPoseForTests(1f);
+
+        // Колени разведены по обе стороны от таза относительно локального right.
+        Vector3 root = instance.transform.position;
+        float leftKneeSide = Vector3.Dot(leftKnee.position - root, instance.transform.right);
+        float rightKneeSide = Vector3.Dot(rightKnee.position - root, instance.transform.right);
+        Assert.That(leftKneeSide, Is.LessThan(-0.2f), "Левое колено разведено влево от таза.");
+        Assert.That(rightKneeSide, Is.GreaterThan(0.2f), "Правое колено разведено вправо от таза.");
+        Assert.That(leftKneeSide, Is.LessThan(Vector3.Dot(leftThigh.position - root, instance.transform.right)),
+            "Левое колено шире левого бедра.");
+        Assert.That(rightKneeSide, Is.GreaterThan(Vector3.Dot(rightThigh.position - root, instance.transform.right)),
+            "Правое колено шире правого бедра.");
+
+        // Таз на земле (ground + 0.22..0.28), стопы/голени не ниже земли и впереди таза.
+        Assert.That(hips.position.y, Is.InRange(0.22f, 0.28f), "Таз сидит на земле (0.22–0.28 м).");
+        Assert.That(leftFoot.position.y, Is.GreaterThanOrEqualTo(0.02f), "Левая стопа не ниже земли.");
+        Assert.That(rightFoot.position.y, Is.GreaterThanOrEqualTo(0.02f), "Правая стопа не ниже земли.");
+        Assert.That(leftKnee.position.y, Is.GreaterThanOrEqualTo(0.02f));
+        Assert.That(rightKnee.position.y, Is.GreaterThanOrEqualTo(0.02f));
+        Assert.That(Vector3.Dot(leftFoot.position - root, instance.transform.forward), Is.GreaterThan(0.08f),
+            "Левая стопа вынесена вперёд, а не под тазом.");
+        Assert.That(Vector3.Dot(rightFoot.position - root, instance.transform.forward), Is.GreaterThan(0.08f),
+            "Правая стопа вынесена вперёд, а не под тазом.");
+
+        // Колено согнуто (направление бедра и голени расходятся).
+        Vector3 leftThighDir = leftKnee.position - leftThigh.position;
+        Vector3 leftShinDir = leftFoot.position - leftKnee.position;
+        Assert.That(MeditationPoseMath.KneeAngleDegrees(leftThighDir, leftShinDir), Is.InRange(95f, 155f),
+            "Нога сложена в лотос (колено согнуто).");
+
+        // Возврат к base-позе без накоплений.
+        controller.AdvancePoseForTests(0f, 0.05f);
+        Assert.That(controller.PoseWeightForTests, Is.GreaterThan(0f).And.LessThan(1f));
+        for (int i = 0; i < 30; i++) controller.AdvancePoseForTests(0f, 0.05f);
+        Assert.That(controller.PoseWeightForTests, Is.EqualTo(0f));
+        Assert.That(controller.PoseBaseCapturedForTests, Is.False);
+    }
+
+    [Test]
+    public void MeditationVfxConfig_DoesNotUseGiantGreenArea_AndRejectsMeshPrefabs()
+    {
+        CultivationVfxConfig config = Resources.Load<CultivationVfxConfig>("Cultivation/CultivationVfxConfig");
+        Assert.That(config, Is.Not.Null, "Нет CultivationVfxConfig в Resources.");
+        GameObject loopPrefab = config.MeditationLoopPrefab;
+        if (loopPrefab != null)
+        {
+            string path = AssetDatabase.GetAssetPath(loopPrefab);
+            Assert.That(path, Does.Not.Contain("Green Area"), "Green Area больше не эффект медитации.");
+            Assert.That(loopPrefab.GetComponentsInChildren<MeshRenderer>(true).Length, Is.EqualTo(0),
+                "Эффект медитации не должен быть мешевой рамкой.");
+            Assert.That(MeditationController.IsMeditationVfxPrefabAllowed(loopPrefab), Is.True);
+        }
+        else
+        {
+            Assert.That(MeditationController.IsMeditationVfxPrefabAllowed(null), Is.False);
+        }
+
+        var meshHost = new GameObject("MeditationVfxMeshProbe");
+        var particleHost = new GameObject("MeditationVfxParticleProbe");
+        try
+        {
+            meshHost.AddComponent<MeshRenderer>();
+            Assert.That(MeditationController.IsMeditationVfxPrefabAllowed(meshHost), Is.False,
+                "Префаб с MeshRenderer (как Green Area) отклоняется.");
+            particleHost.AddComponent<ParticleSystem>();
+            Assert.That(MeditationController.IsMeditationVfxPrefabAllowed(particleHost), Is.True,
+                "Локальный particle-префаб допустим.");
+        }
+        finally
+        {
+            Object.DestroyImmediate(meshHost);
+            Object.DestroyImmediate(particleHost);
+        }
+    }
+
     private static void SetField(object target, string name, object value)
     {
         FieldInfo field = target.GetType().GetField(name, Private);

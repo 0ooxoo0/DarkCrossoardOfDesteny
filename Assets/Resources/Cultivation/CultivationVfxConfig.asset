@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: CultivationVfxConfig
   m_EditorClassIdentifier: Assembly-CSharp::CultivationVfxConfig
   auraPrefab: {fileID: 4410437682428655200, guid: 8cb25b0ec6d570548a7dcccb20913d60, type: 3}
-  meditationLoopPrefab: {fileID: 4426621991517509651, guid: e874c21a1b130514dad4dec710f9aed2, type: 3}
+  meditationLoopPrefab: {fileID: 0}
   breakthroughStartPrefab: {fileID: 3536986080484332858, guid: 81d00e2244cb1d9489911e740c3300aa, type: 3}
   breakthroughSuccessPrefab: {fileID: 6549543012873742316, guid: f9285319a911f494e9d13f569ca3b7ce, type: 3}
   breakthroughFailPrefab: {fileID: 8851326773914328275, guid: 6ff3b991f6a015341b16ec3d7fc1791e, type: 3}
